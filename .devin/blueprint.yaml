@@ -10,7 +10,12 @@ initialize:
       sudo apt-get update
       sudo apt-get install -y python3-pip pipx graphviz rclone shellcheck openjdk-17-jre-headless
       mkdir -p /home/ubuntu/bin
-      ln -sf "$(command -v python3.12)" /home/ubuntu/bin/python3
+      PY312="$(command -v python3.12 || true)"
+      if [ ! -x "$PY312" ]; then
+        echo "python3.12 not found after setup-python" >&2
+        exit 1
+      fi
+      ln -sf "$PY312" /home/ubuntu/bin/python3
       python3.12 -m ensurepip --upgrade
       curl -fsSL -o /home/ubuntu/bin/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar
       printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /home/ubuntu/bin/plantuml.jar "$@"' > /home/ubuntu/bin/plantuml
