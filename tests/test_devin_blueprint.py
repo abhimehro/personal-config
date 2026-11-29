@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -237,3 +238,123 @@ esac
                     ["submodule deinit -f devin-handoff"] * (index + 1),
                     "maintenance should unregister devin-handoff once per run",
                 )
+
+    def test_linux_setup_pins_python_312_before_running_shell_steps(self):
+        steps = self.documents[0]["initialize"]
+        first_shell_step = next(i for i, step in enumerate(steps) if "run" in step)
+        actions = [
+            (i, step)
+            for i, step in enumerate(steps)
+            if step.get("uses", "").startswith("github.com/actions/setup-python@")
+        ]
+        self.assertEqual(len(actions), 1)
+        index, action = actions[0]
+        self.assertLess(index, first_shell_step)
+        self.assertRegex(
+            action["uses"], r"^github\.com/actions/setup-python@[0-9a-f]{40}$"
+        )
+        self.assertEqual(action["with"]["python-version"], "3.12")
+
+    def _linux_fixture(self):
+        self.action_bin = self.root / "setup-python toolcache" / "bin"
+        self.action_bin.mkdir(parents=True)
+        self.local_bin = self.root / "usr-local-bin"
+        self.local_bin.mkdir()
+        self.user_bin = self.home / "bin"
+        self.sudo_calls = self.root / "sudo-calls"
+        self.curl_calls = self.root / "curl-calls"
+        for command in ("bash", "chmod", "ln", "mkdir"):
+            (self.mock_bin / command).symlink_to(shutil.which(command))
+        self._executable(
+            self.mock_bin / "sudo",
+            r"""#!/bin/sh
+printf '%s\n' "$*" >> "$SUDO_CALLS"
+case "$1" in
+  apt-get) exit 0 ;;
+  ln) [ "$4" = "$LOCAL_PYTHON" ] && exec "$@" ;;
+  *) exit 1 ;;
+esac
+""",
+        )
+        self._executable(
+            self.mock_bin / "curl",
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CURL_CALLS"\n',
+        )
+        self._executable(self.mock_bin / "pipx", "#!/bin/sh\nexit 0\n")
+        self.environment.update(
+            SUDO_CALLS=str(self.sudo_calls),
+            CURL_CALLS=str(self.curl_calls),
+            LOCAL_PYTHON=str(self.local_bin / "python3.12"),
+            BLUEPRINT_LOCAL_BIN=str(self.local_bin),
+        )
+
+    def _run_linux_initialize(self):
+        # Redirect snapshot paths to the fixture before running the real shell block.
+        script = "\n".join(
+            step["run"] for step in self.documents[0]["initialize"] if "run" in step
+        )
+        script = script.replace("/home/ubuntu/bin", shlex.quote(str(self.user_bin)))
+        script = script.replace("/usr/local/bin", shlex.quote(str(self.local_bin)))
+        return self._run(script, PATH=f"{self.action_bin}:{self.mock_bin}")
+
+    def test_linux_setup_persists_action_python_and_bootstraps_pip_as_user(self):
+        self._linux_fixture()
+        action_python = self.action_bin / "python3.12"
+        self._executable(action_python, self.fake_python.read_text())
+        self.user_bin.mkdir()
+        local_python = self.local_bin / "python3.12"
+        user_python = self.user_bin / "python3"
+        for link in (local_python, user_python):
+            link.symlink_to(self.root / "stale-toolcache" / "python3.12")
+
+        result = self._run_linux_initialize()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(local_python.readlink(), action_python)
+        self.assertEqual(user_python.readlink(), action_python)
+        self.assertEqual(self.python_calls.read_text(), "-m|ensurepip|--upgrade\n")
+        update, install, link = self.sudo_calls.read_text().splitlines()
+        self.assertEqual(update, "apt-get update")
+        install_args = install.split()
+        self.assertEqual(install_args[:3], ["apt-get", "install", "-y"])
+        self.assertCountEqual(
+            install_args[3:],
+            [
+                "python3-pip",
+                "pipx",
+                "graphviz",
+                "rclone",
+                "shellcheck",
+                "openjdk-17-jre-headless",
+            ],
+        )
+        self.assertEqual(link, f"ln -sf {action_python} {local_python}")
+
+        # Maintenance can start without the action's PATH and with a competing Python.
+        self._executable(self.mock_bin / "python3.12", "#!/bin/sh\nexit 73\n")
+        script = self.documents[0]["maintenance"].replace(
+            "/usr/local/bin", "${BLUEPRINT_LOCAL_BIN}"
+        )
+        result = self._run(script, PATH=str(self.mock_bin))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.python_calls.read_text().splitlines(),
+            ["-m|ensurepip|--upgrade", "-m|pip|install"],
+        )
+
+    def test_linux_setup_stops_when_action_python_is_unavailable(self):
+        self._linux_fixture()
+        for non_executable in (False, True):
+            with self.subTest(non_executable=non_executable):
+                if non_executable:
+                    (self.action_bin / "python3.12").write_text("#!/bin/sh\n")
+
+                result = self._run_linux_initialize()
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("python3.12 not found after setup-python", result.stderr)
+                self.assertFalse((self.local_bin / "python3.12").is_symlink())
+                self.assertFalse((self.user_bin / "python3").is_symlink())
+                self.assertFalse(self.python_calls.exists())
+                self.assertFalse(self.curl_calls.exists())
