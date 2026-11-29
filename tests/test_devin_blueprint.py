@@ -4,6 +4,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -152,10 +153,11 @@ esac
             )
 
         linux = pip_line(self.documents[0]["maintenance"], 0)
+        linux = linux[1 : linux.index("||")]
         macos = pip_line(self.documents[1]["maintenance"], 1)
         self.assertEqual(linux[:4], ["python3.12", "-m", "pip", "install"])
         self.assertEqual(macos[:2], ["$HOME/.venv-pc/bin/pip", "install"])
-        self.assertEqual(linux[4:], macos[2:])
+        self.assertEqual(linux[4:-1], macos[2:])
         self.assertEqual(
             macos[2:],
             ["-r", "requirements.txt", "ruff==0.16.8", "bandit", "black", "radon"],
@@ -256,14 +258,14 @@ esac
         self.assertEqual(action["with"]["python-version"], "3.12")
 
     def _linux_fixture(self):
-        self.action_bin = self.root / "setup-python toolcache" / "bin"
+        self.action_bin = self.root / "setup-python's \u0024toolcache" / "bin"
         self.action_bin.mkdir(parents=True)
         self.local_bin = self.root / "usr-local-bin"
         self.local_bin.mkdir()
         self.user_bin = self.root / "ubuntu-bin"
         self.sudo_calls = self.root / "sudo-calls"
         self.curl_calls = self.root / "curl-calls"
-        for command in ("bash", "chmod", "ln", "mkdir"):
+        for command in ("bash", "chmod", "grep", "ln", "mkdir"):
             (self.mock_bin / command).symlink_to(shutil.which(command))
         self._executable(
             self.mock_bin / "sudo",
@@ -282,6 +284,8 @@ esac
         )
         self._executable(self.mock_bin / "pipx", "#!/bin/sh\nexit 0\n")
         self.environment.update(
+            ACTION_BIN=str(self.action_bin),
+            TEST_PYTHON=sys.executable,
             SUDO_CALLS=str(self.sudo_calls),
             CURL_CALLS=str(self.curl_calls),
             LOCAL_PYTHON=str(self.local_bin / "python3.12"),
@@ -330,17 +334,82 @@ esac
         )
         self.assertEqual(link, f"ln -sf {action_python} {local_python}")
 
+    def test_linux_maintenance_restores_tool_path_after_envrc_reset(self):
+        self._linux_fixture()
+        local_python = self.local_bin / "python3.12"
+        local_python.symlink_to(self.action_bin / "python3.12")
+        self._executable(
+            self.action_bin / "python3.12",
+            r"""#!/bin/sh
+case "$1" in
+  -c)
+    case "$2" in
+      *shlex*) exec "$TEST_PYTHON" "$@" ;;
+      *os.access*) [ "${PREFIX_READ_ONLY:-0}" = 0 ] ;;
+      *posix_user*) printf '%s\n' "$HOME/.local/bin" ;;
+      *) printf '%s\n' "$ACTION_BIN" ;;
+    esac
+    ;;
+  -m)
+    "$FAKE_PYTHON" "$@"
+    if [ "$2" = pip ]; then
+      for scope do :; done
+      case "$scope" in
+        --no-user) [ "${PREFIX_READ_ONLY:-0}" = 0 ] || exit 1; bin="$ACTION_BIN" ;;
+        --user) bin="$HOME/.local/bin" ;;
+        *) exit 1 ;;
+      esac
+      mkdir -p "$bin"
+      for tool in ruff bandit black radon; do
+        if [ "$scope" = --no-user ] && [ -z "$PYTHONNOUSERSITE" ] && [ -x "$HOME/.local/bin/$tool" ]; then
+          continue
+        fi
+        if [ "$scope" = --user ] && [ "${PIP_REUSE_PREFIX:-0}" = 1 ] && [ -x "$ACTION_BIN/$tool" ]; then
+          continue
+        fi
+        printf '#!/bin/sh\nexit 0\n' > "$bin/$tool"
+        chmod +x "$bin/$tool"
+      done
+    fi
+    ;;
+esac
+""",
+        )
         # Maintenance can start without the action's PATH and with a competing Python.
         self._executable(self.mock_bin / "python3.12", "#!/bin/sh\nexit 73\n")
         script = self.documents[0]["maintenance"].replace(
             "/usr/local/bin", "${BLUEPRINT_LOCAL_BIN}"
         )
-        result = self._run(script, PATH=str(self.mock_bin))
-
-        self.assertEqual(result.returncode, 0, result.stderr)
+        user_bin = self.home / ".local" / "bin"
+        self._executable(self.action_bin / "ruff", "#!/bin/sh\nexit 73\n")
+        self._executable(user_bin / "ruff", "#!/bin/sh\nexit 0\n")
+        tools = ("ruff", "bandit", "black", "radon")
+        cases = ((0, 0, self.action_bin), (1, 1, self.action_bin), (1, 0, user_bin))
+        for read_only, reuse_prefix, expected_bin in cases:
+            with self.subTest(read_only=read_only, reuse_prefix=reuse_prefix):
+                # Keep the installed Python, but discard the parent build's ENVRC.
+                self.envrc.write_text("")
+                result = self._run(
+                    f"/bin/sh -c {shlex.quote(script)}",
+                    PATH=str(self.mock_bin),
+                    PREFIX_READ_ONLY=str(read_only),
+                    PIP_REUSE_PREFIX=str(reuse_prefix),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                # Start over with the original PATH and only the new ENVRC.
+                session = self._run(
+                    """/bin/sh -ec '. "$ENVRC"; for tool in ruff bandit black radon; do command -v "$tool"; done; ruff'""",
+                    PATH=str(self.mock_bin),
+                )
+                self.assertEqual(session.returncode, 0, session.stderr)
+                self.assertEqual(
+                    session.stdout.splitlines(),
+                    [str(expected_bin / tool) for tool in tools],
+                )
+                if not read_only:
+                    (user_bin / "ruff").unlink()
         self.assertEqual(
-            self.python_calls.read_text().splitlines(),
-            ["-m|ensurepip|--upgrade", "-m|pip|install"],
+            self.python_calls.read_text().splitlines(), ["-m|pip|install"] * len(cases)
         )
 
     def test_linux_setup_stops_when_action_python_is_unavailable(self):
