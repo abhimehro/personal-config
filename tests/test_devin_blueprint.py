@@ -260,7 +260,7 @@ esac
         self.action_bin.mkdir(parents=True)
         self.local_bin = self.root / "usr-local-bin"
         self.local_bin.mkdir()
-        self.user_bin = self.home / "bin"
+        self.user_bin = self.root / "ubuntu-bin"
         self.sudo_calls = self.root / "sudo-calls"
         self.curl_calls = self.root / "curl-calls"
         for command in ("bash", "chmod", "ln", "mkdir"):
