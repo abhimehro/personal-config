@@ -15,6 +15,7 @@ initialize:
         echo "python3.12 not found after setup-python" >&2
         exit 1
       fi
+      sudo ln -sf "$PY312" /usr/local/bin/python3.12
       ln -sf "$PY312" /home/ubuntu/bin/python3
       python3.12 -m ensurepip --upgrade
       curl -fsSL -o /home/ubuntu/bin/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar
@@ -28,6 +29,7 @@ maintenance: |
   # the clone. deinit clears that registration each time maintenance runs;
   # the same command is the manual recovery for populated checkouts.
   git submodule deinit -f devin-handoff || true
+  export PATH="/usr/local/bin:$PATH"
   python3.12 -m pip install -r requirements.txt ruff==0.16.8 bandit black radon
   export PATH="$HOME/.local/bin:$PATH"
   pipx ensurepath || true
