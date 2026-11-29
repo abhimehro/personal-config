@@ -24,8 +24,9 @@ Use these requirements when reviewing changes.
 - PR lifecycle automation verifies author authorization and review state
   before making changes. Merges respect repository checks and the configured
   merge queue.
-- Morning Brief validates URLs and escapes content for the HTML context where
-  it is rendered.
+- Validate URLs when Morning Brief fetches external data. Before rendering
+  item links, allow only HTTP and HTTPS URLs and escape them for the HTML
+  attribute context.
 
 ## GitHub Actions
 
