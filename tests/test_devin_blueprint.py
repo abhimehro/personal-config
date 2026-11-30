@@ -483,6 +483,53 @@ esac
         self.assertEqual(self.envrc.read_text(), original)
         self.assertFalse(self.pipx_calls.exists())
 
+    def test_linux_maintenance_restores_tools_installed_in_both_locations(self):
+        self._linux_maintenance_fixture()
+        self.envrc.unlink()
+        prefix_black = self.action_bin / "black"
+        self._executable(prefix_black, "#!/bin/sh\nexit 0\n")
+
+        result = self._run_linux_maintenance(
+            PREFIX_READ_ONLY="1", PIP_REUSE_PREFIX="1", PYTHONNOUSERSITE=""
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        session = self._run(
+            """/bin/sh -ec '. "$ENVRC"; command -v ruff; command -v black'""",
+            PATH=str(self.mock_bin),
+        )
+        self.assertEqual(session.returncode, 0, session.stderr)
+        self.assertEqual(
+            session.stdout.splitlines(),
+            [str(self.home / ".local/bin/ruff"), str(prefix_black)],
+        )
+
+    def test_linux_maintenance_stops_when_snapshot_python_cannot_run(self):
+        self._linux_maintenance_fixture()
+        original = self.envrc.read_text()
+        # A stale snapshot link leaves only the competing, unusable Python.
+        (self.action_bin / "python3.12").unlink()
+
+        result = self._run_linux_maintenance()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.pip_calls.exists())
+        self.assertEqual(self.envrc.read_text(), original)
+        self.assertFalse(self.pipx_calls.exists())
+
+    def test_linux_maintenance_stops_when_envrc_cannot_be_written(self):
+        self._linux_maintenance_fixture()
+        # A directory cannot be appended to, even when tests run as root.
+        self.envrc.unlink()
+        self.envrc.mkdir()
+
+        result = self._run_linux_maintenance()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(os.access(self.action_bin / "ruff", os.X_OK))
+        self.assertFalse(self.pipx_calls.exists())
+        self.assertEqual(list(self.envrc.iterdir()), [])
+
     def test_linux_setup_stops_when_action_python_is_unavailable(self):
         self._linux_fixture()
         for non_executable in (False, True):
