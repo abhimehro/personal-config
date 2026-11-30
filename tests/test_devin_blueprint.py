@@ -397,6 +397,15 @@ esac
             f"/bin/sh -c {shlex.quote(script)}", PATH=str(self.mock_bin), **env
         )
 
+    def _envrc_path(self):
+        path_values = [
+            line.removeprefix("PATH=")
+            for line in self.envrc.read_text().splitlines()
+            if line.startswith("PATH=")
+        ]
+        self.assertEqual(len(path_values), 1)
+        return path_values[0]
+
     def test_linux_maintenance_restores_tool_path_after_envrc_reset(self):
         self._linux_maintenance_fixture()
         tools = ("ruff", "bandit", "black", "radon")
@@ -429,10 +438,10 @@ esac
                     PYTHONNOUSERSITE="",
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                # Start over with the original PATH and only the new ENVRC.
+                # Start over with only the PATH persisted in the new ENVRC.
                 session = self._run(
-                    """/bin/sh -ec '. "$ENVRC"; for tool in ruff bandit black radon; do command -v "$tool"; done; ruff'""",
-                    PATH=str(self.mock_bin),
+                    """/bin/sh -ec 'for tool in ruff bandit black radon; do command -v "$tool"; done; ruff'""",
+                    PATH=self._envrc_path(),
                     HOME=str(home),
                 )
                 self.assertEqual(session.returncode, 0, session.stderr)
@@ -444,7 +453,8 @@ esac
             self.python_calls.read_text().splitlines(), ["-m|pip|install"] * len(cases)
         )
         self.assertEqual(
-            self.pip_calls.read_text().splitlines(), ["--no-user|1", "--user|", "--user|"]
+            self.pip_calls.read_text().splitlines(),
+            ["--no-user|1", "--user|", "--user|"],
         )
 
     def test_linux_maintenance_preserves_envrc_without_duplicating_path(self):
@@ -456,6 +466,9 @@ esac
         persisted = self.envrc.read_text()
         self.assertTrue(persisted.startswith(original))
         self.assertEqual(len(persisted.splitlines()), len(original.splitlines()) + 1)
+        self.assertTrue(persisted.splitlines()[-1].startswith("PATH="))
+        self.assertNotIn("export PATH=", persisted)
+        self.assertNotIn("$PATH", persisted)
 
         second = self._run_linux_maintenance()
         self.assertEqual(second.returncode, 0, second.stderr)
@@ -495,8 +508,8 @@ esac
 
         self.assertEqual(result.returncode, 0, result.stderr)
         session = self._run(
-            """/bin/sh -ec '. "$ENVRC"; command -v ruff; command -v black'""",
-            PATH=str(self.mock_bin),
+            """/bin/sh -ec 'command -v ruff; command -v black'""",
+            PATH=self._envrc_path(),
         )
         self.assertEqual(session.returncode, 0, session.stderr)
         self.assertEqual(
