@@ -399,16 +399,31 @@ esac
 
     def test_linux_maintenance_restores_tool_path_after_envrc_reset(self):
         self._linux_maintenance_fixture()
-        user_bin = self.home / ".local" / "bin"
-        self._executable(self.action_bin / "ruff", "#!/bin/sh\nexit 73\n")
-        self._executable(user_bin / "ruff", "#!/bin/sh\nexit 0\n")
         tools = ("ruff", "bandit", "black", "radon")
-        cases = ((0, 0, self.action_bin), (1, 1, self.action_bin), (1, 0, user_bin))
-        for read_only, reuse_prefix, expected_bin in cases:
-            with self.subTest(read_only=read_only, reuse_prefix=reuse_prefix):
+        installed = dict.fromkeys(tools, 0)
+        cases = (
+            ("writable-prefix", 0, 0, {"ruff": 73}, {"ruff": 0}, "prefix"),
+            ("reuse-prefix", 1, 1, installed, {}, "prefix"),
+            ("install-as-user", 1, 0, installed, {}, "user"),
+        )
+        for name, read_only, reuse_prefix, prefix_tools, user_tools, expected in cases:
+            with self.subTest(case=name):
+                home = self.home / name
+                # ACTION_BIN tells the simulator where the case's prefix tools live.
+                bins = {"prefix": self.action_bin / name, "user": home / ".local/bin"}
+                for bin_dir, initial_tools in (
+                    (bins["prefix"], prefix_tools),
+                    (bins["user"], user_tools),
+                ):
+                    for tool, exit_code in initial_tools.items():
+                        self._executable(
+                            bin_dir / tool, f"#!/bin/sh\nexit {exit_code}\n"
+                        )
                 # Keep the installed Python, but discard the parent build's ENVRC.
                 self.envrc.write_text("")
                 result = self._run_linux_maintenance(
+                    HOME=str(home),
+                    ACTION_BIN=str(bins["prefix"]),
                     PREFIX_READ_ONLY=str(read_only),
                     PIP_REUSE_PREFIX=str(reuse_prefix),
                     PYTHONNOUSERSITE="",
@@ -418,14 +433,13 @@ esac
                 session = self._run(
                     """/bin/sh -ec '. "$ENVRC"; for tool in ruff bandit black radon; do command -v "$tool"; done; ruff'""",
                     PATH=str(self.mock_bin),
+                    HOME=str(home),
                 )
                 self.assertEqual(session.returncode, 0, session.stderr)
                 self.assertEqual(
                     session.stdout.splitlines(),
-                    [str(expected_bin / tool) for tool in tools],
+                    [str(bins[expected] / tool) for tool in tools],
                 )
-                if not read_only:
-                    (user_bin / "ruff").unlink()
         self.assertEqual(
             self.python_calls.read_text().splitlines(), ["-m|pip|install"] * len(cases)
         )
