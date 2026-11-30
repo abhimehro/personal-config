@@ -334,8 +334,14 @@ esac
         )
         self.assertEqual(link, f"ln -sf {action_python} {local_python}")
 
-    def test_linux_maintenance_restores_tool_path_after_envrc_reset(self):
+    def _linux_maintenance_fixture(self):
         self._linux_fixture()
+        self.pipx_calls = self.root / "pipx-calls"
+        self.environment["PIPX_CALLS"] = str(self.pipx_calls)
+        self._executable(
+            self.mock_bin / "pipx",
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PIPX_CALLS"\n',
+        )
         local_python = self.local_bin / "python3.12"
         local_python.symlink_to(self.action_bin / "python3.12")
         self._executable(
@@ -354,6 +360,8 @@ case "$1" in
     "$FAKE_PYTHON" "$@"
     if [ "$2" = pip ]; then
       for scope do :; done
+      printf '%s\n' "$scope|${PYTHONNOUSERSITE-}" >> "$PIP_CALLS"
+      [ "${PIP_INSTALL_FAIL:-0}" = 0 ] || exit 7
       case "$scope" in
         --no-user) [ "${PREFIX_READ_ONLY:-0}" = 0 ] || exit 1; bin="$ACTION_BIN" ;;
         --user) bin="$HOME/.local/bin" ;;
@@ -377,9 +385,20 @@ esac
         )
         # Maintenance can start without the action's PATH and with a competing Python.
         self._executable(self.mock_bin / "python3.12", "#!/bin/sh\nexit 73\n")
-        script = self.documents[0]["maintenance"].replace(
+        self.linux_maintenance = self.documents[0]["maintenance"].replace(
             "/usr/local/bin", "${BLUEPRINT_LOCAL_BIN}"
         )
+
+    def _run_linux_maintenance(self, *, unset_envrc=False, **env):
+        script = self.linux_maintenance
+        if unset_envrc:
+            script = "unset ENVRC\n" + script
+        return self._run(
+            f"/bin/sh -c {shlex.quote(script)}", PATH=str(self.mock_bin), **env
+        )
+
+    def test_linux_maintenance_restores_tool_path_after_envrc_reset(self):
+        self._linux_maintenance_fixture()
         user_bin = self.home / ".local" / "bin"
         self._executable(self.action_bin / "ruff", "#!/bin/sh\nexit 73\n")
         self._executable(user_bin / "ruff", "#!/bin/sh\nexit 0\n")
@@ -389,11 +408,10 @@ esac
             with self.subTest(read_only=read_only, reuse_prefix=reuse_prefix):
                 # Keep the installed Python, but discard the parent build's ENVRC.
                 self.envrc.write_text("")
-                result = self._run(
-                    f"/bin/sh -c {shlex.quote(script)}",
-                    PATH=str(self.mock_bin),
+                result = self._run_linux_maintenance(
                     PREFIX_READ_ONLY=str(read_only),
                     PIP_REUSE_PREFIX=str(reuse_prefix),
+                    PYTHONNOUSERSITE="",
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 # Start over with the original PATH and only the new ENVRC.
@@ -411,6 +429,45 @@ esac
         self.assertEqual(
             self.python_calls.read_text().splitlines(), ["-m|pip|install"] * len(cases)
         )
+        self.assertEqual(
+            self.pip_calls.read_text().splitlines(), ["--no-user|1", "--user|", "--user|"]
+        )
+
+    def test_linux_maintenance_preserves_envrc_without_duplicating_path(self):
+        self._linux_maintenance_fixture()
+        original = self.envrc.read_text()
+
+        first = self._run_linux_maintenance()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        persisted = self.envrc.read_text()
+        self.assertTrue(persisted.startswith(original))
+        self.assertEqual(len(persisted.splitlines()), len(original.splitlines()) + 1)
+
+        second = self._run_linux_maintenance()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.envrc.read_text(), persisted)
+
+    def test_linux_maintenance_installs_tools_without_envrc(self):
+        self._linux_maintenance_fixture()
+        original = self.envrc.read_text()
+
+        result = self._run_linux_maintenance(unset_envrc=True)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(os.access(self.action_bin / "ruff", os.X_OK))
+        self.assertIn("ensurepath", self.pipx_calls.read_text().splitlines())
+        self.assertEqual(self.envrc.read_text(), original)
+
+    def test_linux_maintenance_pip_failure_leaves_envrc_and_skips_pipx(self):
+        self._linux_maintenance_fixture()
+        original = self.envrc.read_text()
+
+        result = self._run_linux_maintenance(PIP_INSTALL_FAIL="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.pip_calls.read_text().splitlines(), ["--no-user|1"])
+        self.assertEqual(self.envrc.read_text(), original)
+        self.assertFalse(self.pipx_calls.exists())
 
     def test_linux_setup_stops_when_action_python_is_unavailable(self):
         self._linux_fixture()
