@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1774
+ledger_revision: 1776
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -55537,7 +55537,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/agentics-maintenance.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -55555,6 +55556,70 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-11-28T14:49:37Z'
+- key: abhimehro/personal-config#2852@00940c9792323b572150ecfce05d6cde67ce5c10
+  repository: abhimehro/personal-config
+  pr: 2852
+  url: https://github.com/abhimehro/personal-config/pull/2852
+  base_sha: 37d2035bd92f015f1900bf510d60af4026cee4eb
+  head_sha: 00940c9792323b572150ecfce05d6cde67ce5c10
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2852
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-11-30T14:37:59Z'
+- key: abhimehro/personal-config#2856@8d2bee4f6d6ca1b7694aca684c0e8dab3f42ac97
+  repository: abhimehro/personal-config
+  pr: 2856
+  url: https://github.com/abhimehro/personal-config/pull/2856
+  base_sha: 37d2035bd92f015f1900bf510d60af4026cee4eb
+  head_sha: 8d2bee4f6d6ca1b7694aca684c0e8dab3f42ac97
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2856
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-11-30T14:37:59Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
