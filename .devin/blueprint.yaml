@@ -42,12 +42,12 @@ maintenance: |
     pip_path="$user_bin:$prefix_bin"
   fi
   PYTHONNOUSERSITE="$pip_no_user_site" python3.12 -m pip install -r requirements.txt ruff==0.16.8 bandit black radon "$pip_scope" || exit 1
-  # Differential builds reset ENVRC and only rerun maintenance. ENVRC uses
-  # KEY=VALUE lines, so expand PATH instead of writing shell syntax.
+  # Differential builds reset ENVRC and only rerun maintenance.
   if [ -n "${ENVRC:-}" ]; then
     # Pip can reuse tools already installed in the other scheme.
-    path_entry="PATH=$pip_path:$PATH"
-    grep -Fq -- "$pip_path" "$ENVRC" 2>/dev/null || printf '%s\n' "$path_entry" >> "$ENVRC" || exit 1
+    quoted_path="$(python3.12 -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$pip_path")" || exit 1
+    path_entry="export PATH=$quoted_path:\$PATH"
+    grep -Fxq -- "$path_entry" "$ENVRC" 2>/dev/null || printf '%s\n' "$path_entry" >> "$ENVRC" || exit 1
   fi
   export PATH="$HOME/.local/bin:$PATH"
   pipx ensurepath || true
