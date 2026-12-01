@@ -11,6 +11,7 @@ mirrors the docs-canvas structure.)
 | **Purpose**  | Catch new SAST issues on agent-edited lines before the agent stops; remind about dependency health before installs |
 | **Audience** | Cursor agents + human operators of `personal-config`                                                               |
 | **Scope**    | Project hooks under `.cursor/hooks*`; does not replace CI                                                          |
+| **Portfolio** | Inventory / ownership / SLAs: [portfolio-vulnerability-inventory.md](./portfolio-vulnerability-inventory.md) |
 
 ## Table of contents
 
