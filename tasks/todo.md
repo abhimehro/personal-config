@@ -1,3 +1,32 @@
+# GPA-7 — Destructive automation approval boundaries (2026-12-01)
+
+T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
+
+- [x] Shared helper `maintenance/lib/destructive_ops.sh`
+- [x] Gate `fix_drafts.sh` / close scripts; honor `DRY_RUN` in cleanups
+- [x] `--dry-run` for sync + network `plan`; docs + Gemini email placeholder
+- [x] Focused tests (`test_destructive_ops_safety.sh`, cleanup, PR automation)
+- [x] Draft PR — [personal-config#2862](https://github.com/abhimehro/personal-config/pull/2862)
+- [x] Extract `_run_close_prs(*args)` shared helper (CodeScene duplication)
+- [x] Reword docs scrub note + allowlist markdown-italic `*references*` Gitleaks FP
+- [x] Confirm CodeScene Code Health + Gitleaks green on tip
+- [x] Mark PR #2862 ready for review (not draft)
+- [x] Guard `npm cache verify` under DRY_RUN in `system_cleanup.sh` (+ regression)
+- [x] Gate Tide / Wallper / Raycast / Click / Siri mutations in `quick_cleanup.sh` (+ regression)
+- [x] Align `print_mode_plan` windscribe IPv6 with live VPN-state resolution (+ regression)
+- [x] Confirm CodeScene/Codacy/Gitleaks/Sonar green after Sinatra P1 fixes (pushed; awaiting)
+- [x] CodeRabbit MAJOR: `--dry-run` wins over `--yes` in fix_drafts/close_*
+- [x] CodeRabbit MAJOR: normalize/abort ambiguous DRY_RUN truthy values
+- [x] CodeRabbit MINOR: execute_cleanup NUL paths + size_before
+- [x] CodeRabbit MINOR: plan validate profile/protocol + readable controld.env IPv6
+- [x] Push CodeRabbit fixes (`71ca3f58`); awaiting required gates + Sinatra re-review
+- [x] Copilot High: sticky `--dry-run` (any order) + only `DRY_RUN=0` live (`destructive_is_live`)
+- [x] Copilot High: network-mode trailing `--dry-run|-n|plan`; plan IPv6 matches live file-first env
+- [x] Copilot Medium: `fix_drafts.sh` requires `gh` only after preview exit (live `--yes`)
+- [x] Sinatra P1: plan CONTROLD_IPV6/WINDSCRIBE_IPV6 from controld.env over process
+- [x] Wire `editor_cleanup.sh` through `destructive_ops.sh`; docs accuracy
+- [ ] Push Copilot/Sinatra dry-run bundle; CI + Sinatra green; `/trunk merge` on new head
+
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
 T2 — Keep the media directory-listing module importable by the Python used in

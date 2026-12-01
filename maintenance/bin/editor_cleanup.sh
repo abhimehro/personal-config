@@ -29,11 +29,23 @@ log_warn() {
 	echo "$ts [WARNING] [editor_cleanup] $*" | tee -a "$LOG_DIR/editor_cleanup.log"
 }
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/destructive_ops.sh
+source "${SCRIPT_DIR}/../lib/destructive_ops.sh"
+
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
 # Load config
 CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
 if [[ -f $CONFIG_FILE ]]; then
 	# shellcheck disable=SC1090  # intentional dynamic sourcing
 	source "$CONFIG_FILE" 2>/dev/null || true
+fi
+
+destructive_restore_dry_run_override
+if destructive_is_dry_run; then
+	log_info "DRY_RUN=1 — preview only; no files will be deleted"
 fi
 
 log_info "Editor cache cleanup started"
@@ -66,7 +78,7 @@ clean_cache_dir() {
 	if [[ $size_before -gt $max_size_kb ]]; then
 		log_warn "$editor_name cache is large (${size_before_mb}MB > ${EDITOR_CACHE_MAX_GB:-2}GB threshold)"
 
-		if [[ ${DRY_RUN:-0} == "0" ]]; then
+		if destructive_is_live; then
 			log_info "Cleaning $editor_name cache older than $age_days days..."
 
 			# Clean files older than specified days
@@ -110,7 +122,7 @@ clean_cache_dir "$HOME/Library/Caches/Cursor" "Cursor System"
 cursor_logs_dir="$HOME/Library/Application Support/Cursor/logs"
 if [[ -d $cursor_logs_dir ]]; then
 	log_info "Cleaning old Cursor logs..."
-	if [[ ${DRY_RUN:-0} == "0" ]]; then
+	if destructive_is_live; then
 		find "$cursor_logs_dir" -name "*.log" -mtime +7 -delete 2>/dev/null || true
 		log_info "Cleaned old Cursor logs (>7 days)"
 	else
