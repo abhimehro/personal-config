@@ -3,9 +3,17 @@
 # Network Mode Manager (Refactored)
 # Implements the "Separation Strategy" for Control D and Windscribe.
 #
-# USAGE: ./scripts/network-mode-manager.sh {controld|windscribe|status} [profile]
+# USAGE: ./scripts/network-mode-manager.sh [--dry-run|plan] {controld|windscribe|status|reconcile} [profile]
+#
+# SAFETY: CLI modes apply DNS/VPN/IPv6 changes immediately. Use --dry-run or
+# `plan` to preview the intended transition without mutating system state.
+# Recovery: `./scripts/network-mode-manager.sh status` then re-apply a known-good
+# mode; verify with `./scripts/network-mode-verify.sh`. See
+# docs/destructive-automation-safety.md.
 
 set -euo pipefail
+
+NETWORK_MODE_DRY_RUN="${NETWORK_MODE_DRY_RUN:-0}"
 
 trap 'echo -e "
 [0;31m?? Operation cancelled by user. Goodbye![0m"; exit 130' SIGINT
@@ -510,12 +518,80 @@ interactive_menu() {
 	done
 }
 
+print_mode_plan() {
+	local mode="$1"
+	local profile="${2:-$DEFAULT_PROFILE}"
+	local proto="${3-}"
+
+	echo "[DRY RUN / plan] Intended network transition (no mutations):"
+	case "$mode" in
+	windscribe)
+		if [[ -n ${2-} ]]; then
+			local ipv6_policy="auto"
+			if [[ -z ${WINDSCRIBE_IPV6-} ]]; then
+				ipv6_policy="disable (default until VPN connected / WINDSCRIBE_IPV6 set)"
+			else
+				ipv6_policy="from WINDSCRIBE_IPV6=${WINDSCRIBE_IPV6}"
+			fi
+			echo "  Mode:    WINDSCRIBE + CONTROL D"
+			echo "  Profile: $profile"
+			echo "  DNS:     start_controld protocol=doh"
+			echo "  IPv6:    $ipv6_policy"
+			echo "  Side effects: system DNS → 127.0.0.1, ctrld profile swap, IPv6 policy"
+		else
+			echo "  Mode:    STANDALONE WINDSCRIBE"
+			echo "  DNS:     stop_controld (release localhost DNS)"
+			echo "  IPv6:    disable"
+		fi
+		;;
+	controld)
+		local ipv6_policy="enable"
+		local effective_proto="${proto:-doh3}"
+		if [[ $effective_proto == "doh" ]]; then
+			case "${CONTROLD_IPV6-}" in
+			enable | 1 | true | TRUE | on | ON) ipv6_policy="enable" ;;
+			*) ipv6_policy="disable" ;;
+			esac
+		fi
+		echo "  Mode:     CONTROL D standalone"
+		echo "  Profile:  $profile"
+		echo "  Protocol: $effective_proto"
+		echo "  IPv6:     $ipv6_policy"
+		echo "  Side effects: start_controld, system DNS → 127.0.0.1, IPv6 policy"
+		;;
+	reconcile)
+		echo "  Mode:    reconcile_network_state"
+		echo "  Profile: $profile"
+		echo "  Side effects: may start/stop ctrld and flip IPv6 to match VPN/DNS state"
+		;;
+	status)
+		echo "  Mode: status (read-only; safe)"
+		;;
+	*)
+		echo "  Unknown mode: $mode"
+		return 1
+		;;
+	esac
+	echo "Re-run without --dry-run/plan to apply. Verify afterward with network-mode-verify.sh."
+}
+
 main() {
 	local mode="${1-}"
 	local profile="${2:-$DEFAULT_PROFILE}"
 
+	# Accept leading --dry-run / plan before the mode verb.
+	if [[ $mode == "--dry-run" || $mode == "-n" || $mode == "plan" ]]; then
+		NETWORK_MODE_DRY_RUN=1
+		shift || true
+		mode="${1-}"
+		profile="${2:-$DEFAULT_PROFILE}"
+	fi
+
 	if [[ $mode == "-h" || $mode == "--help" || $mode == "help" ]]; then
-		echo "Usage: $0 {controld|windscribe|status|reconcile} [profile] [protocol]"
+		echo "Usage: $0 [--dry-run|plan] {controld|windscribe|status|reconcile} [profile] [protocol]"
+		echo ""
+		echo "Safety:"
+		echo "  --dry-run | plan   Preview the intended DNS/VPN/IPv6 transition; no mutations"
 		echo ""
 		echo "Profile modes:"
 		echo "  doh-ipv4   DoH + IPv6 disabled  (Windscribe IPv4-only / static IP)"
@@ -524,6 +600,8 @@ main() {
 		echo ""
 		echo "Examples:"
 		echo "  $0 controld browsing            # DoH3 + IPv6 on"
+		echo "  $0 --dry-run controld privacy doh"
+		echo "  $0 plan windscribe privacy"
 		echo "  $0 controld privacy doh         # DoH + IPv6 off (leak prevention)"
 		echo "  $0 windscribe privacy           # Combined; auto IPv6 from tunnel"
 		echo "  WINDSCRIBE_IPV6=1 $0 windscribe privacy   # Force DoH + IPv6 on (bash/zsh)"
@@ -534,8 +612,28 @@ main() {
 	fi
 
 	if [[ -z $mode ]]; then
+		if [[ $NETWORK_MODE_DRY_RUN -eq 1 ]]; then
+			echo "error: --dry-run/plan requires a mode (controld|windscribe|status|reconcile)" >&2
+			exit 2
+		fi
 		interactive_menu
 		exit 0
+	fi
+
+	if [[ $NETWORK_MODE_DRY_RUN -eq 1 ]]; then
+		case "$mode" in
+		status)
+			print_mode_plan "status"
+			exit 0
+			;;
+		controld | windscribe | reconcile)
+			print_mode_plan "$mode" "${2-}" "${3-}"
+			exit 0
+			;;
+		*)
+			error "Invalid mode '$mode'"
+			;;
+		esac
 	fi
 
 	ensure_prereqs

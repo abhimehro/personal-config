@@ -192,6 +192,41 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# ---- Test 7: DRY_RUN=1 preserves aged cache files ----
+HOME5="$TEST_DIR/home5"
+make_mock_home "$HOME5"
+mkdir -p "$HOME5/Library/Caches/test-mycache"
+OLD_FILE_DRY="$HOME5/Library/Caches/test-mycache/oldfile.txt"
+touch "$OLD_FILE_DRY"
+touch -t 202001010000 "$OLD_FILE_DRY"
+
+if PATH="$MOCK_BIN:$PATH" HOME="$HOME5" CLEANUP_CACHE_DAYS=30 DRY_RUN=1 \
+	bash "$SCRIPT" >"$TEST_DIR/t7.log" 2>&1; then
+	echo "PASS: DRY_RUN run exited 0"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN run exited non-zero"
+	cat "$TEST_DIR/t7.log"
+	FAIL=$((FAIL + 1))
+fi
+
+if [[ -f $OLD_FILE_DRY ]]; then
+	echo "PASS: DRY_RUN left old cache file intact"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN deleted old cache file"
+	FAIL=$((FAIL + 1))
+fi
+
+if grep -q "DRY_RUN=1" "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null ||
+	grep -q "\[DRY RUN\]" "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
+	echo "PASS: DRY_RUN logged preview mode"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN preview not logged"
+	FAIL=$((FAIL + 1))
+fi
+
 # ---- Summary ----
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="

@@ -1,3 +1,13 @@
+# GPA-7 — Destructive automation approval boundaries (2026-12-01)
+
+T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
+
+- [x] Shared helper `maintenance/lib/destructive_ops.sh`
+- [x] Gate `fix_drafts.sh` / close scripts; honor `DRY_RUN` in cleanups
+- [x] `--dry-run` for sync + network `plan`; docs + Gemini email placeholder
+- [x] Focused tests (`test_destructive_ops_safety.sh`, cleanup, PR automation)
+- [ ] Draft PR
+
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
 T2 — Keep the media directory-listing module importable by the Python used in

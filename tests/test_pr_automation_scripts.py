@@ -44,6 +44,17 @@ class TestPrAutomationScripts(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("--yes", result.stderr)
 
+    def test_close_prs_dry_run_previews_without_gh(self) -> None:
+        result = subprocess.run(
+            ["bash", str(ROOT / "close_prs.sh"), "--dry-run"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("[DRY RUN]", result.stdout)
+        self.assertIn("Would close", result.stdout)
+
     def test_close_prs_reaches_pr_close_logic(self) -> None:
         """Stub gh on PATH and prove close_prs.sh runs all twelve closures."""
         tmp = tempfile.mkdtemp()
@@ -89,8 +100,24 @@ class TestPrAutomationScripts(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_fix_drafts_defaults_to_dry_run(self) -> None:
+        result = subprocess.run(
+            [
+                "bash",
+                str(ROOT / "fix_drafts.sh"),
+                "owner/repo",
+                "123",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("[DRY RUN]", result.stdout)
+        self.assertIn("Re-run with --yes", result.stdout)
+
     def test_fix_drafts_accepts_repo_pr_pairs(self) -> None:
-        """Stub gh and prove fix_drafts.sh processes REPO PR pairs."""
+        """Stub gh and prove fix_drafts.sh processes REPO PR pairs with --yes."""
         tmp = tempfile.mkdtemp()
         try:
             log = Path(tmp) / "gh_calls.log"
@@ -117,6 +144,7 @@ class TestPrAutomationScripts(unittest.TestCase):
                 [
                     "bash",
                     str(ROOT / "fix_drafts.sh"),
+                    "--yes",
                     "owner/repo",
                     "123",
                     "owner/repo2",
@@ -132,7 +160,8 @@ class TestPrAutomationScripts(unittest.TestCase):
                 raise AssertionError(
                     f"rc={result.returncode} PATH={env['PATH']!r} "
                     f"BASH_ENV={env.get('BASH_ENV')!r} "
-                    f"log_exists={log.exists()}"
+                    f"log_exists={log.exists()} "
+                    f"stdout={result.stdout!r} stderr={result.stderr!r}"
                 )
             calls = log.read_text(encoding="utf-8")
             self.assertEqual(calls.count("pr ready "), 2)

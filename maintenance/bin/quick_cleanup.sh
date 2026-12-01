@@ -5,11 +5,19 @@ export HOME="${HOME:-/Users/speedybee}"
 
 # Self-contained quick cleanup script
 # Note: Using -o pipefail but NOT -e to allow graceful permission handling
+#
+# SAFETY: Honors DRY_RUN=1 (env overrides config.env). Preview deletes without
+# removing files. Recovery for aged caches/Downloads is Time Machine / backups.
+# See docs/destructive-automation-safety.md.
 set -o pipefail
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
 mkdir -p "$LOG_DIR"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
 
 # Basic logging
 log_info() {
@@ -24,6 +32,9 @@ log_warn() {
 	echo "$ts [WARNING] [quick_cleanup] $*" | tee -a "$LOG_DIR/quick_cleanup.log"
 }
 
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
 # Load config
 CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
 if [[ -f $CONFIG_FILE ]]; then
@@ -31,7 +42,12 @@ if [[ -f $CONFIG_FILE ]]; then
 	source "$CONFIG_FILE" 2>/dev/null || true
 fi
 
+destructive_restore_dry_run_override
+
 log_info "Quick cleanup started"
+if destructive_is_dry_run; then
+	log_info "DRY_RUN=1 — preview only; no files will be deleted"
+fi
 
 CLEANED=0
 
@@ -60,7 +76,10 @@ if [[ -d "$HOME/Library/Caches" ]]; then
 			fi
 
 			if [[ $has_old_files -eq 1 ]]; then
-				if command -v fd >/dev/null 2>&1; then
+				if destructive_is_dry_run; then
+					log_info "[DRY RUN] Would clean old files in ${cache_dir##*/}"
+					((CLEANED++))
+				elif command -v fd >/dev/null 2>&1; then
 					if fd . "$cache_dir" --type f --changed-before "${CLEANUP_CACHE_DAYS:-30}d" -x rm 2>/dev/null; then
 						((CLEANED++))
 					else
@@ -85,19 +104,29 @@ if [[ -d "$HOME/Downloads" ]]; then
 	BEFORE_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
 	# shellcheck disable=SC2086  # intentional word splitting or dynamic args
 
-	# Attempt cleanup with explicit error tracking
-	if ! find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -delete 2>/dev/null; then
-		log_warn "Some Downloads files could not be cleaned (permission denied)"
-	fi
+	if destructive_is_dry_run; then
+		WOULD_COUNT=$(find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -print 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
+		if ((WOULD_COUNT > 0)); then
+			log_info "[DRY RUN] Would clean $WOULD_COUNT old files from Downloads"
+			((CLEANED++))
+		elif ((BEFORE_COUNT > 0)); then
+			log_info "No old files to clean in Downloads (or all protected)"
+		fi
+	else
+		# Attempt cleanup with explicit error tracking
+		if ! find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -delete 2>/dev/null; then
+			log_warn "Some Downloads files could not be cleaned (permission denied)"
+		fi
 
-	AFTER_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-	CLEANED_FILES=$((BEFORE_COUNT - AFTER_COUNT))
+		AFTER_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
+		CLEANED_FILES=$((BEFORE_COUNT - AFTER_COUNT))
 
-	if ((CLEANED_FILES > 0)); then
-		log_info "Cleaned $CLEANED_FILES old files from Downloads"
-		((CLEANED++))
-	elif ((BEFORE_COUNT > 0)); then
-		log_info "No old files to clean in Downloads (or all protected)"
+		if ((CLEANED_FILES > 0)); then
+			log_info "Cleaned $CLEANED_FILES old files from Downloads"
+			((CLEANED++))
+		elif ((BEFORE_COUNT > 0)); then
+			log_info "No old files to clean in Downloads (or all protected)"
+		fi
 	fi
 fi
 
@@ -107,7 +136,10 @@ for tmp_dir in "/tmp" "$HOME/.tmp" "/var/tmp"; do
 	if [[ -d $tmp_dir ]]; then
 		# Only clean files owned by current user to avoid permission issues
 		# shellcheck disable=SC2086  # intentional word splitting or dynamic args
-		if find "$tmp_dir" -user "$(whoami)" -type f -mtime +${TMP_CLEAN_DAYS:-7} -delete 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean user temp files in $tmp_dir"
+			((CLEANED++))
+		elif find "$tmp_dir" -user "$(whoami)" -type f -mtime +${TMP_CLEAN_DAYS:-7} -delete 2>/dev/null; then
 			((CLEANED++))
 		else
 			log_warn "Could not clean some files in $tmp_dir (permission denied or not found)"
@@ -134,7 +166,10 @@ for browser_cache in \
 		_parent="${browser_cache%/*}"
 		CACHE_NAME="${_parent##*/}"
 		unset _parent
-		if find "$browser_cache" -type f -mtime +7 -delete 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $CACHE_NAME browser cache"
+			((CLEANED++))
+		elif find "$browser_cache" -type f -mtime +7 -delete 2>/dev/null; then
 			((CLEANED++))
 		else
 			log_warn "Could not clean $CACHE_NAME cache (permission denied or browser running)"
@@ -146,7 +181,11 @@ done
 log_info "Cleaning old logs..."
 # shellcheck disable=SC2086  # intentional word splitting or dynamic args
 if [[ -d $LOG_DIR ]]; then
-	find "$LOG_DIR" -type f -name "*.log" -mtime +${LOG_RETENTION_DAYS:-60} -delete 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would clean old maintenance logs in $LOG_DIR"
+	else
+		find "$LOG_DIR" -type f -name "*.log" -mtime +${LOG_RETENTION_DAYS:-60} -delete 2>/dev/null || true
+	fi
 fi
 
 # 7) Quick disk space check
@@ -155,14 +194,22 @@ log_info "Current disk usage: ${DISK_USE}%"
 
 # 8) Clean up package manager caches
 if command -v brew >/dev/null 2>&1; then
-	log_info "Cleaning Homebrew cache..."
-	brew cleanup --prune=7 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run brew cleanup --prune=7"
+	else
+		log_info "Cleaning Homebrew cache..."
+		brew cleanup --prune=7 2>/dev/null || true
+	fi
 	((CLEANED++))
 fi
 
 if command -v npm >/dev/null 2>&1; then
-	log_info "Cleaning npm cache..."
-	npm cache clean --force 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run npm cache clean --force"
+	else
+		log_info "Cleaning npm cache..."
+		npm cache clean --force 2>/dev/null || true
+	fi
 	((CLEANED++))
 fi
 
@@ -242,7 +289,10 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 			[[ $retain -eq 1 ]] && continue
 
-			if rm -rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker" 2>/dev/null; then
+			if destructive_is_dry_run; then
+				log_info "[DRY RUN] Would remove Trunk tool version $tool_name@$v"
+				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
+			elif rm -rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker" 2>/dev/null; then
 				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
 			fi
 		done
@@ -250,7 +300,11 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 	# Repo clones are cheap to recreate and Trunk re-clones on demand.
 	if [[ -d $TRUNK_CACHE_DIR/repos ]]; then
-		find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would prune Trunk repo clones older than 7 days"
+		else
+			find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+		fi
 	fi
 
 	TRUNK_AFTER=$(du -sk "$TRUNK_CACHE_DIR" 2>/dev/null | cut -f1 || echo "0")
@@ -406,9 +460,14 @@ if [[ -n ${ORPHAN_AGENT_APPS:-} ]]; then
 		fi
 
 		ORPHAN_SIZE=$(du -sk "$dir" 2>/dev/null | cut -f1 || echo "0")
-		log_info "Removing orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
-		if rm -rf "$dir" 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would remove orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
 			((CLEANED++))
+		else
+			log_info "Removing orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
+			if rm -rf "$dir" 2>/dev/null; then
+				((CLEANED++))
+			fi
 		fi
 	done
 fi
