@@ -4,6 +4,9 @@ This document outlines security patterns and defensive coding practices used
 throughout this repository. These patterns help prevent common vulnerabilities
 and provide defense-in-depth.
 
+Cross-repo CVE / Dependabot ownership and review cadence:
+[Portfolio vulnerability inventory](portfolio-vulnerability-inventory.md).
+
 ## Table of Contents
 
 1. [Symlink Attack Prevention](#symlink-attack-prevention)
