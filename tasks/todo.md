@@ -6,7 +6,7 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Gate `fix_drafts.sh` / close scripts; honor `DRY_RUN` in cleanups
 - [x] `--dry-run` for sync + network `plan`; docs + Gemini email placeholder
 - [x] Focused tests (`test_destructive_ops_safety.sh`, cleanup, PR automation)
-- [x] Draft PR — https://github.com/abhimehro/personal-config/pull/2862
+- [x] Draft PR — [personal-config#2862](https://github.com/abhimehro/personal-config/pull/2862)
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 

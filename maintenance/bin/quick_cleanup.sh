@@ -102,10 +102,9 @@ log_info "Cleaning old downloads..."
 if [[ -d "$HOME/Downloads" ]]; then
 	# Count files before cleanup (handle permission errors)
 	BEFORE_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-	# shellcheck disable=SC2086  # intentional word splitting or dynamic args
 
 	if destructive_is_dry_run; then
-		WOULD_COUNT=$(find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -print 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
+		WOULD_COUNT=$(find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -print 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
 		if ((WOULD_COUNT > 0)); then
 			log_info "[DRY RUN] Would clean $WOULD_COUNT old files from Downloads"
 			((CLEANED++))
@@ -114,7 +113,7 @@ if [[ -d "$HOME/Downloads" ]]; then
 		fi
 	else
 		# Attempt cleanup with explicit error tracking
-		if ! find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -delete 2>/dev/null; then
+		if ! find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -delete 2>/dev/null; then
 			log_warn "Some Downloads files could not be cleaned (permission denied)"
 		fi
 
@@ -135,11 +134,10 @@ log_info "Cleaning temporary directories..."
 for tmp_dir in "/tmp" "$HOME/.tmp" "/var/tmp"; do
 	if [[ -d $tmp_dir ]]; then
 		# Only clean files owned by current user to avoid permission issues
-		# shellcheck disable=SC2086  # intentional word splitting or dynamic args
 		if destructive_is_dry_run; then
 			log_info "[DRY RUN] Would clean user temp files in $tmp_dir"
 			((CLEANED++))
-		elif find "$tmp_dir" -user "$(whoami)" -type f -mtime +${TMP_CLEAN_DAYS:-7} -delete 2>/dev/null; then
+		elif find "$tmp_dir" -user "$(whoami)" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" -delete 2>/dev/null; then
 			((CLEANED++))
 		else
 			log_warn "Could not clean some files in $tmp_dir (permission denied or not found)"
@@ -184,7 +182,7 @@ if [[ -d $LOG_DIR ]]; then
 	if destructive_is_dry_run; then
 		log_info "[DRY RUN] Would clean old maintenance logs in $LOG_DIR"
 	else
-		find "$LOG_DIR" -type f -name "*.log" -mtime +${LOG_RETENTION_DAYS:-60} -delete 2>/dev/null || true
+		find "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" -delete 2>/dev/null || true
 	fi
 fi
 
