@@ -291,7 +291,8 @@ peek_controld_env_var() {
 		esac
 		line="${line#export }"
 		if [[ $line == "${key}="* ]]; then
-			value="${line#${key}=}"
+			# SECURITY: quote nested ${key} so ShellCheck SC2295 / Codacy stay clean.
+			value="${line#"${key}="}"
 			value="${value%\"}"
 			value="${value#\"}"
 			value="${value%\'}"

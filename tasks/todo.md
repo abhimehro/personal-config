@@ -19,9 +19,7 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] CodeRabbit MAJOR: normalize/abort ambiguous DRY_RUN truthy values
 - [x] CodeRabbit MINOR: execute_cleanup NUL paths + size_before
 - [x] CodeRabbit MINOR: plan validate profile/protocol + readable controld.env IPv6
-- [ ] Push CodeRabbit fixes; confirm required gates + Sinatra re-review
-
-
+- [x] Push CodeRabbit fixes (`71ca3f58`); awaiting required gates + Sinatra re-review
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
