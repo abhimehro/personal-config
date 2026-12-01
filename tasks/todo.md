@@ -9,8 +9,8 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Draft PR — [personal-config#2862](https://github.com/abhimehro/personal-config/pull/2862)
 - [x] Extract `_run_close_prs(*args)` shared helper (CodeScene duplication)
 - [x] Reword docs scrub note + allowlist markdown-italic `*references*` Gitleaks FP
-- [ ] Confirm CodeScene Code Health + Gitleaks green on tip
-- [ ] Mark PR #2862 ready for review (not draft)
+- [x] Confirm CodeScene Code Health + Gitleaks green on tip
+- [x] Mark PR #2862 ready for review (not draft)
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
