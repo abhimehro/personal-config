@@ -266,6 +266,43 @@ validate_protocol() {
 	esac
 }
 
+validate_profile_name() {
+	case "$1" in
+	privacy | browsing | gaming) return 0 ;;
+	*) error "Unknown profile '$1'. Available profiles: privacy, browsing, gaming." ;;
+	esac
+}
+
+# Read-only peek of KEY=value from controld.env without sourcing (no side effects).
+# Does not consult the process environment — callers decide process-vs-file precedence.
+peek_controld_env_var() {
+	local key="$1"
+	local env_file="${CONTROLD_DIR:-/etc/controld}/controld.env"
+	local line value
+
+	if [[ ! -r $env_file ]]; then
+		return 1
+	fi
+
+	# Match KEY=value or KEY='value' / KEY="value"; ignore comments.
+	while IFS= read -r line || [[ -n $line ]]; do
+		case "$line" in
+		\#* | '') continue ;;
+		esac
+		line="${line#export }"
+		if [[ $line == "${key}="* ]]; then
+			value="${line#${key}=}"
+			value="${value%\"}"
+			value="${value#\"}"
+			value="${value%\'}"
+			value="${value#\'}"
+			printf '%s\n' "$value"
+			return 0
+		fi
+	done <"$env_file"
+	return 1
+}
+
 ensure_prereqs() {
 	ensure_not_root
 	check_cmd "ctrld"
@@ -552,6 +589,21 @@ print_mode_plan() {
 	local profile="${2:-$DEFAULT_PROFILE}"
 	local proto="${3-}"
 
+	# Validate before advertising a successful plan (match live apply gates).
+	case "$mode" in
+	windscribe)
+		if [[ -n ${2-} ]]; then
+			validate_profile_name "$profile"
+		fi
+		;;
+	controld | reconcile)
+		validate_profile_name "$profile"
+		;;
+	esac
+	if [[ $mode == "controld" ]]; then
+		validate_protocol "$proto"
+	fi
+
 	echo "[DRY RUN / plan] Intended network transition (no mutations):"
 	case "$mode" in
 	windscribe)
@@ -573,16 +625,36 @@ print_mode_plan() {
 	controld)
 		local ipv6_policy="enable"
 		local effective_proto="${proto:-doh3}"
+		local peeked_ipv6=""
+		local ipv6_source="default"
 		if [[ $effective_proto == "doh" ]]; then
-			case "${CONTROLD_IPV6-}" in
+			# Prefer process env; else readable controld.env (no source / no side effects).
+			if [[ -n ${CONTROLD_IPV6+x} ]]; then
+				peeked_ipv6="${CONTROLD_IPV6}"
+				ipv6_source="process env"
+			elif peeked_ipv6="$(peek_controld_env_var CONTROLD_IPV6 2>/dev/null)"; then
+				ipv6_source="controld.env"
+			else
+				peeked_ipv6=""
+				ipv6_source="default"
+			fi
+			case "$peeked_ipv6" in
 			enable | 1 | true | TRUE | on | ON) ipv6_policy="enable" ;;
-			*) ipv6_policy="disable" ;;
+			"" | disable | 0 | false | FALSE | off | OFF) ipv6_policy="disable" ;;
+			*)
+				# SECURITY: do not invent a definite value for odd CONTROLD_IPV6.
+				ipv6_policy="unresolved (CONTROLD_IPV6='${peeked_ipv6}' from ${ipv6_source})"
+				;;
 			esac
 		fi
 		echo "  Mode:     CONTROL D standalone"
 		echo "  Profile:  $profile"
 		echo "  Protocol: $effective_proto"
-		echo "  IPv6:     $ipv6_policy"
+		if [[ $effective_proto == "doh" ]]; then
+			echo "  IPv6:     $ipv6_policy (source=$ipv6_source)"
+		else
+			echo "  IPv6:     $ipv6_policy"
+		fi
 		echo "  Side effects: start_controld, system DNS → 127.0.0.1, IPv6 policy"
 		;;
 	reconcile)

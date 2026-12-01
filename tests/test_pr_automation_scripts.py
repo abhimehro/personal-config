@@ -117,6 +117,24 @@ class TestPrAutomationScripts(unittest.TestCase):
         self.assertIn("[DRY RUN]", result.stdout)
         self.assertIn("Re-run with --yes", result.stdout)
 
+    def test_fix_drafts_dry_run_wins_over_yes(self) -> None:
+        """--dry-run --yes must preview, never merge (order-independent)."""
+        for args in (
+            ("--dry-run", "--yes", "owner/repo", "123"),
+            ("--yes", "--dry-run", "owner/repo", "123"),
+        ):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    ["bash", str(ROOT / "fix_drafts.sh"), *args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("[DRY RUN]", result.stdout)
+                self.assertNotIn("Marking owner/repo#123 ready", result.stdout)
+
     def test_fix_drafts_accepts_repo_pr_pairs(self) -> None:
         """Stub gh and prove fix_drafts.sh processes REPO PR pairs with --yes."""
         tmp = tempfile.mkdtemp()

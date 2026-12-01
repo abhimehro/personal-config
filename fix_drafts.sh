@@ -30,6 +30,8 @@ EOF
 }
 
 DRY_RUN=1
+SAW_DRY_RUN=0
+SAW_YES=0
 ARGS=()
 for arg in "$@"; do
 	case "$arg" in
@@ -38,16 +40,27 @@ for arg in "$@"; do
 		exit 0
 		;;
 	--dry-run)
+		SAW_DRY_RUN=1
 		DRY_RUN=1
 		;;
 	--yes)
-		DRY_RUN=0
+		SAW_YES=1
+		# SECURITY: only enable live when --dry-run was not also requested.
+		if [[ $SAW_DRY_RUN -eq 0 ]]; then
+			DRY_RUN=0
+		fi
 		;;
 	*)
 		ARGS+=("$arg")
 		;;
 	esac
 done
+
+# SECURITY: conflicting gates — prefer preview (fail-secure) and refuse ambiguity.
+if [[ $SAW_DRY_RUN -eq 1 && $SAW_YES -eq 1 ]]; then
+	echo "error: conflicting flags --dry-run and --yes; preview wins — omit --yes for dry-run, or pass --yes alone to apply" >&2
+	DRY_RUN=1
+fi
 
 if [[ ${#ARGS[@]} -lt 2 || $((${#ARGS[@]} % 2)) -ne 0 ]]; then
 	echo "error: expected REPO PR_NUMBER pairs" >&2

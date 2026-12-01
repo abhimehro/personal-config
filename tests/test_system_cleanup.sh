@@ -218,12 +218,11 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
-if grep -q "DRY_RUN=1" "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null ||
-	grep -q "\[DRY RUN\]" "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
-	echo "PASS: DRY_RUN logged preview mode"
+if grep -q '\[DRY RUN\] Would' "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
+	echo "PASS: DRY_RUN logged per-item Would preview"
 	PASS=$((PASS + 1))
 else
-	echo "FAIL: DRY_RUN preview not logged"
+	echo "FAIL: DRY_RUN per-item Would preview not logged"
 	FAIL=$((FAIL + 1))
 fi
 

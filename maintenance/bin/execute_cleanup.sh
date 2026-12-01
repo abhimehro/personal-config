@@ -8,14 +8,20 @@ set -euo pipefail
 
 DRY_RUN=1
 YES=0
+SAW_DRY_RUN=0
+SAW_YES=0
 for arg in "$@"; do
 	case "$arg" in
 	--dry-run | -n)
+		SAW_DRY_RUN=1
 		DRY_RUN=1
 		;;
 	--yes | --run)
-		DRY_RUN=0
+		SAW_YES=1
 		YES=1
+		if [[ $SAW_DRY_RUN -eq 0 ]]; then
+			DRY_RUN=0
+		fi
 		;;
 	-h | --help)
 		cat <<'EOF'
@@ -34,6 +40,13 @@ EOF
 		;;
 	esac
 done
+
+# SECURITY: --dry-run wins over --yes when both are present.
+if [[ $SAW_DRY_RUN -eq 1 && $SAW_YES -eq 1 ]]; then
+	echo "error: conflicting flags --dry-run and --yes; using preview only" >&2
+	DRY_RUN=1
+	YES=0
+fi
 
 if [[ $DRY_RUN -eq 0 && $YES -ne 1 ]]; then
 	echo "error: live cleanup requires --yes" >&2
@@ -85,9 +98,12 @@ total_freed=0
 safe_remove() {
 	local path="$1"
 	local desc="$2"
+	local size_before=0
 
 	if [[ -d $path ]] || [[ -f $path ]]; then
-		size_before=$(du -sk "$path" 2>/dev/null | cut -f1 || echo 0)
+		# SECURITY: failed/partial `du` must not leave multi-line size_before.
+		size_before=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size_before=0
+		[[ $size_before =~ ^[0-9]+$ ]] || size_before=0
 		if [[ $DRY_RUN -eq 1 ]]; then
 			echo "[DRY RUN] Would remove $desc (${size_before}KB)"
 			total_freed=$((total_freed + size_before))
@@ -136,16 +152,25 @@ fi
 echo ""
 echo "4. Clearing temporary files:"
 temp_freed=0
+# SECURITY: NUL-delimit discovery/sizing/delete so spaces/apostrophes do not
+# break preview under set -euo pipefail (bash 3.2-safe; no mapfile).
 for temp_dir in "${TMPDIR:-/tmp}" "/tmp"; do
 	if [[ -d $temp_dir ]]; then
-		old_files=$(find "$temp_dir" -type f -user "$(whoami)" -mtime +0 2>/dev/null || true)
-		if [[ -n $old_files ]]; then
-			temp_size=$(echo "$old_files" | xargs du -sk 2>/dev/null | awk '{sum+=$1} END {print sum+0}')
-			file_count=$(echo "$old_files" | wc -l | tr -d ' ')
+		temp_size=0
+		file_count=0
+		while IFS= read -r -d '' path; do
+			size=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size=0
+			[[ $size =~ ^[0-9]+$ ]] || size=0
+			temp_size=$((temp_size + size))
+			file_count=$((file_count + 1))
+		done < <(find "$temp_dir" -type f -user "$(whoami)" -mtime +0 -print0 2>/dev/null || true)
+
+		if [[ $file_count -gt 0 ]]; then
 			if [[ $DRY_RUN -eq 1 ]]; then
 				echo "[DRY RUN] Would remove ${file_count} temporary file(s) (~${temp_size}KB) in $temp_dir"
 			else
-				echo "$old_files" | xargs rm -f 2>/dev/null || true
+				find "$temp_dir" -type f -user "$(whoami)" -mtime +0 -print0 2>/dev/null |
+					xargs -0 rm -f 2>/dev/null || true
 				echo "🗑️  Temporary files: ✅ (${temp_size}KB freed)"
 			fi
 			temp_freed=$((temp_freed + temp_size))
@@ -161,14 +186,21 @@ echo ""
 echo "5. Clearing old logs:"
 log_freed=0
 if [[ -d "${HOME}/Library/Logs" ]]; then
-	old_logs=$(find "${HOME}/Library/Logs" -name "*.log" -mtime +7 2>/dev/null || true)
-	if [[ -n $old_logs ]]; then
-		log_size=$(echo "$old_logs" | xargs du -sk 2>/dev/null | awk '{sum+=$1} END {print sum+0}')
-		file_count=$(echo "$old_logs" | wc -l | tr -d ' ')
+	log_size=0
+	file_count=0
+	while IFS= read -r -d '' path; do
+		size=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size=0
+		[[ $size =~ ^[0-9]+$ ]] || size=0
+		log_size=$((log_size + size))
+		file_count=$((file_count + 1))
+	done < <(find "${HOME}/Library/Logs" -name "*.log" -mtime +7 -print0 2>/dev/null || true)
+
+	if [[ $file_count -gt 0 ]]; then
 		if [[ $DRY_RUN -eq 1 ]]; then
 			echo "[DRY RUN] Would remove ${file_count} old log file(s) (~${log_size}KB)"
 		else
-			echo "$old_logs" | xargs rm -f 2>/dev/null || true
+			find "${HOME}/Library/Logs" -name "*.log" -mtime +7 -print0 2>/dev/null |
+				xargs -0 rm -f 2>/dev/null || true
 			echo "🗑️  Old log files: ✅ (${log_size}KB freed)"
 		fi
 		log_freed=$log_size

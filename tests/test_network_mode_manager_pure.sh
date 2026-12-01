@@ -200,6 +200,36 @@ else
 	EXIT_CODE=1
 fi
 unset WINDSCRIBE_IPV6
+
+# Invalid profile/protocol must fail the plan path (no successful preview).
+# Run in a subshell: error() exits the process.
+if (print_mode_plan windscribe privcy) >/dev/null 2>&1; then
+	echo "FAIL: print_mode_plan accepted invalid profile privcy"
+	EXIT_CODE=1
+else
+	echo "PASS: print_mode_plan rejects invalid profile"
+fi
+if (print_mode_plan controld privacy foo) >/dev/null 2>&1; then
+	echo "FAIL: print_mode_plan accepted invalid protocol foo"
+	EXIT_CODE=1
+else
+	echo "PASS: print_mode_plan rejects invalid protocol"
+fi
+
+# Readable controld.env CONTROLD_IPV6 without process env.
+CONTROLD_DIR="$TEST_DIR/controld_peek"
+mkdir -p "$CONTROLD_DIR"
+printf 'CONTROLD_IPV6=enable\n' >"$CONTROLD_DIR/controld.env"
+unset CONTROLD_IPV6 || true
+PLAN_CD="$(print_mode_plan controld privacy doh)"
+if printf '%s\n' "$PLAN_CD" | grep -q 'IPv6:     enable (source=controld.env)'; then
+	echo "PASS: print_mode_plan reads CONTROLD_IPV6 from controld.env"
+else
+	echo "FAIL: print_mode_plan missed controld.env IPv6"
+	printf '%s\n' "$PLAN_CD"
+	EXIT_CODE=1
+fi
+
 # Restore default VPN probe for later tests (disconnected).
 is_vpn_connected() { return 1; }
 

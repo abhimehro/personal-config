@@ -33,6 +33,31 @@ else
 	echo "$out"
 fi
 
+# ---- fix_drafts: --dry-run --yes must stay preview (never live) ----
+out=$(bash "$REPO_ROOT/fix_drafts.sh" --dry-run --yes owner/repo 99 2>&1 || true)
+if [[ $out == *"[DRY RUN]"* && $out != *"Marking owner/repo#99 ready"* ]]; then
+	pass "fix_drafts.sh --dry-run --yes stays preview"
+else
+	fail "fix_drafts.sh --dry-run --yes escaped to live path"
+	echo "$out"
+fi
+out=$(bash "$REPO_ROOT/fix_drafts.sh" --yes --dry-run owner/repo 99 2>&1 || true)
+if [[ $out == *"[DRY RUN]"* ]]; then
+	pass "fix_drafts.sh --yes --dry-run still preview (order-independent)"
+else
+	fail "fix_drafts.sh --yes --dry-run order broke preview"
+	echo "$out"
+fi
+
+# ---- close_prs: --dry-run --yes stays preview ----
+out=$(bash "$REPO_ROOT/close_prs.sh" --dry-run --yes 2>&1 || true)
+if [[ $out == *"[DRY RUN]"* && $out == *"Would close"* ]]; then
+	pass "close_prs.sh --dry-run --yes stays preview"
+else
+	fail "close_prs.sh --dry-run --yes"
+	echo "$out"
+fi
+
 # ---- execute_cleanup default dry-run ----
 HOME_EXEC="$TEST_DIR/home_exec"
 mkdir -p "$HOME_EXEC/Library/Caches/com.google.Chrome/Default/Cache"
@@ -42,6 +67,22 @@ if [[ $out == *"[DRY RUN]"* && -f $HOME_EXEC/Library/Caches/com.google.Chrome/De
 	pass "execute_cleanup.sh defaults to dry-run and preserves files"
 else
 	fail "execute_cleanup.sh dry-run default"
+	echo "$out"
+fi
+
+# ---- execute_cleanup: paths with spaces must not abort dry-run preview ----
+TMP_SPACE="$TEST_DIR/tmp space"
+mkdir -p "$TMP_SPACE"
+touch "$TMP_SPACE/old cache"
+# Age the file so -mtime +0 matches (touch -t may not work on all FS; use find friendly age).
+touch -d '2 days ago' "$TMP_SPACE/old cache" 2>/dev/null || touch -t 202001010000 "$TMP_SPACE/old cache" 2>/dev/null || true
+out=$(HOME="$HOME_EXEC" TMPDIR="$TMP_SPACE" bash "$REPO_ROOT/maintenance/bin/execute_cleanup.sh" --dry-run 2>&1 || true)
+rc=0
+HOME="$HOME_EXEC" TMPDIR="$TMP_SPACE" bash "$REPO_ROOT/maintenance/bin/execute_cleanup.sh" --dry-run >/dev/null 2>&1 || rc=$?
+if [[ $rc -eq 0 && -f $TMP_SPACE/old\ cache ]]; then
+	pass "execute_cleanup.sh dry-run handles spaced temp paths"
+else
+	fail "execute_cleanup.sh dry-run failed on spaced temp paths (rc=$rc)"
 	echo "$out"
 fi
 
@@ -91,6 +132,62 @@ if [[ -f $TARGET/file.txt ]]; then
 	pass "destructive_rm_rf respects DRY_RUN"
 else
 	fail "destructive_rm_rf deleted under DRY_RUN"
+fi
+
+# Truthy aliases must not fall through to live deletes.
+for truthy in true TRUE yes YES on ON; do
+	TARGET2="$TEST_DIR/rm_truthy_$truthy"
+	mkdir -p "$TARGET2"
+	echo keep >"$TARGET2/file.txt"
+	DRY_RUN="$truthy"
+	if destructive_is_dry_run && destructive_rm_rf "$TARGET2" && [[ -f $TARGET2/file.txt ]]; then
+		pass "DRY_RUN=$truthy treated as dry-run"
+	else
+		fail "DRY_RUN=$truthy not honored as dry-run"
+	fi
+done
+
+# Ambiguous DRY_RUN must abort (never live).
+TARGET3="$TEST_DIR/rm_ambiguous"
+mkdir -p "$TARGET3"
+echo keep >"$TARGET3/file.txt"
+if DRY_RUN=maybe bash -c '
+	source "'"$REPO_ROOT"'/maintenance/lib/destructive_ops.sh"
+	destructive_is_dry_run
+	destructive_rm_rf "'"$TARGET3"'"
+' 2>"$TEST_DIR/ambiguous.err"; then
+	fail "ambiguous DRY_RUN=maybe did not abort"
+else
+	if [[ -f $TARGET3/file.txt ]]; then
+		pass "ambiguous DRY_RUN=maybe aborts without deleting"
+	else
+		fail "ambiguous DRY_RUN=maybe deleted before abort"
+	fi
+fi
+
+# ---- network plan validates profile/protocol ----
+if bash "$REPO_ROOT/scripts/network-mode-manager.sh" plan windscribe privcy >/dev/null 2>"$TEST_DIR/bad_profile.err"; then
+	fail "plan windscribe privcy should reject invalid profile"
+else
+	pass "plan windscribe privcy rejects invalid profile"
+fi
+if bash "$REPO_ROOT/scripts/network-mode-manager.sh" plan controld privacy foo >/dev/null 2>"$TEST_DIR/bad_proto.err"; then
+	fail "plan controld privacy foo should reject invalid protocol"
+else
+	pass "plan controld privacy foo rejects invalid protocol"
+fi
+
+# Readable controld.env CONTROLD_IPV6 must influence plan without sourcing.
+CONTROLD_DIR="$TEST_DIR/controld_env"
+mkdir -p "$CONTROLD_DIR"
+printf 'CONTROLD_IPV6=enable\n' >"$CONTROLD_DIR/controld.env"
+unset CONTROLD_IPV6 || true
+out=$(CONTROLD_DIR="$CONTROLD_DIR" bash "$REPO_ROOT/scripts/network-mode-manager.sh" plan controld privacy doh 2>&1 || true)
+if [[ $out == *"IPv6:     enable (source=controld.env)"* ]]; then
+	pass "plan controld doh reads CONTROLD_IPV6 from controld.env"
+else
+	fail "plan controld doh missed controld.env CONTROLD_IPV6"
+	echo "$out"
 fi
 
 echo ""

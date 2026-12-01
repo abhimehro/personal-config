@@ -8,12 +8,16 @@ set -euo pipefail
 
 DRY_RUN=0
 YES=0
+SAW_DRY_RUN=0
+SAW_YES=0
 for arg in "$@"; do
 	case "$arg" in
 	--dry-run)
+		SAW_DRY_RUN=1
 		DRY_RUN=1
 		;;
 	--yes)
+		SAW_YES=1
 		YES=1
 		;;
 	-h | --help)
@@ -35,6 +39,13 @@ EOF
 		;;
 	esac
 done
+
+# SECURITY: --dry-run wins over --yes (preview must never become live).
+if [[ $SAW_DRY_RUN -eq 1 && $SAW_YES -eq 1 ]]; then
+	echo "error: conflicting flags --dry-run and --yes; using preview only (omit --yes for dry-run)" >&2
+	DRY_RUN=1
+	YES=0
+fi
 
 if [[ $DRY_RUN -eq 0 && $YES -ne 1 ]]; then
 	echo "This script closes 12 hardcoded PRs from an April 2026 triage run." >&2

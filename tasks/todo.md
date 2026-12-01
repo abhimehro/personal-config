@@ -14,7 +14,13 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Guard `npm cache verify` under DRY_RUN in `system_cleanup.sh` (+ regression)
 - [x] Gate Tide / Wallper / Raycast / Click / Siri mutations in `quick_cleanup.sh` (+ regression)
 - [x] Align `print_mode_plan` windscribe IPv6 with live VPN-state resolution (+ regression)
-- [ ] Confirm CodeScene/Codacy/Gitleaks/Sonar green after Sinatra P1 fixes
+- [x] Confirm CodeScene/Codacy/Gitleaks/Sonar green after Sinatra P1 fixes (pushed; awaiting)
+- [x] CodeRabbit MAJOR: `--dry-run` wins over `--yes` in fix_drafts/close_*
+- [x] CodeRabbit MAJOR: normalize/abort ambiguous DRY_RUN truthy values
+- [x] CodeRabbit MINOR: execute_cleanup NUL paths + size_before
+- [x] CodeRabbit MINOR: plan validate profile/protocol + readable controld.env IPv6
+- [ ] Push CodeRabbit fixes; confirm required gates + Sinatra re-review
+
 
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)

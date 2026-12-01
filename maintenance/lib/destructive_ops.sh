@@ -15,6 +15,24 @@ destructive_capture_dry_run_override() {
 	__DESTRUCTIVE_DRY_RUN_OVERRIDE="${DRY_RUN-}"
 }
 
+# Normalize DRY_RUN to 0|1. Known truthy → 1; known falsey → 0; anything else
+# exits the script (never fall through to live deletes on ambiguous values).
+destructive_normalize_dry_run() {
+	case "${DRY_RUN:-0}" in
+	"" | 0 | false | FALSE | no | NO | off | OFF)
+		DRY_RUN=0
+		;;
+	1 | true | TRUE | yes | YES | on | ON)
+		DRY_RUN=1
+		;;
+	*)
+		# SECURITY: fail closed — refuse to run when the gate is ambiguous.
+		printf '%s\n' "error: DRY_RUN must be 0/1 (or true/false/yes/no/on/off); got '${DRY_RUN}'" >&2
+		exit 1
+		;;
+	esac
+}
+
 # Restore a pre-config DRY_RUN value when the caller exported one.
 destructive_restore_dry_run_override() {
 	# NOTE: empty means unset before source; do not treat as an override.
@@ -22,10 +40,13 @@ destructive_restore_dry_run_override() {
 		DRY_RUN="$__DESTRUCTIVE_DRY_RUN_OVERRIDE"
 	fi
 	DRY_RUN="${DRY_RUN:-0}"
+	destructive_normalize_dry_run
 }
 
 destructive_is_dry_run() {
-	[[ ${DRY_RUN:-0} == "1" ]]
+	# SECURITY: normalize first so DRY_RUN=true/yes never silently means live.
+	destructive_normalize_dry_run
+	[[ ${DRY_RUN} == "1" ]]
 }
 
 # Log a skipped mutation. Optional message args are appended after the prefix.
