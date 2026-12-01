@@ -11,6 +11,11 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Reword docs scrub note + allowlist markdown-italic `*references*` Gitleaks FP
 - [x] Confirm CodeScene Code Health + Gitleaks green on tip
 - [x] Mark PR #2862 ready for review (not draft)
+- [x] Guard `npm cache verify` under DRY_RUN in `system_cleanup.sh` (+ regression)
+- [x] Gate Tide / Wallper / Raycast / Click / Siri mutations in `quick_cleanup.sh` (+ regression)
+- [x] Align `print_mode_plan` windscribe IPv6 with live VPN-state resolution (+ regression)
+- [ ] Confirm CodeScene/Codacy/Gitleaks/Sonar green after Sinatra P1 fixes
+
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 

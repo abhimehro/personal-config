@@ -518,6 +518,35 @@ interactive_menu() {
 	done
 }
 
+# Resolve the IPv6 policy passed to start_controld for windscribe+profile.
+# MUST stay identical between live apply and --dry-run/plan preview.
+resolve_windscribe_combined_ipv6_policy() {
+	local ipv6_policy="auto"
+	# Before connect, tunnel may not exist yet — honor WINDSCRIBE_IPV6 or
+	# default to disable (safe leak-prevention), then reconcile after connect.
+	if [[ -z ${WINDSCRIBE_IPV6-} ]] && ! is_vpn_connected; then
+		ipv6_policy="disable"
+	fi
+	printf '%s\n' "$ipv6_policy"
+}
+
+# Read-only resolve of what start_controld applies for enable|disable|auto.
+resolve_effective_ipv6_policy() {
+	local policy="${1:-auto}"
+	case "$policy" in
+	auto | "")
+		if vpn_supports_ipv6; then
+			printf '%s\n' "enable"
+		else
+			printf '%s\n' "disable"
+		fi
+		;;
+	*)
+		printf '%s\n' "$policy"
+		;;
+	esac
+}
+
 print_mode_plan() {
 	local mode="$1"
 	local profile="${2:-$DEFAULT_PROFILE}"
@@ -527,16 +556,13 @@ print_mode_plan() {
 	case "$mode" in
 	windscribe)
 		if [[ -n ${2-} ]]; then
-			local ipv6_policy="auto"
-			if [[ -z ${WINDSCRIBE_IPV6-} ]]; then
-				ipv6_policy="disable (default until VPN connected / WINDSCRIBE_IPV6 set)"
-			else
-				ipv6_policy="from WINDSCRIBE_IPV6=${WINDSCRIBE_IPV6}"
-			fi
+			local ipv6_policy effective_ipv6
+			ipv6_policy="$(resolve_windscribe_combined_ipv6_policy)"
+			effective_ipv6="$(resolve_effective_ipv6_policy "$ipv6_policy")"
 			echo "  Mode:    WINDSCRIBE + CONTROL D"
 			echo "  Profile: $profile"
 			echo "  DNS:     start_controld protocol=doh"
-			echo "  IPv6:    $ipv6_policy"
+			echo "  IPv6:    $effective_ipv6 (policy=$ipv6_policy)"
 			echo "  Side effects: system DNS → 127.0.0.1, ctrld profile swap, IPv6 policy"
 		else
 			echo "  Mode:    STANDALONE WINDSCRIBE"
@@ -645,11 +671,10 @@ main() {
 		if [[ -n $profile ]]; then
 			log "Switching to WINDSCRIBE + CONTROL D ($profile) MODE..."
 			# Auto IPv6: enable for IPv6-capable tunnels, disable for IPv4-only/static.
-			# Before connect, tunnel may not exist yet -- honor WINDSCRIBE_IPV6 or
-			# default to disable (safe leak-prevention), then reconcile after connect.
-			local ipv6_policy="auto"
-			if [[ -z ${WINDSCRIBE_IPV6-} ]] && ! is_vpn_connected; then
-				ipv6_policy="disable"
+			# Shared with print_mode_plan via resolve_windscribe_combined_ipv6_policy.
+			local ipv6_policy
+			ipv6_policy="$(resolve_windscribe_combined_ipv6_policy)"
+			if [[ $ipv6_policy == "disable" ]]; then
 				log "VPN not yet connected; defaulting to DoH + IPv6 disabled (leak prevention). Re-run reconcile or windscribe-connect after connect to enable IPv6 if the server supports it."
 			fi
 			start_controld "$profile" "doh" "$ipv6_policy"

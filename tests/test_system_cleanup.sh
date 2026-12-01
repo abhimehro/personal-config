@@ -227,6 +227,45 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# ---- Test 8: DRY_RUN=1 must not invoke npm cache verify (mutating GC) ----
+HOME6="$TEST_DIR/home6"
+make_mock_home "$HOME6"
+NPM_LOG="$TEST_DIR/npm_calls.log"
+: >"$NPM_LOG"
+cat >"$MOCK_BIN/npm" <<MOCK
+#!/bin/bash
+printf '%s\n' "\$*" >>"$NPM_LOG"
+exit 0
+MOCK
+chmod +x "$MOCK_BIN/npm"
+
+if PATH="$MOCK_BIN:$PATH" HOME="$HOME6" DRY_RUN=1 \
+	bash "$SCRIPT" >"$TEST_DIR/t8.log" 2>&1; then
+	echo "PASS: DRY_RUN+npm mock exited 0"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN+npm mock exited non-zero"
+	cat "$TEST_DIR/t8.log"
+	FAIL=$((FAIL + 1))
+fi
+
+if [[ ! -s $NPM_LOG ]]; then
+	echo "PASS: DRY_RUN did not invoke npm"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN invoked npm: $(tr '\n' ' ' <"$NPM_LOG")"
+	FAIL=$((FAIL + 1))
+fi
+
+if grep -q '\[DRY RUN\] Would verify npm cache' \
+	"$HOME6/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
+	echo "PASS: DRY_RUN logged npm verify preview"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: DRY_RUN did not log npm verify preview"
+	FAIL=$((FAIL + 1))
+fi
+
 # ---- Summary ----
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="

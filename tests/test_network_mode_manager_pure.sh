@@ -173,6 +173,37 @@ assert_false "vpn_supports_ipv6: WINDSCRIBE_IPV6=0 forces false" vpn_supports_ip
 unset WINDSCRIBE_IPV6
 
 # ---------------------------------------------------------------------------
+# Dry-run IPv6 policy must match live windscribe+profile resolution (#2862 P1)
+# ---------------------------------------------------------------------------
+is_vpn_connected() { return 1; }
+unset WINDSCRIBE_IPV6
+assert_eq "combined ipv6 policy: disconnected + unset => disable" \
+	"disable" "$(resolve_windscribe_combined_ipv6_policy)" || EXIT_CODE=1
+assert_eq "effective ipv6: policy=disable => disable" \
+	"disable" "$(resolve_effective_ipv6_policy disable)" || EXIT_CODE=1
+
+is_vpn_connected() { return 0; }
+# Connected + WINDSCRIBE_IPV6 unset => auto; capable override forces enable.
+WINDSCRIBE_IPV6=1
+assert_eq "combined ipv6 policy: connected + WINDSCRIBE_IPV6=1 => auto" \
+	"auto" "$(resolve_windscribe_combined_ipv6_policy)" || EXIT_CODE=1
+assert_eq "effective ipv6: auto + WINDSCRIBE_IPV6=1 => enable" \
+	"enable" "$(resolve_effective_ipv6_policy auto)" || EXIT_CODE=1
+
+# Preview output must advertise enable (not disable) when VPN is up + capable.
+PLAN_OUT="$(print_mode_plan windscribe privacy)"
+if printf '%s\n' "$PLAN_OUT" | grep -q 'IPv6:    enable (policy=auto)'; then
+	echo "PASS: print_mode_plan windscribe privacy shows enable when VPN capable"
+else
+	echo "FAIL: print_mode_plan windscribe privacy mismatched IPv6 preview"
+	printf '%s\n' "$PLAN_OUT"
+	EXIT_CODE=1
+fi
+unset WINDSCRIBE_IPV6
+# Restore default VPN probe for later tests (disconnected).
+is_vpn_connected() { return 1; }
+
+# ---------------------------------------------------------------------------
 # get_active_profile_name tests
 # ---------------------------------------------------------------------------
 

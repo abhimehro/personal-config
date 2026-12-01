@@ -218,10 +218,16 @@ if command -v brew >/dev/null 2>&1; then
 fi
 
 # 6) Language/tool caches (safe cleanup)
+# SECURITY: `npm cache verify` garbage-collects unneeded cache content — treat
+# it like pip/gem and skip under DRY_RUN so preview truly preserves caches.
 if command -v npm >/dev/null 2>&1; then
-	log_info "Verifying npm cache"
-	if npm cache verify 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "npm cache verified successfully"
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would verify npm cache (verify also GCs unused entries)"
+	else
+		log_info "Verifying npm cache"
+		if npm cache verify 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "npm cache verified successfully"
+		fi
 	fi
 fi
 
