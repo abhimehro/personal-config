@@ -1,12 +1,3 @@
-# GPA-7 follow-up — CodeScene + Gitleaks on #2862 (2026-12-01)
-
-T3 — Clear remaining CI blockers on head a2c8bcaf, then mark ready.
-
-- [x] Extract `_run_close_prs(*args)` shared helper in `tests/test_pr_automation_scripts.py`
-- [x] Reword docs table cell that Gitleaks captures as `*references*` after `secret`
-- [ ] Push; confirm CodeScene Code Health + Gitleaks green
-- [ ] Mark PR #2862 ready for review (not draft)
-
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
@@ -16,6 +7,10 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] `--dry-run` for sync + network `plan`; docs + Gemini email placeholder
 - [x] Focused tests (`test_destructive_ops_safety.sh`, cleanup, PR automation)
 - [x] Draft PR — [personal-config#2862](https://github.com/abhimehro/personal-config/pull/2862)
+- [x] Extract `_run_close_prs(*args)` shared helper (CodeScene duplication)
+- [x] Reword docs scrub note + allowlist markdown-italic `*references*` Gitleaks FP
+- [ ] Confirm CodeScene Code Health + Gitleaks green on tip
+- [ ] Mark PR #2862 ready for review (not draft)
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 

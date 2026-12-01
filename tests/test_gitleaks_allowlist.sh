@@ -55,6 +55,14 @@ else
 	fail '"material" is missing from the prose stopword alternation'
 fi
 
+# Markdown italics after "secret" capture "*references*" (asterisks are in the
+# secret charset). Keep this as a value allowlist — not a docs/ path blind spot.
+if grep -qF "'''(?i)^\\*references\\*$'''" "$CONFIG"; then
+	pass 'anchored value allowlist for markdown-italic *references* is present'
+else
+	fail 'anchored value allowlist for markdown-italic *references* is missing'
+fi
+
 # The blind-spot guard, scoped to the top-level [allowlist] block. Only that
 # block's paths and regexes are honoured by gitleaks, so a docs/ entry there
 # silences every document in the repo -- measured to suppress a planted sentinel,

@@ -224,6 +224,10 @@ regexes = [
   # Optional trailing "." — the secret charset includes "." so "references."
   # is a common capture when prose ends a sentence.
   '''(?i)^(presence|scanning|false-positive|allowlist|detection|validation|management|injection|exfiltration|contained|embedded|reference|references|placeholders|committed|backends|op-ssh-sign|material)\.?$''',
+  # Markdown emphasis around the same stopwords: "secret *references*" captures
+  # "*references*" (asterisks are in the secret charset). Tip-of-tree rewording
+  # alone does not clear PR-range history scans (GPA-7 / #2862).
+  '''(?i)^\*references\*$''',
 ]
 paths = [
   '''(?i)test''',
