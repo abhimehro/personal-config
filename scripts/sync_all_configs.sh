@@ -202,6 +202,111 @@ if [[ -d "$REPO_ROOT/.github" ]]; then
 	log "Skipping ~/.github (typically not needed in home directory)"
 fi
 
+# 8. Antigravity Proactive Skills and Safety Hook (if exists)
+if [[ -f "$REPO_ROOT/scripts/antigravity-proactive-ctl.sh" ]]; then
+	log "Deploying Antigravity proactive runtime, skills, and safety hook (copy-on-deploy)..."
+	bash "$REPO_ROOT/scripts/antigravity-proactive-ctl.sh" install
+elif [[ -d "$REPO_ROOT/configs/antigravity/skills" ]]; then
+	scan_rc=0
+	grep -rq '\.gemini/config/proactive/' "$REPO_ROOT/configs/antigravity" 2>/dev/null || scan_rc=$?
+	if [[ ${scan_rc} -eq 0 ]]; then
+		error "Missing required controller $REPO_ROOT/scripts/antigravity-proactive-ctl.sh; refusing to activate Antigravity skills or hooks without deploying runtime files under \$HOME/.gemini/config/proactive/"
+		exit 1
+	elif [[ ${scan_rc} -ge 2 ]]; then
+		error "Failed scanning $REPO_ROOT/configs/antigravity for runtime path references (grep exited ${scan_rc})"
+		exit 1
+	fi
+	log "Setting up Antigravity proactive skills and safety hook..."
+	mkdir -p "$HOME/.gemini/config/skills" "$HOME/.gemini/antigravity/proactive-reports" "$HOME/.gemini/antigravity/worktrees"
+	chmod 700 "$HOME/.gemini/antigravity/proactive-reports" "$HOME/.gemini/antigravity/worktrees" 2>/dev/null || true
+	for agy_skill_dir in "$REPO_ROOT"/configs/antigravity/skills/*; do
+		[[ -d $agy_skill_dir ]] || continue
+		agy_skill_name="${agy_skill_dir##*/}"
+		ensure_dir_link \
+			"$HOME/.gemini/config/skills/$agy_skill_name" \
+			"$agy_skill_dir" \
+			"$HOME/.gemini/config/skills/$agy_skill_name"
+	done
+	if [[ -f "$REPO_ROOT/configs/antigravity/hooks.json" ]]; then
+		ensure_file_link \
+			"$HOME/.gemini/config/hooks.json" \
+			"$REPO_ROOT/configs/antigravity/hooks.json" \
+			"$HOME/.gemini/config/hooks.json"
+	fi
+fi
+
+# 9. Mole user config (files copied rather than symlinked)
+# Mole rewrites these files from its interactive editors (e.g. `mole clean
+# --whitelist`), and it writes atomically via a temp file plus rename. A
+# symlink would be replaced by a regular file on the first such write,
+# silently breaking the link, so the repo copies are deployed by copy.
+# All three files the installed Mole reads from ~/.config/mole/ are synced:
+#   whitelist          - protected paths enforced by safe_clean
+#   purge_paths        - paths Mole may purge
+#   whitelist_optimize - checks skipped during optimization runs
+# Without this sync, repo whitelist fixes (e.g. the 2026-11-22 ~/.sonar
+# protection) never reach the installed Mole that actually runs.
+mole_sync_one() {
+	local name="$1"
+	local src="$REPO_ROOT/configs/.config/mole/$name"
+	local dst="$HOME/.config/mole/$name"
+	if [[ ! -f $src ]]; then
+		warn "No Mole $name found in repo (skipping)"
+		return 0
+	fi
+	mkdir -p "$(dirname "$dst")"
+	if [[ -f $dst ]] && cmp -s "$src" "$dst"; then
+		success "Mole $name is up to date"
+		return 0
+	fi
+	if [[ -f $dst ]]; then
+		local local_backup
+		local_backup="${dst}.backup.$(date +%Y%m%d_%H%M%S)"
+		log "Backing up existing Mole $name to $local_backup"
+		cp "$dst" "$local_backup"
+	fi
+	cp "$src" "$dst"
+	success "Deployed Mole $name from repo"
+}
+
+log "Setting up Mole user config..."
+mole_sync_one whitelist
+mole_sync_one purge_paths
+mole_sync_one whitelist_optimize
+
+# 10. CleanMyMac ignore list (applied through the vendor CLI)
+# The ignore list lives in an encrypted binary store, so the repo tracks a
+# declarative path list and reconciles it with the CLI.
+CMM_APPLY="$REPO_ROOT/scripts/apply_cleanmymac_ignores.sh"
+if [[ -x $CMM_APPLY ]]; then
+	log "Reconciling CleanMyMac ignore list..."
+	if "$CMM_APPLY" >/dev/null 2>&1; then
+		success "CleanMyMac ignore list reconciled"
+	else
+		warn "CleanMyMac ignore list not reconciled (run $CMM_APPLY to see why)"
+	fi
+fi
+
+# 11. Maintenance deploy drift check (advisory only)
+# ~/Library/Maintenance is a real directory populated by copy, so live scripts
+# no longer track the checked-out branch. That is deliberate: a symlink into the
+# repo let a `git checkout` silently rewrite production behaviour.
+#
+# This is a WARNING, never a deploy. Running a deploy from here would copy
+# whatever branch happens to be checked out into the live tree, which is exactly
+# the cross-branch contamination this decoupling removed. Deploys stay manual:
+#   ./scripts/deploy_maintenance.sh
+DEPLOY_SCRIPT="$REPO_ROOT/scripts/deploy_maintenance.sh"
+if [[ -x $DEPLOY_SCRIPT ]]; then
+	if "$DEPLOY_SCRIPT" --check >/dev/null 2>&1; then
+		success "Live maintenance tree matches the repo"
+	else
+		warn "Live maintenance tree has drifted from the repo"
+		warn "Review with: ./scripts/deploy_maintenance.sh --dry-run"
+		warn "Apply with:  ./scripts/deploy_maintenance.sh"
+	fi
+fi
+
 echo ""
 echo "=========================================="
 success "Configuration sync completed!"

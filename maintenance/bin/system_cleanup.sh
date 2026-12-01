@@ -77,6 +77,7 @@ TMP_CLEAN_DAYS="$(_int_from_config "${TMP_CLEAN_DAYS-}" 7)"
 XCODE_DERIVEDDATA_KEEP_DAYS="$(_int_from_config "${XCODE_DERIVEDDATA_KEEP_DAYS-}" 30)"
 BREW_CLEAN_PRUNE_DAYS="$(_int_from_config "${BREW_CLEAN_PRUNE_DAYS-}" 30)"
 LOG_RETENTION_DAYS="$(_int_from_config "${LOG_RETENTION_DAYS-}" 60)"
+DIAGNOSTIC_RETENTION_DAYS="$(_int_from_config "${DIAGNOSTIC_RETENTION_DAYS-}" 30)"
 
 # Get disk usage percentage
 percent_used() {
@@ -212,6 +213,26 @@ if [[ -d ${USER_LOGS_DIR} ]]; then
 	fi
 fi
 
+# Clean crash reports and diagnostic logs older than DIAGNOSTIC_RETENTION_DAYS.
+# These are .ips/.diag/.crash files, not *.log, so the sweep above never
+# matched them. ~/Library/Logs is whitelisted in mole and ignored by
+# CleanMyMac, so this is the only thing that bounds DiagnosticReports growth.
+# The directory itself is preserved; only stale files inside it are removed.
+DIAGNOSTIC_DIRS=(
+	"${USER_LOGS_DIR}/DiagnosticReports"
+	"${USER_LOGS_DIR}/CrashReporter"
+)
+for diag_dir in "${DIAGNOSTIC_DIRS[@]}"; do
+	[[ -d $diag_dir ]] || continue
+	DIAG_FILES_CLEANED=$(find "$diag_dir" -type f \
+		\( -name "*.ips" -o -name "*.diag" -o -name "*.crash" -o -name "*.spin" -o -name "*.hang" \) \
+		-mtime +"${DIAGNOSTIC_RETENTION_DAYS}" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+	if [[ $DIAG_FILES_CLEANED -gt 0 ]]; then
+		log_info "Cleaned $DIAG_FILES_CLEANED diagnostic report(s) older than ${DIAGNOSTIC_RETENTION_DAYS} days in ${diag_dir##*/}"
+		CLEANED_ITEMS=$((CLEANED_ITEMS + DIAG_FILES_CLEANED))
+	fi
+done
+
 # Clean downloads folder of files older than 90 days (be conservative)
 DOWNLOADS_DIR="${HOME}/Downloads"
 if [[ -d ${DOWNLOADS_DIR} ]]; then
@@ -247,6 +268,33 @@ MAINT_LOGS_CLEANED=$(find "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENT
 if [[ $MAINT_LOGS_CLEANED -gt 0 ]]; then
 	log_info "Cleaned $MAINT_LOGS_CLEANED old maintenance logs"
 	CLEANED_ITEMS=$((CLEANED_ITEMS + MAINT_LOGS_CLEANED))
+fi
+
+# 9b) Rotate launchd stdout/stderr redirects
+# launchd appends to these files forever; the app's own RotatingFileHandler
+# only covers its configured log_file, not the plist StandardOutPath /
+# StandardErrorPath targets. Truncate in place (preserving the inode) so
+# launchd keeps writing to the same file descriptor.
+LAUNCHD_LOG_MAX_MB="${LAUNCHD_LOG_MAX_MB:-10}"
+LAUNCHD_LOG_DIRS=(
+	"$HOME/Library/Logs/email-security-pipeline"
+	"$HOME/Library/Logs/maintenance"
+)
+LAUNCHD_LOGS_ROTATED=0
+for ldir in "${LAUNCHD_LOG_DIRS[@]}"; do
+	[[ -d $ldir ]] || continue
+	while IFS= read -r lfile; do
+		[[ -f $lfile ]] || continue
+		lsize_mb=$(( $(stat -f '%z' "$lfile" 2>/dev/null || echo 0) / 1048576 ))
+		if [[ $lsize_mb -ge $LAUNCHD_LOG_MAX_MB ]]; then
+			: >"$lfile"
+			log_info "Truncated ${lfile} (was ${lsize_mb}MB)"
+			LAUNCHD_LOGS_ROTATED=$((LAUNCHD_LOGS_ROTATED + 1))
+		fi
+	done < <(find "$ldir" -maxdepth 1 -type f \( -name "*.out" -o -name "*.err" \) 2>/dev/null)
+done
+if [[ $LAUNCHD_LOGS_ROTATED -gt 0 ]]; then
+	CLEANED_ITEMS=$((CLEANED_ITEMS + LAUNCHD_LOGS_ROTATED))
 fi
 
 # 10) Report disk space after cleanup
