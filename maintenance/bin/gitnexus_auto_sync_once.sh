@@ -291,6 +291,20 @@ for line in path.read_text(errors="replace").splitlines():
         remote = None
 PY
 
+# Surface hard repo failures. LOG_FILE is unique per run (RUN_ID), so only this
+# cycle's outcomes are counted. ANALYZED/SKIPPED are fine; anything else is not.
+bad_repos="$(grep "^Repository outcome:" "$LOG_FILE" | grep -vE "=(ANALYZED|SKIPPED)$" | sed "s/^Repository outcome: //" | paste -sd, - || true)"
+# Missing result file means outcomes are unknown, which must not look like success.
+if grep -Fq "Repository outcomes unavailable" "$LOG_FILE"; then
+	bad_repos="${bad_repos:+$bad_repos,}outcomes-unavailable"
+fi
+
 rm -f "$RUN_POINTER"
 FINISHED=1
 log "End time: $(date "+%Y-%m-%dT%H:%M:%S%z"); watcher_state=stopped"
+
+if [[ -n $bad_repos ]]; then
+	log "WARNING: repository failures this cycle: $bad_repos"
+	printf "gitnexus-auto-sync: repository failures: %s (log: %s)\n" "$bad_repos" "$LOG_FILE" >&2
+	exit 3
+fi

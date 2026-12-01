@@ -86,6 +86,13 @@
 - Timeout behavior is non-destructive: log the issue and exit without
   terminating active analysis. Logs and per-repository outcomes are under
   `~/Library/Logs/maintenance/`.
+- Exit codes: `0` means every repository outcome was `ANALYZED` or `SKIPPED`;
+  `1` is a hard wrapper error; `75` is a timeout; `3` means the cycle finished
+  and stopped cleanly but at least one repository outcome was something else
+  (for example `BRANCH_UNAVAILABLE`, `FAILED`, `THRESHOLD_SKIPPED`) or the
+  outcomes file was missing (`outcomes-unavailable`). On exit `3` the wrapper
+  logs a `WARNING: repository failures this cycle:` line and writes a summary to
+  `~/Library/Logs/maintenance/gitnexus-auto-sync-launchd.err`.
 - Embeddings are enabled only for auto-sync clones `personal-config`,
   `ctrld-sync`, and `Seatek_Analysis`; RepoPrompt remains excluded.
 
