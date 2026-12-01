@@ -20,6 +20,12 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] CodeRabbit MINOR: execute_cleanup NUL paths + size_before
 - [x] CodeRabbit MINOR: plan validate profile/protocol + readable controld.env IPv6
 - [x] Push CodeRabbit fixes (`71ca3f58`); awaiting required gates + Sinatra re-review
+- [x] Copilot High: sticky `--dry-run` (any order) + only `DRY_RUN=0` live (`destructive_is_live`)
+- [x] Copilot High: network-mode trailing `--dry-run|-n|plan`; plan IPv6 matches live file-first env
+- [x] Copilot Medium: `fix_drafts.sh` requires `gh` only after preview exit (live `--yes`)
+- [x] Sinatra P1: plan CONTROLD_IPV6/WINDSCRIBE_IPV6 from controld.env over process
+- [x] Wire `editor_cleanup.sh` through `destructive_ops.sh`; docs accuracy
+- [ ] Push Copilot/Sinatra dry-run bundle; CI + Sinatra green; `/trunk merge` on new head
 
 # ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 

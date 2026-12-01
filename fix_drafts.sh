@@ -40,12 +40,13 @@ for arg in "$@"; do
 		exit 0
 		;;
 	--dry-run)
+		# SECURITY: preview is sticky — later --yes must not clear it.
 		SAW_DRY_RUN=1
 		DRY_RUN=1
 		;;
 	--yes)
 		SAW_YES=1
-		# SECURITY: only enable live when --dry-run was not also requested.
+		# SECURITY: only enable live when --dry-run was never requested.
 		if [[ $SAW_DRY_RUN -eq 0 ]]; then
 			DRY_RUN=0
 		fi
@@ -68,11 +69,6 @@ if [[ ${#ARGS[@]} -lt 2 || $((${#ARGS[@]} % 2)) -ne 0 ]]; then
 	exit 2
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
-	echo "error: gh CLI is required but not installed" >&2
-	exit 1
-fi
-
 # Validate pairs before any network / token work.
 for ((i = 0; i < ${#ARGS[@]}; i += 2)); do
 	repo="${ARGS[i]}"
@@ -84,6 +80,7 @@ for ((i = 0; i < ${#ARGS[@]}; i += 2)); do
 done
 
 if [[ $DRY_RUN -eq 1 ]]; then
+	# SECURITY: preview is self-contained — do not require gh.
 	echo "[DRY RUN] Would mark ready and merge the following PRs:"
 	for ((i = 0; i < ${#ARGS[@]}; i += 2)); do
 		echo "  gh pr ready ${ARGS[i + 1]} --repo ${ARGS[i]}"
@@ -91,6 +88,11 @@ if [[ $DRY_RUN -eq 1 ]]; then
 	done
 	echo "Re-run with --yes to apply."
 	exit 0
+fi
+
+if ! command -v gh >/dev/null 2>&1; then
+	echo "error: gh CLI is required for live --yes execution but not installed" >&2
+	exit 1
 fi
 
 # SECURITY: execute the token helper and capture stdout; do not source it.

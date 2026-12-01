@@ -10,7 +10,7 @@ recovery notes for high-blast-radius automation in this public repo.
 | Default dry-run + `--yes` / `--run` | `fix_drafts.sh`, `execute_cleanup.sh`, `google_drive_backup.sh`, media `cleanup-remote` | Preview first; explicit opt-in to mutate |
 | `--yes` required | `close_prs.sh`, `close_more.sh` | Hardcoded multi-repo closes |
 | `--apply` | `pr_lifecycle_*.py` | Scale GitHub writes; never merges |
-| `DRY_RUN=1` env (overrides `config.env`) | `system_cleanup.sh`, `quick_cleanup.sh`, `editor_cleanup.sh`, … | Launchd-safe preview; shared helper in `maintenance/lib/destructive_ops.sh` |
+| `DRY_RUN=1` env (overrides `config.env`) | `system_cleanup.sh`, `quick_cleanup.sh`, `editor_cleanup.sh` (via `destructive_ops.sh`) | Launchd-safe preview; env wins over `config.env` reset |
 | `--dry-run` / `plan` | `sync_all_configs.sh`, `network-mode-manager.sh`, `deploy_maintenance.sh` | Preview home sync / DNS-VPN plan |
 
 ## High-blast-radius inventory (summary)

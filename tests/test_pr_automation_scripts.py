@@ -102,6 +102,10 @@ class TestPrAutomationScripts(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_fix_drafts_defaults_to_dry_run(self) -> None:
+        env = os.environ.copy()
+        env.pop("BASH_ENV", None)
+        # Preview must not require gh on PATH.
+        env["PATH"] = "/usr/bin:/bin"
         result = subprocess.run(
             [
                 "bash",
@@ -112,6 +116,7 @@ class TestPrAutomationScripts(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
+            env=env,
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("[DRY RUN]", result.stdout)

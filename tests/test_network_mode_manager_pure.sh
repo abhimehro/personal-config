@@ -192,7 +192,7 @@ assert_eq "effective ipv6: auto + WINDSCRIBE_IPV6=1 => enable" \
 
 # Preview output must advertise enable (not disable) when VPN is up + capable.
 PLAN_OUT="$(print_mode_plan windscribe privacy)"
-if printf '%s\n' "$PLAN_OUT" | grep -q 'IPv6:    enable (policy=auto)'; then
+if printf '%s\n' "$PLAN_OUT" | grep -Eq 'IPv6:    enable \(policy=auto(, source=[^)]+)?\)'; then
 	echo "PASS: print_mode_plan windscribe privacy shows enable when VPN capable"
 else
 	echo "FAIL: print_mode_plan windscribe privacy mismatched IPv6 preview"
@@ -229,6 +229,38 @@ else
 	printf '%s\n' "$PLAN_CD"
 	EXIT_CODE=1
 fi
+
+# Process CONTROLD_IPV6=disable must lose to readable file enable (live source order).
+CONTROLD_IPV6=disable
+PLAN_CD2="$(print_mode_plan controld privacy doh)"
+if printf '%s\n' "$PLAN_CD2" | grep -q 'IPv6:     enable (source=controld.env)'; then
+	echo "PASS: print_mode_plan file CONTROLD_IPV6 overrides process disable"
+else
+	echo "FAIL: print_mode_plan process env incorrectly beat controld.env"
+	printf '%s\n' "$PLAN_CD2"
+	EXIT_CODE=1
+fi
+unset CONTROLD_IPV6 || true
+
+# File WINDSCRIBE_IPV6 must influence windscribe plan when process unset.
+printf 'WINDSCRIBE_IPV6=1\n' >"$CONTROLD_DIR/controld.env"
+unset WINDSCRIBE_IPV6 || true
+is_vpn_connected() { return 1; }
+vpn_supports_ipv6() {
+	case "${WINDSCRIBE_IPV6-}" in
+	1 | true | TRUE | yes | YES | on | ON) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+PLAN_WS="$(print_mode_plan windscribe privacy)"
+if printf '%s\n' "$PLAN_WS" | grep -Eq 'IPv6:    enable \(policy=auto, source=controld.env\)'; then
+	echo "PASS: print_mode_plan reads WINDSCRIBE_IPV6 from controld.env"
+else
+	echo "FAIL: print_mode_plan missed file WINDSCRIBE_IPV6"
+	printf '%s\n' "$PLAN_WS"
+	EXIT_CODE=1
+fi
+unset WINDSCRIBE_IPV6 || true
 
 # Restore default VPN probe for later tests (disconnected).
 is_vpn_connected() { return 1; }

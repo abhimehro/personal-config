@@ -45,8 +45,15 @@ destructive_restore_dry_run_override() {
 
 destructive_is_dry_run() {
 	# SECURITY: normalize first so DRY_RUN=true/yes never silently means live.
+	# After normalize, only DRY_RUN=0 is live; 1 is preview; ambiguous already exited.
 	destructive_normalize_dry_run
 	[[ ${DRY_RUN} == "1" ]]
+}
+
+# True only when cleanup may mutate. Inverse of destructive_is_dry_run.
+destructive_is_live() {
+	destructive_normalize_dry_run
+	[[ ${DRY_RUN} == "0" ]]
 }
 
 # Log a skipped mutation. Optional message args are appended after the prefix.

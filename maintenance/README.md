@@ -5,8 +5,9 @@ clean, updated, and healthy with minimal manual intervention.
 
 ## Destructive ops / dry-run
 
-Cleanup scripts honor `DRY_RUN=1` (environment overrides `conf/config.env`).
-Shared helpers live in `lib/destructive_ops.sh`. Manual
+Cleanup scripts that source `lib/destructive_ops.sh`
+(`system_cleanup.sh`, `quick_cleanup.sh`, `editor_cleanup.sh`) honor
+`DRY_RUN=1` from the environment over `conf/config.env`. Manual
 `bin/execute_cleanup.sh` defaults to dry-run and requires `--yes` to delete.
 Approval boundaries and recovery notes:
 [`docs/destructive-automation-safety.md`](../docs/destructive-automation-safety.md).

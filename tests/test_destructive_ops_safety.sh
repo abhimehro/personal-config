@@ -120,6 +120,22 @@ else
 	echo "$out"
 fi
 
+# Trailing preview flag must not apply live.
+out=$(bash "$REPO_ROOT/scripts/network-mode-manager.sh" windscribe privacy --dry-run 2>&1 || true)
+if [[ $out == *"[DRY RUN / plan]"* && $out == *"WINDSCRIBE + CONTROL D"* ]]; then
+	pass "trailing --dry-run windscribe privacy stays preview"
+else
+	fail "trailing --dry-run windscribe privacy escaped preview"
+	echo "$out"
+fi
+out=$(bash "$REPO_ROOT/scripts/network-mode-manager.sh" reconcile privacy --dry-run 2>&1 || true)
+if [[ $out == *"[DRY RUN / plan]"* && $out == *"reconcile_network_state"* ]]; then
+	pass "trailing --dry-run reconcile privacy stays preview"
+else
+	fail "trailing --dry-run reconcile privacy escaped preview"
+	echo "$out"
+fi
+
 # ---- destructive_ops helper ----
 # shellcheck source=maintenance/lib/destructive_ops.sh
 source "$REPO_ROOT/maintenance/lib/destructive_ops.sh"
@@ -188,6 +204,25 @@ if [[ $out == *"IPv6:     enable (source=controld.env)"* ]]; then
 else
 	fail "plan controld doh missed controld.env CONTROLD_IPV6"
 	echo "$out"
+fi
+
+# File enable must beat process disable (same as load_network_env source order).
+out=$(CONTROLD_DIR="$CONTROLD_DIR" CONTROLD_IPV6=disable bash "$REPO_ROOT/scripts/network-mode-manager.sh" plan controld privacy doh 2>&1 || true)
+if [[ $out == *"IPv6:     enable (source=controld.env)"* ]]; then
+	pass "plan controld doh file overrides process CONTROLD_IPV6"
+else
+	fail "plan controld doh process incorrectly beat file"
+	echo "$out"
+fi
+
+# Ambiguous DRY_RUN=01 must abort (never live).
+if DRY_RUN=01 bash -c '
+	source "'"$REPO_ROOT"'/maintenance/lib/destructive_ops.sh"
+	destructive_is_dry_run
+' 2>/dev/null; then
+	fail "ambiguous DRY_RUN=01 did not abort"
+else
+	pass "ambiguous DRY_RUN=01 aborts"
 fi
 
 echo ""
