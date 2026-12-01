@@ -18,6 +18,17 @@ AUTOMATION_SCRIPTS = (
 )
 
 
+def _run_close_prs(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run close_prs.sh once so confirmation/dry-run tests share one invocation shape."""
+    return subprocess.run(
+        ["bash", str(ROOT / "close_prs.sh"), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class TestPrAutomationScripts(unittest.TestCase):
     def test_scripts_do_not_source_external_env_files(self) -> None:
         for script in AUTOMATION_SCRIPTS:
@@ -35,22 +46,12 @@ class TestPrAutomationScripts(unittest.TestCase):
                 self.assertNotRegex(content, r"(?m)^\s*\.\s+\S")
 
     def test_close_prs_requires_confirmation(self) -> None:
-        result = subprocess.run(
-            ["bash", str(ROOT / "close_prs.sh")],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
+        result = _run_close_prs()
         self.assertEqual(result.returncode, 1)
         self.assertIn("--yes", result.stderr)
 
     def test_close_prs_dry_run_previews_without_gh(self) -> None:
-        result = subprocess.run(
-            ["bash", str(ROOT / "close_prs.sh"), "--dry-run"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
+        result = _run_close_prs("--dry-run")
         self.assertEqual(result.returncode, 0)
         self.assertIn("[DRY RUN]", result.stdout)
         self.assertIn("Would close", result.stdout)

@@ -1,3 +1,12 @@
+# GPA-7 follow-up — CodeScene + Gitleaks on #2862 (2026-12-01)
+
+T3 — Clear remaining CI blockers on head a2c8bcaf, then mark ready.
+
+- [x] Extract `_run_close_prs(*args)` shared helper in `tests/test_pr_automation_scripts.py`
+- [x] Reword docs table cell that Gitleaks captures as `*references*` after `secret`
+- [ ] Push; confirm CodeScene Code Health + Gitleaks green
+- [ ] Mark PR #2862 ready for review (not draft)
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
