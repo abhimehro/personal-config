@@ -46,7 +46,16 @@ trap on_exit EXIT
 log "Start time: $(date "+%Y-%m-%dT%H:%M:%S%z"); mode=$([[ $MANUAL -eq 1 ]] && printf manual || printf scheduled)"
 
 check_ssh_auth() {
-	(timeout 5 ssh -T -o BatchMode=yes -o ConnectTimeout=5 git@github.com 2>&1 || true) | grep -Fq "You've successfully authenticated"
+	# Pin the 1Password socket: launchd hands us the stock Apple agent, and
+	# ssh-add does not read IdentityAgent from ~/.ssh/config. ControlMaster
+	# off means every probe is a real prompt, so probes stay rare (see below).
+	local out
+	out="$(timeout 5 ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o IdentityAgent=none -o "IdentityAgent=$GITNEXUS_OP_SSH_SOCK" git@github.com 2>&1 || true)"
+	if printf "%s\n" "$out" | grep -Fq "You've successfully authenticated"; then
+		return 0
+	fi
+	log "SSH probe failed: ${out:-<no output>}"
+	return 1
 }
 
 # Bounded wait for SSH authentication.
@@ -54,7 +63,15 @@ check_ssh_auth() {
 # fires. Rather than skipping the whole day, wait for a grace window and post one
 # notification so authorization can happen without watching the clock.
 SSH_WAIT_SECONDS="${GITNEXUS_AUTO_SYNC_SSH_WAIT_SECONDS:-3600}"
-SSH_RETRY_SECONDS="${GITNEXUS_AUTO_SYNC_SSH_RETRY_SECONDS:-60}"
+SSH_RETRY_SECONDS="${GITNEXUS_AUTO_SYNC_SSH_RETRY_SECONDS:-300}"
+GITNEXUS_OP_SSH_SOCK="$HOME/.ssh/1password-agent.sock"
+
+# Identity listing never asks for a signature, so poll it first. Only spend
+# a real signed probe when 1Password actually has keys loaded.
+ssh_agent_has_keys() {
+	[[ -S $GITNEXUS_OP_SSH_SOCK ]] || return 1
+	timeout 5 env SSH_AUTH_SOCK="$GITNEXUS_OP_SSH_SOCK" ssh-add -l >/dev/null 2>&1
+}
 
 notify_ssh_wait() {
 	/usr/bin/osascript -e 'display notification "Approve the 1Password prompt to let the GitNexus cycle run." with title "GitNexus auto-sync waiting for SSH"' >/dev/null 2>&1 || true
@@ -66,6 +83,12 @@ wait_for_ssh_auth() {
 	attempt=0
 	notified=0
 	while :; do
+		if ! ssh_agent_has_keys; then
+			log "SSH agent has no identities yet (1Password locked?); waiting without prompting."
+			sleep "$SSH_RETRY_SECONDS"
+			(($(date "+%s") >= deadline)) && return 1
+			continue
+		fi
 		attempt=$((attempt + 1))
 		if check_ssh_auth; then
 			if ((attempt > 1)); then
@@ -155,6 +178,19 @@ import sys
 root = pathlib.Path(sys.argv[1])
 for name in ("personal-config", "ctrld-sync", "Seatek_Analysis"):
     path = root / name / ".gitnexusrc"
+    if not path.exists():
+        # Fresh depth-1 clone whose HEAD predates the tracked .gitnexusrc:
+        # checkout would materialize it, so the stranded untracked copy is
+        # gone. Use the version tracked on origin/main instead of failing.
+        import subprocess
+        r = subprocess.run(["git", "-C", str(root / name), "show", "origin/main:.gitnexusrc"], capture_output=True, text=True)
+        if r.returncode == 0:
+            try:
+                if json.loads(r.stdout).get("embeddings") is True:
+                    print(f"Embeddings policy verified (tracked): {name}=true")
+                    continue
+            except json.JSONDecodeError:
+                pass
     try:
         config = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:
