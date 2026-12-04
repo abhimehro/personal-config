@@ -45,7 +45,7 @@ class TestNotionAgentContext(unittest.TestCase):
                 self.assertIn(
                     "Before starting any task that depends on Abhi's personal "
                     "or project context, read the Agent Operating Guide "
-                    "(version 0.0.6) and the Agent Workflow Registry it links:",
+                    "(version 0.0.11) and the Agent Workflow Registry it links:",
                     section,
                 )
                 # Check the whole URL token: an appended suffix must not pass.
@@ -62,13 +62,11 @@ class TestNotionAgentContext(unittest.TestCase):
                     self._context(path),
                 )
 
-    def test_personal_review_notes_stay_in_mem(self) -> None:
+    def test_personal_review_notes_stay_in_capacities(self) -> None:
         for path in ENTRY_POINTS:
             with self.subTest(path=path):
                 self.assertIn(
-                    "Mem is Abhi's primary personal notebook; agents create "
-                    "notes he needs to review there via the Mem MCP. "
-                    "Notion is dedicated exclusively to agent use.",
+                "Capacities is Abhi's primary personal notebook; agents create notes he needs to review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.",
                     self._context(path),
                 )
 
