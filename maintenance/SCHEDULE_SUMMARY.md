@@ -18,7 +18,7 @@
 | **4:00 AM**  | ☁️ Google Drive (Full)        | Monday       | (install.sh googledrive full)    | Fuller Google Drive backup                                             |
 | **10:00 AM** | 🍺 Homebrew Maintenance       | Daily        | `brew_maintenance.sh`            | Package updates, cask maintenance                                      |
 | **10:00 AM** | 🖼️ Screen Capture Nag Remover | Daily        | `screencapture_nag_remover.sh`   | Suppresses recurring macOS screen-recording approval prompts           |
-| **12:30 PM** | 🧠 GitNexus Auto Sync         | Daily        | `gitnexus_auto_sync_once.sh`     | One low-priority clone/pull/analyze cycle; skips delayed wake launches |
+| **12:30 PM** | 🧠 GitNexus Auto Sync         | Daily        | `gitnexus_auto_sync_once.sh`     | One low-priority clone/pull/analyze cycle; skips delayed wake launches; retries at 2:00 PM and 4:00 PM if no cycle completed today |
 
 > ProtonDrive one-way backup is **archived**
 > (`maintenance/bin/archive/protondrive_backup.sh`) and is not installed by
@@ -36,7 +36,9 @@
 - `com.abhimehrotra.maint.systemcleanup.plist` → **9:00 AM daily**
 - `com.abhimehrotra.maint.brew.plist` → **10:00 AM daily**
 - `com.abhimehrotra.maint.screencapture-nag-remover.plist` → **10:00 AM daily**
-- `com.abhimehrotra.maint.gitnexus-autosync.plist` → **12:30 PM daily**
+- `com.abhimehrotra.maint.gitnexus-autosync.plist` → **12:30 PM daily**, plus
+  **2:00 PM and 4:00 PM** same-day retry slots that exit without probing SSH
+  once a cycle has completed today
   (Background, Nice 10; wrapper allows starts between 12:30 and 12:34 PM)
 
 ### Weekly Agent
@@ -79,6 +81,11 @@
 
 - Runs exactly one remote clone/pull/analyze cycle with `max_concurrency: 1`,
   then stops the watcher gracefully after its completion signal.
+- The same LaunchAgent fires again at **2:00 PM and 4:00 PM** as same-day
+  retries. A retry runs only when the per-day ledger
+  (`~/.gitnexus/watch/auto-sync-runs-<date>.json`) shows no `cycle-complete`
+  for today, and it exits before any SSH probe otherwise, so an unneeded retry
+  never raises a 1Password prompt.
 - Runs as a launchd Background job at Nice 10; the wrapper also uses reduced
   priority.
 - A 12:30-12:34 PM start window prevents launchd delayed post-wake firing from
