@@ -143,52 +143,69 @@ def _fetch_repo_prs(repo):
     return repo_prs
 
 
-def _gh_pr_action(repo: str, num: int, *, verb: str, extra_args: list[str], ok: str) -> str:
-    """Run a validated ``gh pr`` mutation; return *ok* or ``escalated``."""
-    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
-    label = {"close": "Closing", "merge": "Merging"}.get(verb, verb.capitalize())
-    suffix = " (duplicate)" if verb == "close" else ""
-    print(f"{label} {repo}#{num}{suffix}")
-    success, _, err = run_cmd(["gh", "pr", verb, str(num), "--repo", repo, *extra_args])
-    if success:
-        return ok
-    print(f"Failed to {verb}: {err}")
-    return "escalated"
+def _mutation_result(success: bool, ok: str) -> str:
+    """Map a gh CLI outcome to triage status without claiming success on failure."""
+    return ok if success else "escalated"
 
 
 def _close_pr_action(repo: str, num: int) -> str:
-    return _gh_pr_action(
-        repo,
-        num,
-        verb="close",
-        extra_args=["--comment", "Closing as superseded/duplicate of newer PR."],
-        ok="closed",
+    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
+    print(f"Closing {repo}#{num} (duplicate)")
+    success, _, err = run_cmd(
+        [
+            "gh",
+            "pr",
+            "close",
+            str(num),
+            "--repo",
+            repo,
+            "--comment",
+            "Closing as superseded/duplicate of newer PR.",
+        ]
     )
+    if not success:
+        print(f"Failed to close: {err}")
+    return _mutation_result(success, "closed")
 
 
 def _merge_pr_action(repo: str, num: int) -> str:
-    return _gh_pr_action(
-        repo,
-        num,
-        verb="merge",
-        extra_args=["--squash", "--admin"],
-        ok="merged",
+    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
+    print(f"Merging {repo}#{num}")
+    success, _, err = run_cmd(
+        [
+            "gh",
+            "pr",
+            "merge",
+            str(num),
+            "--repo",
+            repo,
+            "--squash",
+            "--admin",
+        ]
     )
+    if not success:
+        print(f"Failed to merge: {err}")
+    return _mutation_result(success, "merged")
 
 
-def _process_pr(pr):
-    # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88).
-    # Fail closed on None/non-str full_repo (dict.get default only covers missing keys).
+def _validated_pr_ref(pr: dict):
+    """Return a parsed PRReference or None (fail closed on None/non-str fields)."""
+    # SECURITY: dict.get default only covers missing keys, not explicit None.
     raw_repo = pr.get("full_repo")
     raw_number = pr.get("number")
     repo_s = raw_repo if isinstance(raw_repo, str) else ""
     number_s = "" if raw_number is None else str(raw_number)
-    ref = parse_pr_reference(
+    return parse_pr_reference(
         repo_s,
         number_s,
         loc=("scratch_triage.py", None),
         strict=False,
     )
+
+
+def _process_pr(pr):
+    # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88).
+    ref = _validated_pr_ref(pr)
     if not ref:
         return pr, "escalated"
 
