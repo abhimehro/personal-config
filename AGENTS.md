@@ -349,6 +349,33 @@ Canonical policy references:
   present; do not re-trigger on every triage (quota). Refresh via label
   `visual-recap` only when needed.
 
+### Open-code-review (`ocr`) during agent work
+
+The `ocr` CLI
+([alibaba/open-code-review](https://github.com/alibaba/open-code-review)) is the
+mechanical review pass for this workspace:
+
+- **Reviewing a PR:**
+  `ocr delegate preview --format json --from <base-ref> --to
+  <head-ref>` +
+  `ocr delegate rule --format json --from <base-ref> --to <head-ref> <paths>` on
+  the range, then review every `reviewable_files` entry against its rule group
+  (or
+  `ocr review --audience agent -b "<context>" --from <base-ref> --to <head-ref>`
+  when an LLM provider is configured).
+- **Before submitting code / opening a PR:** `ocr review --audience agent` on
+  the workspace when a provider is configured, `ocr delegate` commands
+  otherwise; disposition Critical/High findings before pushing.
+- **Install:** prefer `npm i -g @alibaba-group/open-code-review`; where npm is
+  unavailable,
+  `OCR_INSTALL_DIR=$HOME/bin sh -c "$(curl -fsSL https://raw.githubusercontent.com/alibaba/open-code-review/main/install.sh)"`.
+  Delegate mode needs no provider; never hardcode API keys.
+
+Rule: `.devin/rules/open-code-review.md`. Vendored skills:
+`.agents/skills/open-code-review/` + `.agents/skills/open-code-review-delegate/`
+(mirrored into `.claude/skills`, `.cursor/skills`, `.windsurf/skills`,
+`.devin/skills`).
+
 ### Stacked PRs during review/salvage sessions (`gh-stack`)
 
 The `github/gh-stack` `gh` extension is installed via
@@ -598,7 +625,7 @@ databases to start. The dev workflow is: edit scripts, lint, and run tests.
 | -------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cursor Cloud hook sync     | `make cursor-cloud-hooks`                        | Copies `scripts/cursor_cloud_agent_*.sh` into `~/.cursor/agent-hooks/*` when **both** `pre-commit.cursor` and `commit-msg.cursor` exist as regular files; refuses symlink hook paths (`install(1)`, TOCTOU-safe) |
 | Shell tests only           | `make test`                                      | Fastest full suite; 48 `tests/test_*.sh`, 2 expected macOS-only skips (fish and 1Password socket)                                                                                                                |
-| Smoke tests (pre-commit)   | `make test-quick`                                | 3 fast cross-platform tests; ~5s; defined in Makefile `test-quick` target                                                                                                                                        |
+| Smoke tests (pre-commit)   | `make test-quick`                                | 2 shell smoke tests, `tests.test_path_validation`, plus PR-lifecycle artifact and cursor-export checks; defined in the Makefile `test-quick` target |
 | All tests (shell + Python) | `make test-all`                                  | Runs shell tests in parallel, then Python tests. Platform-specific shell tests emit `SKIP:` and exit 77 on Linux/CI.                                                                                             |
 | Single Python module       | `python3 -m unittest tests.test_path_validation` | Mostly stdlib; some tests (e.g. `test_repository_automation_common.py`) need `pip install -r requirements.txt` (`pyyaml==6.0.3`, `jsonschema==4.26.0`, `requests==2.34.2`)                                       |
 | Python tests only          | `make test-python`                               | Mostly stdlib; install via `python3 -m pip install -r requirements.txt` (`pyyaml==6.0.3`, `jsonschema==4.26.0`, `requests==2.34.2`) for the full suite                                                           |
@@ -677,10 +704,12 @@ symlink destinations are never followed. To target one hash directory:
 - Security, auth, secrets, and trust-boundary PRs stay escalated for human
   review even when CI is green.
 - Ordinary human-authored PRs stay untouched by the three-stage pipeline. Stage
-  3 escalates sticky security, HUMAN, or irreducible platform judgment through
-  PR Desk (status and approval requests) and, when Abhi must decide directly,
-  the Mem Agent-to-Abhi Handoff collection—not Notion packets. Jules/Bolt/Palette
-  file-overlap clusters are Stage 1 canonical-pick, not human handoffs.
+  3 files a one-question packet on the repo's 'PR lifecycle: needs human
+  decision' GitHub issue when sticky security, HUMAN, or real platform judgment
+  is irreducible. Status and authorization still flow through PR Desk; Mem
+  Agent-to-Abhi Handoff is for essential Abhi-facing notes only (not Stage 3
+  packets). Jules/Bolt/Palette file-overlap clusters are Stage 1
+  canonical-pick, not human handoffs.
 - Stage 3 calibration reached seven successful runs on 2026-08-26. Human
   `APPROVED` is recorded in the runtime ledger (`approved_by: abhimehro`).
   Bounded completion is on. Disable the calibration Dashboard automation and
@@ -904,16 +933,18 @@ relationships, 298 execution flows).
 
 ## Agent-to-Abhi Handoff
 
-Notion is for bots; Abhi's inbox is Mem and PR Desk.
+Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
 
 - **Notion** is the agents-only workspace: the bots' shared memory,
-  documentation hub, and bot-to-bot communication space. Keep Stage 3 workflow
-  artifacts and other agent coordination there; do not route Abhi-facing notes
-  or authorization requests through Notion.
+  documentation hub, and bot-to-bot communication space. Keep agent
+  coordination and non-packet workflow artifacts there; do not route Abhi-facing
+  notes or authorization requests through Notion.
 - **Mem — Agent-to-Abhi Handoff**
   (<https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded>) is only for
   essential notes and requests that must reach Abhi personally—genuinely
-  important updates and authorization requests.
+  important updates and authorization requests. Exception: Stage 3
+  human-decision packets go to each repo's 'PR lifecycle: needs human decision'
+  GitHub issue, not Mem.
 - **Grok Bot PR Desk** (`docs/grok-bot/`): specialist bots send status and
   approval requests to PR Desk, which is Abhi's single point of contact. Only a
   production outage or security incident that cannot wait may go to Abhi directly;
@@ -922,9 +953,9 @@ Notion is for bots; Abhi's inbox is Mem and PR Desk.
 ## Notion agent context (consult first)
 
 Use Notion as the durable shared memory and workspace across agents. Before
-starting any task that depends on Abhi's personal or project context, read
-the Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it
-links: <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
+starting any task that depends on Abhi's personal or project context, read the
+Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+<https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
@@ -932,7 +963,10 @@ links: <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 - Mem is Abhi's primary personal notebook; agents create notes he needs to
   review there via the Mem MCP. Notion is dedicated exclusively to agent use.
   Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection or PR
-  Desk (see Agent-to-Abhi Handoff), not Notion.
+  Desk (see Agent-to-Abhi Handoff), not Notion. Stage 3 human-decision packets
+  go to each repo's 'PR lifecycle: needs human decision' GitHub issue; other
+  workflow artifacts continue to land in their Notion destinations. Do not
+  redirect those Stage 3 packets to Mem.
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.
