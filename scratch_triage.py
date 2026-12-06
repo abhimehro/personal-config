@@ -213,10 +213,21 @@ def _bucket_pr_actions(all_prs):
             _process_pr, sorted(all_prs, key=lambda x: (x["repo"], -x["number"]))
         ):
             buckets.get(action, buckets["escalated"]).append(pr)
-    return buckets["merged"], buckets["closed"], buckets["escalated"]
+    return buckets
 
 
-def _write_triage_report(merged, closed, escalated, today_iso, prefilled_rows=None):
+def _write_reports(run):
+    """Persist triage + session markdown from a single run context dict.
+
+    Expected keys: today_iso, all_prs, buckets, group_rows.
+    """
+    today_iso = run["today_iso"]
+    all_prs = run["all_prs"]
+    buckets = run["buckets"]
+    merged = buckets["merged"]
+    closed = buckets["closed"]
+    escalated = buckets["escalated"]
+
     triage_md = [
         f"# PR triage — backlog cleanup test ({today_iso})\n",
         "**Policy:** squash merge, stale_days 30, auto-fix enabled, mode review-and-merge. **No force-push.**\n",
@@ -225,7 +236,7 @@ def _write_triage_report(merged, closed, escalated, today_iso, prefilled_rows=No
         "| --- | --- | --- |",
     ]
     # ASSUMES: caller already ran group_prs (sets CLOSE/KEEP) and passed its markdown rows.
-    triage_md.extend(prefilled_rows or [])
+    triage_md.extend(run.get("group_rows") or [])
     triage_md.extend(
         [
             "\n## Escalate / defer (no autonomous merge)\n",
@@ -247,8 +258,6 @@ def _write_triage_report(merged, closed, escalated, today_iso, prefilled_rows=No
     with open("tasks/pr-triage.md", "w") as f:
         f.write("\n".join(triage_md) + "\n")
 
-
-def _write_session_report(all_prs, merged, closed, escalated, today_iso):
     report_md = [
         f"\n## Run — {today_iso} (backlog cleanup E2E, review-and-merge)\n",
         "### Repos processed\n",
@@ -298,15 +307,20 @@ def main() -> None:
     # ⚡ Bolt Optimization: Hoisted datetime.date.today().isoformat() out of formatting blocks to avoid redundant parsing overhead
     today_iso = datetime.date.today().isoformat()
     # ASSUMES: group_prs stamps status_action before mutations read it.
-    triage_stub = []
-    group_prs(all_prs, triage_stub)
-    merged, closed, escalated = _bucket_pr_actions(all_prs)
-    _write_triage_report(
-        merged, closed, escalated, today_iso, prefilled_rows=triage_stub
+    group_rows = []
+    group_prs(all_prs, group_rows)
+    buckets = _bucket_pr_actions(all_prs)
+    _write_reports(
+        {
+            "today_iso": today_iso,
+            "all_prs": all_prs,
+            "buckets": buckets,
+            "group_rows": group_rows,
+        }
     )
-    _write_session_report(all_prs, merged, closed, escalated, today_iso)
     print(
-        f"Done. Merged: {len(merged)}, Closed: {len(closed)}, Escalated: {len(escalated)}"
+        f"Done. Merged: {len(buckets['merged'])}, Closed: {len(buckets['closed'])}, "
+        f"Escalated: {len(buckets['escalated'])}"
     )
 
 
