@@ -52,9 +52,12 @@ claim:
 3. **Open PR counts:** `personal-config`, `ctrld-sync`,
    `email-security-pipeline`, `Hydrograph_Versus_Seatek_Sensors_Project`,
    `Seatek_Analysis`, `series_correction_project_updated`, and `repoprompt-ce`.
-4. **Notion (agent workspace):** Read workflow and coordination artifacts only.
-5. **Mem Agent-to-Abhi Handoff:** Read when the Mem plugin is connected.
-6. **Automation status:**
+4. **Stage 3 human-decision packets:** Each listed repository's
+   `PR lifecycle: needs human decision` GitHub issue, for pending packets and
+   escalations.
+5. **Notion (agent workspace):** Read workflow and coordination artifacts only.
+6. **Mem Agent-to-Abhi Handoff:** Read when the Mem plugin is connected.
+7. **Automation status:**
    - Stage 1: `77c168e0-7f6b-42de-bad6-da4e4e640b79`
    - Stage 2: `3e537981-04a6-456f-89a3-272d9d5fddd7`
    - Stage 3 completion: `66a8e7a8-9c42-11f1-ba66-0e7d0216e441`
