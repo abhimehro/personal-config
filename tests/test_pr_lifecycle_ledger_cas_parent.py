@@ -65,7 +65,7 @@ class LedgerCasParentCheckTest(unittest.TestCase):
                 self.runtime,
                 self.ledger_v2,
                 "writer two",
-                expected_parent_sha=self.parent_a,
+                cas.CasCommitOptions(expected_parent_sha=self.parent_a),
             )
             tip_b = concurrent["commit_sha"]
             self.assertEqual(self.backend.tip(), tip_b)

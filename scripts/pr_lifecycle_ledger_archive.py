@@ -288,8 +288,10 @@ def _cas_commit_path(
         runtime,
         content,
         message,
-        expected_parent_sha=expected_parent_sha,
-        data_path=path,
+        cas.CasCommitOptions(
+            expected_parent_sha=expected_parent_sha,
+            data_path=path,
+        ),
     )
     return {"commit_sha": result["commit_sha"], "path": path}
 

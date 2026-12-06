@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -156,20 +157,27 @@ def _require_preflight_parent(current_parent: str, expected_parent_sha: str | No
         raise CasError(OPERATOR_CONFLICT)
 
 
+@dataclass(frozen=True)
+class CasCommitOptions:
+    """Optional CAS commit controls (keeps cas_commit within parameter limits)."""
+
+    expected_parent_sha: str | None = None
+    data_path: str | None = None
+
+
 def cas_commit(
     runtime: dict[str, Any],
     content: str,
     message: str,
-    *,
-    expected_parent_sha: str | None = None,
-    data_path: str | None = None,
+    options: CasCommitOptions | None = None,
 ) -> dict[str, Any]:
     """Fast-forward the data branch. Do not retry stale bytes onto a new tip."""
+    opts = options or CasCommitOptions()
     branch = str(runtime["data_branch"])
-    path = data_path or str(runtime["data_path"])
+    path = opts.data_path or str(runtime["data_path"])
     ensured = ensure_data_ref(runtime)
     parent_sha = object_sha(ensured["ref"])
-    _require_preflight_parent(parent_sha, expected_parent_sha)
+    _require_preflight_parent(parent_sha, opts.expected_parent_sha)
     parent = read_commit(parent_sha)
     blob_sha = create_blob(content)
     new_tree = create_tree(tree_sha(parent), path, blob_sha)
@@ -221,7 +229,7 @@ def run_commit(
         runtime,
         contained.read_text(encoding="utf-8"),
         message,
-        expected_parent_sha=expected_parent_sha,
+        CasCommitOptions(expected_parent_sha=expected_parent_sha),
     )
     result["validator_stripped_fields"] = stripped
     return result
