@@ -10,6 +10,8 @@ automation agents
 This guide coordinates security remediation across `personal-config`,
 `email-security-pipeline`, and related repositories. Use it with:
 
+- [Portfolio vulnerability inventory](portfolio-vulnerability-inventory.md)
+  (GPA-18 process: sources, ownership, SLAs, rollup snapshots)
 - [Security remediation master tracker](../tasks/security-remediation-master-tracker.md)
   (ABHI-950)
 - [Security remediation plan (2026-05-01)](../tasks/security-remediation-plan-2026-05-01.md)
