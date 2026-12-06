@@ -383,15 +383,20 @@ def _extract_redirect_url(current_url: str, response: requests.Response) -> str:
     raise UnsafeRedirectError("Redirect response missing Location header")
 
 
+def _normalize_hostname(host: str | None) -> str:
+    """Lowercase a hostname and strip a trailing DNS root dot."""
+    # SECURITY: urlsplit keeps a trailing FQDN dot (example.com. != example.com
+    # under raw .lower()); treat them as the same host for redirect hygiene.
+    if not host:
+        return ""
+    return host.rstrip(".").lower()
+
+
 def _same_host(old_url: str, new_url: str) -> bool:
     """Compare the hostnames of two URLs case-insensitively."""
-    old_host = urllib.parse.urlsplit(old_url).hostname
-    new_host = urllib.parse.urlsplit(new_url).hostname
-    if old_host is None:
-        old_host = ""
-    if new_host is None:
-        new_host = ""
-    return old_host.lower() == new_host.lower()
+    old_host = _normalize_hostname(urllib.parse.urlsplit(old_url).hostname)
+    new_host = _normalize_hostname(urllib.parse.urlsplit(new_url).hostname)
+    return old_host == new_host
 
 
 def _sanitize_redirect_kwargs(
@@ -462,8 +467,28 @@ def _is_allowed_scheme(scheme: str | None) -> bool:
     return scheme.lower() in ALLOWED_SCHEMES
 
 
-def _redirect_body(req: urllib.request.Request) -> bytes | None:
-    """Preserve the request body for methods that may carry one."""
+def _should_strip_cross_host(strip_auth: bool, old_host: str, new_host: str) -> bool:
+    """Return True when strip-on-redirect is on and hosts differ after normalize.
+
+    Empty vs non-empty host counts as a cross-host hop (fail closed): we cannot
+    prove the redirect stayed on-host, so auth headers and bodies are stripped.
+    """
+    if not strip_auth:
+        return False
+    return _normalize_hostname(old_host) != _normalize_hostname(new_host)
+
+
+def _redirect_body(
+    req: urllib.request.Request,
+    old_host: str = "",
+    new_host: str = "",
+    strip_auth: bool = True,
+) -> bytes | None:
+    """Preserve the request body for methods that may carry one unless crossing hosts."""
+    # SECURITY: Strip body before the method allowlist so a cross-host hop never
+    # forwards payload bytes even if a non-body method somehow carries data.
+    if _should_strip_cross_host(strip_auth, old_host, new_host):
+        return None
     method = req.get_method()
     if method in _BODY_METHODS:
         return req.data
@@ -474,13 +499,8 @@ def _filter_headers(
     headers: dict[str, str], old_host: str, new_host: str, strip_auth: bool
 ) -> dict[str, str]:
     """Preserve auth headers only when the redirect stays on the same host."""
-    if strip_auth and old_host.lower() != new_host.lower():
-        cleaned: dict[str, str] = {}
-        for key, value in headers.items():
-            if key.lower() in _AUTH_HEADERS:
-                continue
-            cleaned[key] = value
-        return cleaned
+    if _should_strip_cross_host(strip_auth, old_host, new_host):
+        return {k: v for k, v in headers.items() if k.lower() not in _AUTH_HEADERS}
     return dict(headers)
 
 
@@ -516,7 +536,7 @@ class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
         new_headers = _filter_headers(req.headers, old_host, new_host, strip_auth)
 
         method = req.get_method()
-        data = _redirect_body(req)
+        data = _redirect_body(req, old_host, new_host, strip_auth)
         return urllib.request.Request(
             newurl,
             data=data,
