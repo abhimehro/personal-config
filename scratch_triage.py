@@ -146,7 +146,9 @@ def _fetch_repo_prs(repo):
 def _gh_pr_action(repo: str, num: int, *, verb: str, extra_args: list[str], ok: str) -> str:
     """Run a validated ``gh pr`` mutation; return *ok* or ``escalated``."""
     # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
-    print(f"{verb.capitalize()}ing {repo}#{num}" + (" (duplicate)" if verb == "close" else ""))
+    label = {"close": "Closing", "merge": "Merging"}.get(verb, verb.capitalize())
+    suffix = " (duplicate)" if verb == "close" else ""
+    print(f"{label} {repo}#{num}{suffix}")
     success, _, err = run_cmd(["gh", "pr", verb, str(num), "--repo", repo, *extra_args])
     if success:
         return ok
