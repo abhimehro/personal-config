@@ -143,44 +143,35 @@ def _fetch_repo_prs(repo):
     return repo_prs
 
 
-def _close_pr_action(repo, num):
-    print(f"Closing {repo}#{num} (duplicate)")
-    success, _, err = run_cmd(
-        [
-            "gh",
-            "pr",
-            "close",
-            str(num),
-            "--repo",
-            repo,
-            "--comment",
-            "Closing as superseded/duplicate of newer PR.",
-        ]
-    )
+def _gh_pr_action(repo: str, num: int, *, verb: str, extra_args: list[str], ok: str) -> str:
+    """Run a validated ``gh pr`` mutation; return *ok* or ``escalated``."""
+    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
+    print(f"{verb.capitalize()}ing {repo}#{num}" + (" (duplicate)" if verb == "close" else ""))
+    success, _, err = run_cmd(["gh", "pr", verb, str(num), "--repo", repo, *extra_args])
     if success:
-        return "closed"
-    print(f"Failed to close: {err}")
+        return ok
+    print(f"Failed to {verb}: {err}")
     return "escalated"
 
 
-def _merge_pr_action(repo, num):
-    print(f"Merging {repo}#{num}")
-    success, _, err = run_cmd(
-        [
-            "gh",
-            "pr",
-            "merge",
-            str(num),
-            "--repo",
-            repo,
-            "--squash",
-            "--admin",
-        ]
+def _close_pr_action(repo: str, num: int) -> str:
+    return _gh_pr_action(
+        repo,
+        num,
+        verb="close",
+        extra_args=["--comment", "Closing as superseded/duplicate of newer PR."],
+        ok="closed",
     )
-    if success:
-        return "merged"
-    print(f"Failed to merge: {err}")
-    return "escalated"
+
+
+def _merge_pr_action(repo: str, num: int) -> str:
+    return _gh_pr_action(
+        repo,
+        num,
+        verb="merge",
+        extra_args=["--squash", "--admin"],
+        ok="merged",
+    )
 
 
 def _process_pr(pr):
@@ -199,16 +190,13 @@ def _process_pr(pr):
     if not ref:
         return pr, "escalated"
 
-    status_action = pr.get("status_action")
-    merge_status = pr.get("mergeStateStatus")
-
-    if status_action == "CLOSE":
+    if pr.get("status_action") == "CLOSE":
         return pr, _close_pr_action(ref.repo, ref.number)
 
-    if merge_status in ("CLEAN", "HAS_HOOKS"):
+    if pr.get("mergeStateStatus") in ("CLEAN", "HAS_HOOKS"):
         return pr, _merge_pr_action(ref.repo, ref.number)
 
-    print(f"Holding {ref.repo}#{ref.number} ({merge_status})")
+    print(f"Holding {ref.repo}#{ref.number} ({pr.get('mergeStateStatus')})")
     return pr, "escalated"
 
 
