@@ -221,19 +221,22 @@ class TestSafeUrlopen(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    @patch("lib.safe_http.socket.getaddrinfo", new=_getaddrinfo_stub)
-    def test_cross_host_redirect_strips_body_and_auth(self):
-        handler_instance = safe_http._ValidatingRedirectHandler(
-            allowed_hosts={"example.com", "other.example.com"}
-        )
+    def _post_redirect(self, allowed_hosts: set[str], destination: str):
+        """Build a POST with auth/body and follow one redirect hop."""
+        handler = safe_http._ValidatingRedirectHandler(allowed_hosts=allowed_hosts)
         req = safe_http.urllib.request.Request(
             "https://example.com/api",
             data=b"sensitive_data",
             headers={"Authorization": "Bearer secret"},
             method="POST",
         )
-        new_req = handler_instance.redirect_request(
-            req, None, 302, "Found", {}, "https://other.example.com/api"
+        return handler.redirect_request(req, None, 302, "Found", {}, destination)
+
+    @patch("lib.safe_http.socket.getaddrinfo", new=_getaddrinfo_stub)
+    def test_cross_host_redirect_strips_body_and_auth(self):
+        new_req = self._post_redirect(
+            {"example.com", "other.example.com"},
+            "https://other.example.com/api",
         )
         self.assertNotIn("Authorization", new_req.headers)
         self.assertIsNone(new_req.data)
@@ -241,18 +244,7 @@ class TestSafeUrlopen(unittest.TestCase):
     @patch("lib.safe_http.socket.getaddrinfo", new=_getaddrinfo_stub)
     def test_same_host_trailing_dot_preserves_body_and_auth(self):
         """FQDN trailing dots must not look like a cross-host hop."""
-        handler_instance = safe_http._ValidatingRedirectHandler(
-            allowed_hosts={"example.com"}
-        )
-        req = safe_http.urllib.request.Request(
-            "https://example.com/api",
-            data=b"sensitive_data",
-            headers={"Authorization": "Bearer secret"},
-            method="POST",
-        )
-        new_req = handler_instance.redirect_request(
-            req, None, 302, "Found", {}, "https://example.com./api"
-        )
+        new_req = self._post_redirect({"example.com"}, "https://example.com./api")
         self.assertEqual(new_req.headers.get("Authorization"), "Bearer secret")
         self.assertEqual(new_req.data, b"sensitive_data")
 
