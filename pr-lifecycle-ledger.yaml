@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1784
+ledger_revision: 1816
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -3273,10 +3273,10 @@ items:
   sensitive_paths:
   - file_read_write_boundaries
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: WAITING_HUMAN
-  terminal_disposition: null
-  current_owner: human
-  next_owner: human
+  lifecycle_state: TERMINAL
+  terminal_disposition: MERGED_ROUTINE
+  current_owner: none
+  next_owner: none
   safe_default: Leave open; do not merge repository-automation security changes without
     a human decision.
   next_action: 'Human: answer the Seatek repository-automation security cluster decision
@@ -3293,8 +3293,9 @@ items:
   handoffs:
   - evt-s1-20260820b-seatekanalys-662-h
   - evt-s3-20260906-bhimehro-seatek-analysis-662-ddeb06db-handoff
-  revision: 2
-  updated_at_utc: '2026-09-06T18:00:00Z'
+  - evt-reconcile-20261206143611-26cd7d5b
+  revision: 3
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/Seatek_Analysis#657@c0307ccc8aa921dcc759515aba6f31392c48150e
   repository: abhimehro/Seatek_Analysis
   pr: 657
@@ -8492,10 +8493,10 @@ items:
   sensitive_paths:
   - file_read_write_boundaries
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: WAITING_HUMAN
-  terminal_disposition: null
-  current_owner: human
-  next_owner: human
+  lifecycle_state: TERMINAL
+  terminal_disposition: MERGED_ROUTINE
+  current_owner: none
+  next_owner: none
   safe_default: Do not squash Sentinel/env-injection patches without human review.
   next_action: 'Human: Sentinel setup-wizard injection. Title-only bot signal so identity
     stays HUMAN. Safe default: leave open. Expires 2026-08-30T19:20:00Z'
@@ -8512,8 +8513,9 @@ items:
   handoffs:
   - evt-s1-20260823-emailsecuri-1517-h
   - evt-s3-20260823-emailsecuri-1517-h
-  revision: 2
-  updated_at_utc: '2026-08-23T19:20:00Z'
+  - evt-reconcile-20261206143611-393cc7fe
+  revision: 3
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/email-security-pipeline#1516@28b705746154fb9ea59703f282aa9e79959ba85e
   repository: abhimehro/email-security-pipeline
   pr: 1516
@@ -15293,10 +15295,10 @@ items:
   sensitive_paths:
   - shell_execution
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: WAITING_HUMAN
-  terminal_disposition: null
-  current_owner: human
-  next_owner: human
+  lifecycle_state: TERMINAL
+  terminal_disposition: CLOSED_UNREVIEWED
+  current_owner: none
+  next_owner: none
   safe_default: Do not squash-merge Sentinel shell-execution PRs.
   next_action: 'Human: one packet for series run_analysis.py cluster #421/#418. Recommended:
     leave open. https://www.notion.so/3cc7419416de8123bf27f29f6afbaf7d Expires 2026-09-06T19:20:00Z'
@@ -15318,8 +15320,9 @@ items:
   handoffs:
   - evt-s1-20260830-seriescorre-421-h
   - evt-s3-20260830-seriescorre-421-h
-  revision: 2
-  updated_at_utc: '2026-08-30T19:20:00Z'
+  - evt-reconcile-20261206143611-3590d8fc
+  revision: 3
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/series_correction_project_updated#418@93d9788ddf86382ecfbae22006871f4132911764
   repository: abhimehro/series_correction_project_updated
   pr: 418
@@ -21677,10 +21680,10 @@ items:
   - tests/test_pr_lifecycle_stage_plan_signals.py
   - tests/test_spreadsheet_safety.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -21693,9 +21696,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-09T13:16:23Z'
+  handoffs:
+  - evt-reconcile-20261206143611-644adabb
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/personal-config#2329@1fd41acb8390fb0649549e4f2ca6d04afaefcd95
   repository: abhimehro/personal-config
@@ -21809,10 +21813,10 @@ items:
   - tests/test_scratch_inventory.py
   - tests/test_scratch_triage.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -21824,9 +21828,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-4a453121
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/personal-config#2390@d1927a0f619ad0015a78f8305866add5cb61cb0a
   repository: abhimehro/personal-config
@@ -23854,10 +23859,10 @@ items:
   - .jules/sentinel.md
   - tests/test_repository_automation_tasks.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -23870,9 +23875,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-6749dc83
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/Seatek_Analysis#852@cea2815f136a9a2025087d1b5d1d1f873b4d5fa5
   repository: abhimehro/Seatek_Analysis
@@ -24056,10 +24062,10 @@ items:
   - .github/scripts/repository_automation_tasks.py
   - .jules/sentinel.md
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -24072,9 +24078,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-89e58b52
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/Seatek_Analysis#903@decb3d53dddabbfbde2f86741ce3a00221d0351f
   repository: abhimehro/Seatek_Analysis
@@ -24572,10 +24579,10 @@ items:
   - tests/test_app.py
   - tests/test_sanitize_filename.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -24588,9 +24595,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-92e04089
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#769@e4d1dd5bba0da7739d13e47e3f3188504e4e6160
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
@@ -25365,10 +25373,10 @@ items:
   - scripts/loaders.py
   - scripts/tests/test_loaders.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; eligible for Stage 1 routine evaluation.
   next_action: 'Stage 1 review hold 2026-10-20: Jules Sentinel security PR stays REVIEW_SECURITY
     per Abhi standing rule (Sentinel fixes never PASS_ROUTINE); reconcile #2573 had
@@ -25379,9 +25387,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:11:24Z'
+  handoffs:
+  - evt-reconcile-20261206143611-32b2f764
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: review
 - key: abhimehro/series_correction_project_updated#484@f9cc4be9c8641ea35526e8d98d16d93ffdc23850
   repository: abhimehro/series_correction_project_updated
@@ -25500,10 +25509,10 @@ items:
   - scripts/apply_refined_corrections.py
   - scripts/tests/test_apply_refined_corrections_security.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; eligible for Stage 1 routine evaluation.
   next_action: 'Stage 1 review hold 2026-10-20: Jules Sentinel security PR stays REVIEW_SECURITY
     per Abhi standing rule (Sentinel fixes never PASS_ROUTINE); reconcile #2573 had
@@ -25514,9 +25523,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:11:24Z'
+  handoffs:
+  - evt-reconcile-20261206143611-dba76469
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: review
 - key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
   repository: abhimehro/series_correction_project_updated
@@ -26023,10 +26033,10 @@ items:
   - scripts/apply_refined_corrections.py
   - scripts/tests/test_apply_refined_corrections_security.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -26039,9 +26049,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-112082aa
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/series_correction_project_updated#558@6323777f5a7f051784ca5036b96a563507741b7d
   repository: abhimehro/series_correction_project_updated
@@ -28435,10 +28446,10 @@ items:
   - Tests/RepoPromptProcessTests/ProcessEnvironmentSanitizerTests.swift
   - Tests/RepoPromptTests/MCP/AgentSessionLinkToolServiceTests.swift
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
@@ -28451,9 +28462,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-b5d1924c
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/repoprompt-ce#441@ed2fac9b982b7f527271a690d7e835fc70e4a3cc
   repository: abhimehro/repoprompt-ce
@@ -29210,10 +29222,10 @@ items:
   - lib/safe_http.py
   - tests/test_safe_http.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close without a human security decision.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 2026-10-17
@@ -29226,9 +29238,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-ae884676
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/personal-config#2500@26f2166e06149c2cc026c40c8e978a891654912f
   repository: abhimehro/personal-config
@@ -30752,10 +30765,10 @@ items:
   - .github/scripts/repository_automation_common.py
   - .jules/sentinel.md
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1: run
@@ -30766,9 +30779,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-20T11:02:06Z'
+  handoffs:
+  - evt-reconcile-20261206143611-b333fd4a
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
 - key: abhimehro/Seatek_Analysis#1019@ae4e78ec0a19c0a57eeeb6697cbf2cb0cae32cab
   repository: abhimehro/Seatek_Analysis
@@ -37077,10 +37091,10 @@ items:
   - copilot-demo/package.json
   - copilot-demo/pnpm-lock.yaml
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-10-28
     by reconcile).'
@@ -37090,9 +37104,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-28T13:35:34Z'
+  handoffs:
+  - evt-reconcile-20261206143611-de330b6c
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/personal-config#2624@1690d945a76b7cb39cb056f293bfacf01a209e72
   repository: abhimehro/personal-config
   pr: 2624
@@ -39853,10 +39868,10 @@ items:
   changed_paths:
   - tests/test_pr_recap.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
     by reconcile).'
@@ -39866,9 +39881,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  handoffs:
+  - evt-reconcile-20261206143611-0c07666d
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: e9ef8a7033c70cd40b9913b144dc64a8e517c702
@@ -39989,10 +40005,10 @@ items:
   changed_paths:
   - tests/test_pr_lifecycle_github_http.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
     by reconcile).'
@@ -40002,9 +40018,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  handoffs:
+  - evt-reconcile-20261206143611-14b7c141
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 67ad9478f52ad1147118eabe4cb8e7658fd44a2c
@@ -40035,10 +40052,10 @@ items:
   - scripts/morning-brief/morning-brief.py
   - tests/test_morning_brief_security.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
     by reconcile).'
@@ -40048,9 +40065,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  handoffs:
+  - evt-reconcile-20261206143611-185fc330
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
   guardrail_evidence: null
 - key: abhimehro/personal-config#2672@103dfe14b0fe940bed1b0123b82d91ee34f1e0e4
@@ -40639,10 +40657,10 @@ items:
   - scripts/git-hooks/pre-commit-credential-scan.sh
   - tests/test_pre_commit_credential_scan.sh
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
     by reconcile).'
@@ -40652,9 +40670,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T14:36:58Z'
+  handoffs:
+  - evt-reconcile-20261206143611-e3e55aa4
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/personal-config#2687@2f4db1c95adc2de16b8a23922e8ed8a2944d7d0c
   repository: abhimehro/personal-config
   pr: 2687
@@ -40777,10 +40796,10 @@ items:
   - scripts/morning-brief/morning-brief.py
   - tests/test_morning_brief.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
     by reconcile).'
@@ -40790,9 +40809,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T14:36:58Z'
+  handoffs:
+  - evt-reconcile-20261206143611-8e5223a5
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/email-security-pipeline#1819@bebcf84b151652711af2f8ac6987f8f08fdc41c7
   repository: abhimehro/email-security-pipeline
   pr: 1819
@@ -47929,10 +47949,10 @@ items:
   - .github/scripts/repository_automation_tasks.py
   - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-07
     by reconcile).'
@@ -47942,9 +47962,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-07T14:44:50Z'
+  handoffs:
+  - evt-reconcile-20261206143611-80319c1f
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
   guardrail_evidence: null
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#907@b73ba94d6a6fd45484427519982484eed98c7cb1
@@ -49937,10 +49958,10 @@ items:
   - secops/phase3-qa-health.sh
   - tests/test_secops_phase3_qa.sh
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1: run
@@ -49951,9 +49972,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-10T17:00:13Z'
+  handoffs:
+  - evt-reconcile-20261206143611-beff93df
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/personal-config#2753@51fbc42b2c8cbce8de1cc1f43f5d274a65bd1418
   repository: abhimehro/personal-config
   pr: 2753
@@ -50023,10 +50045,10 @@ items:
   changed_paths:
   - sync/profile.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-10
     by reconcile).'
@@ -50036,9 +50058,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-10T17:00:13Z'
+  handoffs:
+  - evt-reconcile-20261206143611-02762a8e
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/email-security-pipeline#1866@2ab296b0064fbdcf4fdb600b10196ecd0d5afd1b
   repository: abhimehro/email-security-pipeline
   pr: 1866
@@ -50843,10 +50866,10 @@ items:
   - .github/repository-automation.yml
   - .playwright/cli.config.json
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-11
     by reconcile).'
@@ -50856,9 +50879,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-11T14:56:54Z'
+  handoffs:
+  - evt-reconcile-20261206143611-11fd7f5d
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/email-security-pipeline#1868@e2a3047b44f857221e374379ceb515b01ab7b1d5
   repository: abhimehro/email-security-pipeline
   pr: 1868
@@ -51596,10 +51620,10 @@ items:
   - .devcontainer/postCreateCommand.sh
   - docker-compose.yml
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-12
     by reconcile).'
@@ -51609,9 +51633,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-12T14:59:59Z'
+  handoffs:
+  - evt-reconcile-20261206143611-901bd542
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/ctrld-sync#1412@64d13f22d1d5bf60c0c8a9a243c365dcb560a44c
   repository: abhimehro/ctrld-sync
   pr: 1412
@@ -52603,10 +52628,10 @@ items:
   - src/utils/validators.py
   - tests/test_validators.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-12
     by reconcile).'
@@ -52616,9 +52641,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-12T16:26:36Z'
+  handoffs:
+  - evt-reconcile-20261206143611-f7cf7220
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 0c630454598272972704ae52a05291e3b0f614da
@@ -53288,10 +53314,10 @@ items:
   - PERFORMANCE.md
   - config.yaml.example
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-13
     by reconcile).'
@@ -53301,9 +53327,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-13T14:39:03Z'
+  handoffs:
+  - evt-reconcile-20261206143611-d83d6e2b
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/Seatek_Analysis#1157@28e54ea3518d1b0dfcc087ef8b57a09e572a42b7
   repository: abhimehro/Seatek_Analysis
   pr: 1157
@@ -53606,10 +53633,10 @@ items:
   - .jules/sentinel.md
   - code_health_scanner.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1: run
@@ -53620,9 +53647,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-13T14:53:17Z'
+  handoffs:
+  - evt-reconcile-20261206143611-78feee03
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#930@883564fa5e7ce2a1bae7f5606fad8338d5138ba1
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 930
@@ -53738,10 +53766,10 @@ items:
   changed_paths:
   - src/hydrograph_seatek_analysis/utils/security.py
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
     stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1: run
@@ -53752,9 +53780,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-13T14:53:17Z'
+  handoffs:
+  - evt-reconcile-20261206143611-60fde3f1
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/series_correction_project_updated#664@74a5d91ce594c1f375841014fb01fa5711d33e9f
   repository: abhimehro/series_correction_project_updated
   pr: 664
@@ -55020,10 +55049,10 @@ items:
   - .github/workflows/test.yml
   - .github/workflows/typecheck.yml
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-17
     by reconcile).'
@@ -55033,9 +55062,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-17T14:48:27Z'
+  handoffs:
+  - evt-reconcile-20261206143611-09810b76
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/ctrld-sync#1437@ac6122a5e9e2c8f43ed14675bc7aeb2d9cf3bdd2
   repository: abhimehro/ctrld-sync
   pr: 1437
@@ -55121,10 +55151,10 @@ items:
   changed_paths:
   - .github/scripts/refactoring_agent.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-17
     by reconcile).'
@@ -55134,9 +55164,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-17T14:48:27Z'
+  handoffs:
+  - evt-reconcile-20261206143611-9f8e0f13
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/email-security-pipeline#1932@29e5777e99e784df24f02b31a566b01fdb24636c
   repository: abhimehro/email-security-pipeline
   pr: 1932
@@ -55394,10 +55425,10 @@ items:
   changed_paths:
   - .github/workflows/greetings.yml
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-18
     by reconcile).'
@@ -55407,9 +55438,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-18T14:44:22Z'
+  handoffs:
+  - evt-reconcile-20261206143611-fdaf12e5
+  revision: 1
+  updated_at_utc: '2026-12-06T14:36:11Z'
 - key: abhimehro/personal-config#2831@c737135f604fc058beef07e900d7c67751d8a311
   repository: abhimehro/personal-config
   pr: 2831
@@ -97620,6 +97652,618 @@ events:
   idempotency_key: abhimehro/ctrld-sync#1437@ac6122a5e9e2c8f43ed14675bc7aeb2d9cf3bdd2:evt-reconcile-20261205143937-889e805a
   status: PROJECTED
   created_at_utc: '2026-12-05T14:39:37Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-26cd7d5b
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#662@ddeb06db459b87acf0847f097bfb54a3534a1835
+  from_owner: human
+  to_owner: none
+  from_state: WAITING_HUMAN
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/Seatek_Analysis#662@ddeb06db459b87acf0847f097bfb54a3534a1835:evt-reconcile-20261206143611-26cd7d5b
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-393cc7fe
+  kind: TERMINAL
+  item_key: abhimehro/email-security-pipeline#1517@0ffb3eb0bccb5b761fe065a4c5dc2d2863228e0e
+  from_owner: human
+  to_owner: none
+  from_state: WAITING_HUMAN
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/email-security-pipeline#1517@0ffb3eb0bccb5b761fe065a4c5dc2d2863228e0e:evt-reconcile-20261206143611-393cc7fe
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-3590d8fc
+  kind: TERMINAL
+  item_key: abhimehro/series_correction_project_updated#421@5b8210e68a2e58923c148fd9b5e52ea90649d383
+  from_owner: human
+  to_owner: none
+  from_state: WAITING_HUMAN
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/series_correction_project_updated#421@5b8210e68a2e58923c148fd9b5e52ea90649d383:evt-reconcile-20261206143611-3590d8fc
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED unmerged under REVIEW_SECURITY without disposition
+    label; closed before review → CLOSED_UNREVIEWED
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-644adabb
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2314@7672f6a56493277a4dd916ce64419ff8cac51048
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2314@7672f6a56493277a4dd916ce64419ff8cac51048:evt-reconcile-20261206143611-644adabb
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-4a453121
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2334@c6d70837125a257473871d8568ed87af12792bfc
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2334@c6d70837125a257473871d8568ed87af12792bfc:evt-reconcile-20261206143611-4a453121
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-6749dc83
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#826@b50066892ffd4056038706492e77f26944262e7b
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#826@b50066892ffd4056038706492e77f26944262e7b:evt-reconcile-20261206143611-6749dc83
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-89e58b52
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#901@53dcd3e8aca586a17ffc72369986ac27fed669b0
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#901@53dcd3e8aca586a17ffc72369986ac27fed669b0:evt-reconcile-20261206143611-89e58b52
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-92e04089
+  kind: TERMINAL
+  item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#766@55325b8f0311002aa2b55e9be702abba65bffb62
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#766@55325b8f0311002aa2b55e9be702abba65bffb62:evt-reconcile-20261206143611-92e04089
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-32b2f764
+  kind: TERMINAL
+  item_key: abhimehro/series_correction_project_updated#468@be551f66a55c40608e572bfe310fb3de9271c59b
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/series_correction_project_updated#468@be551f66a55c40608e572bfe310fb3de9271c59b:evt-reconcile-20261206143611-32b2f764
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-dba76469
+  kind: TERMINAL
+  item_key: abhimehro/series_correction_project_updated#489@0c3e0266ad0e6b816129d8f9dded63a6034bdfca
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/series_correction_project_updated#489@0c3e0266ad0e6b816129d8f9dded63a6034bdfca:evt-reconcile-20261206143611-dba76469
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-112082aa
+  kind: TERMINAL
+  item_key: abhimehro/series_correction_project_updated#557@26bd843a4751a54008ad8362d8252aee0cb9ffac
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/series_correction_project_updated#557@26bd843a4751a54008ad8362d8252aee0cb9ffac:evt-reconcile-20261206143611-112082aa
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-b5d1924c
+  kind: TERMINAL
+  item_key: abhimehro/repoprompt-ce#440@c8f188eee2902243024d663a0597c40b93987e86
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/repoprompt-ce#440@c8f188eee2902243024d663a0597c40b93987e86:evt-reconcile-20261206143611-b5d1924c
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-ae884676
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2495@68d5632795cdf357beddddebc33319d92a1e89af
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2495@68d5632795cdf357beddddebc33319d92a1e89af:evt-reconcile-20261206143611-ae884676
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-b333fd4a
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1018@f42c5c1b7026f41c618bf28a3de6e6e39e1d0f64
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1018@f42c5c1b7026f41c618bf28a3de6e6e39e1d0f64:evt-reconcile-20261206143611-b333fd4a
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-de330b6c
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2623@6d4b3748fe775eee700746c3a04513fa60e404fd
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2623@6d4b3748fe775eee700746c3a04513fa60e404fd:evt-reconcile-20261206143611-de330b6c
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED without disposition label; closed outside lifecycle
+    → CLOSED_NOOP
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-0c07666d
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2667@e9ef8a7033c70cd40b9913b144dc64a8e517c702
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2667@e9ef8a7033c70cd40b9913b144dc64a8e517c702:evt-reconcile-20261206143611-0c07666d
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-14b7c141
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2670@67ad9478f52ad1147118eabe4cb8e7658fd44a2c
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2670@67ad9478f52ad1147118eabe4cb8e7658fd44a2c:evt-reconcile-20261206143611-14b7c141
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-185fc330
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2671@dc4db6654ff4f3c1ca3d0eddeadb0e9d7e6f0c77
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2671@dc4db6654ff4f3c1ca3d0eddeadb0e9d7e6f0c77:evt-reconcile-20261206143611-185fc330
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED unmerged under REVIEW_SECURITY without disposition
+    label; closed before review → CLOSED_UNREVIEWED
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-e3e55aa4
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2686@54eac03c086a2536fecbd4db34fc13315fa015c4
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2686@54eac03c086a2536fecbd4db34fc13315fa015c4:evt-reconcile-20261206143611-e3e55aa4
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-8e5223a5
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2690@43aa7ad43060d2f58c6f16372e68d871c20af0be
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2690@43aa7ad43060d2f58c6f16372e68d871c20af0be:evt-reconcile-20261206143611-8e5223a5
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-80319c1f
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1137@d8348521fb07d52a097aa8e1c58bc055c213e5f8
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1137@d8348521fb07d52a097aa8e1c58bc055c213e5f8:evt-reconcile-20261206143611-80319c1f
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-beff93df
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2752@373253559521029b340015e50721f54ba7528d79
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2752@373253559521029b340015e50721f54ba7528d79:evt-reconcile-20261206143611-beff93df
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-02762a8e
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1401@6131a27a6bc0ec37ded63e108cb3de7d328385ee
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1401@6131a27a6bc0ec37ded63e108cb3de7d328385ee:evt-reconcile-20261206143611-02762a8e
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-11fd7f5d
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1409@873b3312dbf161650267f511e91ceb808b91694c
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1409@873b3312dbf161650267f511e91ceb808b91694c:evt-reconcile-20261206143611-11fd7f5d
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-901bd542
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1411@b55efd04037f1b4512ed24cf8cf97b73355238fe
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1411@b55efd04037f1b4512ed24cf8cf97b73355238fe:evt-reconcile-20261206143611-901bd542
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-f7cf7220
+  kind: TERMINAL
+  item_key: abhimehro/email-security-pipeline#1907@0c630454598272972704ae52a05291e3b0f614da
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/email-security-pipeline#1907@0c630454598272972704ae52a05291e3b0f614da:evt-reconcile-20261206143611-f7cf7220
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-d83d6e2b
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1414@17d3ecb22a591e9c59405a6f54e18a2389c8c2f7
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1414@17d3ecb22a591e9c59405a6f54e18a2389c8c2f7:evt-reconcile-20261206143611-d83d6e2b
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-78feee03
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1165@5ba046fc21ff36ea8f4e8a9177d09727c2111345
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1165@5ba046fc21ff36ea8f4e8a9177d09727c2111345:evt-reconcile-20261206143611-78feee03
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-60fde3f1
+  kind: TERMINAL
+  item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#939@950a28a7b8a4e791614ea86f357df58ec95317a8
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#939@950a28a7b8a4e791614ea86f357df58ec95317a8:evt-reconcile-20261206143611-60fde3f1
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED unmerged under REVIEW_SECURITY without disposition
+    label; closed before review → CLOSED_UNREVIEWED
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-09810b76
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1436@25cad9cb92b958fc517bb245608c4065544cb730
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1436@25cad9cb92b958fc517bb245608c4065544cb730:evt-reconcile-20261206143611-09810b76
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-9f8e0f13
+  kind: TERMINAL
+  item_key: abhimehro/email-security-pipeline#1931@377a862203863b735c25b713ba169fbe905c4878
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/email-security-pipeline#1931@377a862203863b735c25b713ba169fbe905c4878:evt-reconcile-20261206143611-9f8e0f13
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=app/trunk-io
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261206143611-fdaf12e5
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1191@112260000a50d4cdf485b15a9c6465f758360265
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1191@112260000a50d4cdf485b15a9c6465f758360265:evt-reconcile-20261206143611-fdaf12e5
+  status: PROJECTED
+  created_at_utc: '2026-12-06T14:36:11Z'
   acknowledged_at_utc: null
   reason: live PR state=MERGED mergedBy=app/trunk-io
   successful: null
