@@ -216,18 +216,13 @@ def _bucket_pr_actions(all_prs):
     return buckets
 
 
-def _write_reports(run):
-    """Persist triage + session markdown from a single run context dict.
-
-    Expected keys: today_iso, all_prs, buckets, group_rows.
-    """
+def _write_triage_md(run):
+    """Write tasks/pr-triage.md from run context (today_iso, buckets, group_rows)."""
     today_iso = run["today_iso"]
-    all_prs = run["all_prs"]
     buckets = run["buckets"]
     merged = buckets["merged"]
     closed = buckets["closed"]
     escalated = buckets["escalated"]
-
     triage_md = [
         f"# PR triage — backlog cleanup test ({today_iso})\n",
         "**Policy:** squash merge, stale_days 30, auto-fix enabled, mode review-and-merge. **No force-push.**\n",
@@ -258,6 +253,21 @@ def _write_reports(run):
     with open("tasks/pr-triage.md", "w") as f:
         f.write("\n".join(triage_md) + "\n")
 
+
+def _append_pr_links(report_md, heading, prs, line_fmt):
+    report_md.append(heading)
+    for p in prs:
+        report_md.append(line_fmt(p))
+
+
+def _write_session_md(run):
+    """Append session metrics to tasks/review-session-reports.md."""
+    today_iso = run["today_iso"]
+    all_prs = run["all_prs"]
+    buckets = run["buckets"]
+    merged = buckets["merged"]
+    closed = buckets["closed"]
+    escalated = buckets["escalated"]
     report_md = [
         f"\n## Run — {today_iso} (backlog cleanup E2E, review-and-merge)\n",
         "### Repos processed\n",
@@ -282,17 +292,29 @@ def _write_reports(run):
             report_md.append(f"\n**{p['repo']}**\n")
             current_repo = p["repo"]
         report_md.append(f"- https://github.com/{p['full_repo']}/pull/{p['number']}")
-    report_md.append("\n### Closed (duplicate / superseded / zero-diff)\n")
-    for p in closed:
-        report_md.append(f"- https://github.com/{p['full_repo']}/pull/{p['number']}")
-    report_md.append("\n### Held open / escalated\n")
-    for p in escalated:
-        full_repo = p.get("full_repo") or p.get("repo") or "unknown/unknown"
-        report_md.append(
-            f"- https://github.com/{full_repo}/pull/{p.get('number', '?')} — {p.get('mergeStateStatus', 'unknown')}"
-        )
+    _append_pr_links(
+        report_md,
+        "\n### Closed (duplicate / superseded / zero-diff)\n",
+        closed,
+        lambda p: f"- https://github.com/{p['full_repo']}/pull/{p['number']}",
+    )
+    _append_pr_links(
+        report_md,
+        "\n### Held open / escalated\n",
+        escalated,
+        lambda p: (
+            f"- https://github.com/{p.get('full_repo') or p.get('repo') or 'unknown/unknown'}"
+            f"/pull/{p.get('number', '?')} — {p.get('mergeStateStatus', 'unknown')}"
+        ),
+    )
     with open("tasks/review-session-reports.md", "a") as f:
         f.write("\n".join(report_md) + "\n")
+
+
+def _write_reports(run):
+    """Persist triage + session markdown from a single run context dict."""
+    _write_triage_md(run)
+    _write_session_md(run)
 
 
 def main() -> None:
