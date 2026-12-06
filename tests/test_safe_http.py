@@ -238,6 +238,32 @@ class TestSafeUrlopen(unittest.TestCase):
         self.assertNotIn("Authorization", new_req.headers)
         self.assertIsNone(new_req.data)
 
+    @patch("lib.safe_http.socket.getaddrinfo", new=_getaddrinfo_stub)
+    def test_same_host_trailing_dot_preserves_body_and_auth(self):
+        """FQDN trailing dots must not look like a cross-host hop."""
+        handler_instance = safe_http._ValidatingRedirectHandler(
+            allowed_hosts={"example.com"}
+        )
+        req = safe_http.urllib.request.Request(
+            "https://example.com/api",
+            data=b"sensitive_data",
+            headers={"Authorization": "Bearer secret"},
+            method="POST",
+        )
+        new_req = handler_instance.redirect_request(
+            req, None, 302, "Found", {}, "https://example.com./api"
+        )
+        self.assertEqual(new_req.headers.get("Authorization"), "Bearer secret")
+        self.assertEqual(new_req.data, b"sensitive_data")
+
+    def test_same_host_helper_ignores_trailing_dot(self):
+        self.assertTrue(
+            safe_http._same_host("https://example.com/a", "https://example.com./b")
+        )
+        self.assertFalse(
+            safe_http._same_host("https://example.com/a", "https://other.example.com/b")
+        )
+
     def test_redirect_to_disallowed_host_fails(self):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
