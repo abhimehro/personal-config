@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -272,13 +273,19 @@ def _emit_apply(
     print(f"ledger_commit={payload['cas']['commit_sha'][:12]}")
 
 
+@dataclass(frozen=True)
+class ArchivePathCommit:
+    """One archive file write: path, bytes, message, and CAS parent tip."""
+
+    path: str
+    content: str
+    message: str
+    expected_parent_sha: str | None
+
+
 def _cas_commit_path(
     runtime: dict[str, Any],
-    path: str,
-    content: str,
-    message: str,
-    *,
-    expected_parent_sha: str | None,
+    commit: ArchivePathCommit,
 ) -> dict[str, Any]:
     """Fast-forward CAS commit of one file at an arbitrary branch path.
 
@@ -286,14 +293,14 @@ def _cas_commit_path(
     """
     result = cas.cas_commit(
         runtime,
-        content,
-        message,
+        commit.content,
+        commit.message,
         cas.CasCommitOptions(
-            expected_parent_sha=expected_parent_sha,
-            data_path=path,
+            expected_parent_sha=commit.expected_parent_sha,
+            data_path=commit.path,
         ),
     )
-    return {"commit_sha": result["commit_sha"], "path": path}
+    return {"commit_sha": result["commit_sha"], "path": commit.path}
 
 
 def _apply_payload(
@@ -315,10 +322,12 @@ def _apply_payload(
         archive_commits.append(
             _cas_commit_path(
                 runtime,
-                rel,
-                text,
-                f"archive: {month} TERMINAL items (>{after_days}d)",
-                expected_parent_sha=parent_sha,
+                ArchivePathCommit(
+                    path=rel,
+                    content=text,
+                    message=f"archive: {month} TERMINAL items (>{after_days}d)",
+                    expected_parent_sha=parent_sha,
+                ),
             )
         )
         parent_sha = archive_commits[-1]["commit_sha"]

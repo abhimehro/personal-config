@@ -64,12 +64,10 @@ class LocalGitCasBackend:
     def ledger_bytes_at_tip(self) -> str:
         commit = self.tip()
         tree = _git(self.repo, "rev-parse", f"{commit}^{{tree}}")
-        entries = _git(self.repo, "ls-tree", tree).splitlines()
-        for line in entries:
+        for line in _git(self.repo, "ls-tree", tree).splitlines():
             parts = line.split()
             if len(parts) >= 4 and parts[3] == self.data_path:
-                blob = parts[2]
-                return _git(self.repo, "cat-file", "-p", blob)
+                return _git(self.repo, "cat-file", "-p", parts[2])
         raise CasError()
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
@@ -83,27 +81,41 @@ class LocalGitCasBackend:
 
     def _handle_get(self, path: str) -> Any:
         if path.endswith(f"/git/ref/heads/{self.branch}"):
-            sha = self.tip()
-            return {"ref": f"refs/heads/{self.branch}", "object": {"sha": sha, "type": "commit"}}
+            return self._get_branch_ref()
         if f"/contents/{self.data_path}" in path:
-            commit = self.tip()
-            tree = _git(self.repo, "rev-parse", f"{commit}^{{tree}}")
-            for line in _git(self.repo, "ls-tree", tree).splitlines():
-                parts = line.split()
-                if len(parts) >= 4 and parts[3] == self.data_path:
-                    blob = parts[2]
-                    size = int(_git(self.repo, "cat-file", "-s", blob))
-                    return {"sha": blob, "size": size, "encoding": "base64", "content": ""}
-            raise CasError(http_code=404)
+            return self._get_contents_meta()
         if "/git/blobs/" in path:
-            blob = path.rsplit("/", 1)[-1]
-            raw = _git(self.repo, "cat-file", "-p", blob)
-            encoded = base64.b64encode(raw.encode("utf-8")).decode("ascii")
-            return {"encoding": "base64", "content": encoded, "sha": blob}
+            return self._get_blob(path.rsplit("/", 1)[-1])
         if "/git/commits/" in path:
-            sha = path.rsplit("/", 1)[-1]
-            return {"sha": sha, "tree": {"sha": _git(self.repo, "rev-parse", f"{sha}^{{tree}}")}}
+            return self._get_commit(path.rsplit("/", 1)[-1])
         raise AssertionError(("GET", path))
+
+    def _get_branch_ref(self) -> dict[str, Any]:
+        sha = self.tip()
+        return {"ref": f"refs/heads/{self.branch}", "object": {"sha": sha, "type": "commit"}}
+
+    def _blob_at_data_path(self, tree: str) -> str | None:
+        for line in _git(self.repo, "ls-tree", tree).splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[3] == self.data_path:
+                return parts[2]
+        return None
+
+    def _get_contents_meta(self) -> dict[str, Any]:
+        tree = _git(self.repo, "rev-parse", f"{self.tip()}^{{tree}}")
+        blob = self._blob_at_data_path(tree)
+        if blob is None:
+            raise CasError(http_code=404)
+        size = int(_git(self.repo, "cat-file", "-s", blob))
+        return {"sha": blob, "size": size, "encoding": "base64", "content": ""}
+
+    def _get_blob(self, blob: str) -> dict[str, str]:
+        raw = _git(self.repo, "cat-file", "-p", blob)
+        encoded = base64.b64encode(raw.encode("utf-8")).decode("ascii")
+        return {"encoding": "base64", "content": encoded, "sha": blob}
+
+    def _get_commit(self, sha: str) -> dict[str, Any]:
+        return {"sha": sha, "tree": {"sha": _git(self.repo, "rev-parse", f"{sha}^{{tree}}")}}
 
     def _handle_post(self, path: str, body: dict[str, Any] | None) -> Any:
         assert body is not None
@@ -121,28 +133,51 @@ class LocalGitCasBackend:
             return {"sha": commit}
         raise AssertionError(("POST", path))
 
-    def _post_tree(self, body: dict[str, Any]) -> dict[str, str]:
-        base_tree = str(body["base_tree"])
-        entry = body["tree"][0]
-        rel_path = str(entry["path"])
-        blob = str(entry["sha"])
-        mode = str(entry.get("mode", "100644"))
-        typ = str(entry.get("type", "blob"))
+    def _tree_entry_line(self, mode: str, typ: str, blob: str, rel_path: str) -> str:
+        return f"{mode} {typ} {blob}\t{rel_path}\n"
+
+    def _normalize_ls_tree_mode(self, entry_mode: str) -> str:
+        return entry_mode[3:] if entry_mode.startswith("0") else entry_mode
+
+    def _replace_or_append_tree_entry(
+        self,
+        base_tree: str,
+        rel_path: str,
+        mode: str,
+        typ: str,
+        blob: str,
+    ) -> str:
         lines: list[str] = []
         replaced = False
         for line in _git(self.repo, "ls-tree", base_tree).splitlines():
             parts = line.split(maxsplit=3)
             if len(parts) >= 4 and parts[3] == rel_path:
-                lines.append(f"{mode} {typ} {blob}\t{rel_path}\n")
+                lines.append(self._tree_entry_line(mode, typ, blob, rel_path))
                 replaced = True
-            else:
-                entry_mode, entry_type, entry_sha, name = parts
-                mode_digits = entry_mode[3:] if entry_mode.startswith("0") else entry_mode
-                lines.append(f"{mode_digits} {entry_type} {entry_sha}\t{name}\n")
+                continue
+            entry_mode, entry_type, entry_sha, name = parts
+            lines.append(
+                self._tree_entry_line(
+                    self._normalize_ls_tree_mode(entry_mode),
+                    entry_type,
+                    entry_sha,
+                    name,
+                )
+            )
         if not replaced:
-            lines.append(f"{mode} {typ} {blob}\t{rel_path}\n")
-        new_tree = _git(self.repo, "mktree", input_text="".join(lines))
-        return {"sha": new_tree}
+            lines.append(self._tree_entry_line(mode, typ, blob, rel_path))
+        return "".join(lines)
+
+    def _post_tree(self, body: dict[str, Any]) -> dict[str, str]:
+        entry = body["tree"][0]
+        mktree_input = self._replace_or_append_tree_entry(
+            str(body["base_tree"]),
+            str(entry["path"]),
+            str(entry.get("mode", "100644")),
+            str(entry.get("type", "blob")),
+            str(entry["sha"]),
+        )
+        return {"sha": _git(self.repo, "mktree", input_text=mktree_input)}
 
     def _handle_patch(self, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
         assert body is not None

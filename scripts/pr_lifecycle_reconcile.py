@@ -1365,6 +1365,69 @@ def _action_for_item(
     return actions
 
 
+def _write_reconcile_ledger(
+    ledger: dict[str, Any],
+    selected: list[dict[str, Any]],
+    out: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Apply selected mutations and persist the ledger file for CAS."""
+    applied = _apply_actions(ledger, selected)
+    ingested = _apply_ingest_actions(ledger, selected)
+    strip_in_memory_item_fields(ledger)
+    out.write_text(dump_ledger(ledger), encoding="utf-8")
+    return applied, ingested
+
+
+def _commit_reconcile_ledger(out: Path, plan: dict[str, Any]) -> dict[str, Any]:
+    """CAS-write the reconcile ledger, requiring the preflight parent tip."""
+    return cas.run_commit(
+        out,
+        "reconcile: live PR state → ledger transitions",
+        bump_revision=False,
+        expected_parent_sha=plan.get("preflight_commit_sha"),
+    )
+
+
+def _reconcile_apply_once(
+    *,
+    config: dict[str, Any],
+    out: Path,
+    limit: int | None,
+    ingest: bool,
+    cap: int,
+    attempt: int,
+    json_out: bool,
+) -> int | None:
+    """One apply attempt. Return an exit code, or None to retry after CAS conflict."""
+    plan, ledger, actions = _build_plan(config, out, limit, ingest)
+    plan["dry_run"] = False
+    if plan["inventory_failed"]:
+        plan["aborted"] = "INVENTORY_FAILED"
+        _emit(plan, json_out)
+        return guards.INVENTORY_ABORT_EXIT
+    selected, deferred = guards.select_batch(actions, cap)
+    plan["max_apply"] = cap
+    plan["deferred_count"] = len(deferred)
+    plan["cas_attempt"] = attempt
+    applied, ingested = _write_reconcile_ledger(ledger, selected, out)
+    try:
+        result = _commit_reconcile_ledger(out, plan)
+    except CasError as exc:
+        if exc.code != OPERATOR_CONFLICT:
+            raise
+        if attempt >= guards.MAX_CAS_ATTEMPTS:
+            plan["aborted"] = "CAS_CONFLICT_EXHAUSTED"
+            _emit(plan, json_out)
+            return guards.CAS_CONFLICT_EXIT
+        guards.sleep(guards.backoff_seconds(attempt))
+        return None
+    plan["applied"] = applied
+    plan["ingested"] = ingested
+    plan["cas"] = result
+    _emit(plan, json_out)
+    return 0
+
+
 def run_reconcile(
     *,
     apply: bool,
@@ -1394,49 +1457,29 @@ def run_reconcile(
     config = load_yaml(ROOT / "tasks/pr-review-agent.config.yaml")
     validate_config(config)
     cap = guards.max_apply_from_env()
+    if not apply:
+        with tempfile.TemporaryDirectory(prefix="pr-lifecycle-reconcile-") as tmp:
+            out = Path(tmp) / "ledger.yaml"
+            plan, _ledger, _actions = _build_plan(config, out, limit, ingest)
+            plan["dry_run"] = True
+            _emit(plan, json_out)
+            return 0
     attempt = 0
     while True:
         attempt += 1
         with tempfile.TemporaryDirectory(prefix="pr-lifecycle-reconcile-") as tmp:
             out = Path(tmp) / "ledger.yaml"
-            plan, ledger, actions = _build_plan(config, out, limit, ingest)
-            plan["dry_run"] = not apply
-            if not apply:
-                _emit(plan, json_out)
-                return 0
-            if plan["inventory_failed"]:
-                plan["aborted"] = "INVENTORY_FAILED"
-                _emit(plan, json_out)
-                return guards.INVENTORY_ABORT_EXIT
-            selected, deferred = guards.select_batch(actions, cap)
-            plan["max_apply"] = cap
-            plan["deferred_count"] = len(deferred)
-            plan["cas_attempt"] = attempt
-            applied = _apply_actions(ledger, selected)
-            ingested = _apply_ingest_actions(ledger, selected)
-            strip_in_memory_item_fields(ledger)
-            out.write_text(dump_ledger(ledger), encoding="utf-8")
-            try:
-                result = cas.run_commit(
-                    out,
-                    "reconcile: live PR state → ledger transitions",
-                    bump_revision=False,
-                    expected_parent_sha=plan.get("preflight_commit_sha"),
-                )
-            except CasError as exc:
-                if exc.code != OPERATOR_CONFLICT:
-                    raise
-                if attempt >= guards.MAX_CAS_ATTEMPTS:
-                    plan["aborted"] = "CAS_CONFLICT_EXHAUSTED"
-                    _emit(plan, json_out)
-                    return guards.CAS_CONFLICT_EXIT
-                guards.sleep(guards.backoff_seconds(attempt))
-                continue
-            plan["applied"] = applied
-            plan["ingested"] = ingested
-            plan["cas"] = result
-            _emit(plan, json_out)
-            return 0
+            exit_code = _reconcile_apply_once(
+                config=config,
+                out=out,
+                limit=limit,
+                ingest=ingest,
+                cap=cap,
+                attempt=attempt,
+                json_out=json_out,
+            )
+            if exit_code is not None:
+                return exit_code
 
 
 def _collect_ingest_plan(
