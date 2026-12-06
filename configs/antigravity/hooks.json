@@ -1,0 +1,32 @@
+{
+  "sonar-secrets": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/Users/speedybee/.gemini/config/sonar/hooks/pretool-secrets.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "proactive-safety-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file|multi_edit_file|replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'if [ -f \"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\" ]; then exec python3 \"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\"; elif [ -f \"$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py\" ]; then exec python3 \"$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py\"; else printf \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"proactive-guard.py missing from both deployed runtime and repo checkout\\\"}\\n\"; echo \"[ERROR] proactive-guard.py missing from both deployed runtime and repo checkout\" >&2; exit 2; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
