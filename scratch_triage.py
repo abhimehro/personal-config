@@ -143,77 +143,62 @@ def _fetch_repo_prs(repo):
     return repo_prs
 
 
-def _mutation_result(success: bool, ok: str) -> str:
-    """Map a gh CLI outcome to triage status without claiming success on failure."""
-    return ok if success else "escalated"
+# ASSUMES: callers already ran parse_pr_reference (CWE-88 gate) before mutating.
+_PR_MUTATIONS = {
+    "close": (
+        "Closing {repo}#{num} (duplicate)",
+        ("--comment", "Closing as superseded/duplicate of newer PR."),
+        "closed",
+    ),
+    "merge": (
+        "Merging {repo}#{num}",
+        ("--squash", "--admin"),
+        "merged",
+    ),
+}
+
+
+def _run_pr_mutation(repo: str, num: int, kind: str) -> str:
+    """Run a validated ``gh pr`` close/merge; never claim success on failure."""
+    label_fmt, extra, ok = _PR_MUTATIONS[kind]
+    print(label_fmt.format(repo=repo, num=num))
+    success, _, err = run_cmd(["gh", "pr", kind, str(num), "--repo", repo, *extra])
+    if success:
+        return ok
+    print(f"Failed to {kind}: {err}")
+    return "escalated"
 
 
 def _close_pr_action(repo: str, num: int) -> str:
-    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
-    print(f"Closing {repo}#{num} (duplicate)")
-    success, _, err = run_cmd(
-        [
-            "gh",
-            "pr",
-            "close",
-            str(num),
-            "--repo",
-            repo,
-            "--comment",
-            "Closing as superseded/duplicate of newer PR.",
-        ]
-    )
-    if not success:
-        print(f"Failed to close: {err}")
-    return _mutation_result(success, "closed")
+    return _run_pr_mutation(repo, num, "close")
 
 
 def _merge_pr_action(repo: str, num: int) -> str:
-    # ASSUMES: repo/num already passed parse_pr_reference (CWE-88 gate).
-    print(f"Merging {repo}#{num}")
-    success, _, err = run_cmd(
-        [
-            "gh",
-            "pr",
-            "merge",
-            str(num),
-            "--repo",
-            repo,
-            "--squash",
-            "--admin",
-        ]
-    )
-    if not success:
-        print(f"Failed to merge: {err}")
-    return _mutation_result(success, "merged")
-
-
-def _validated_pr_ref(pr: dict):
-    """Return a parsed PRReference or None (fail closed on None/non-str fields)."""
-    # SECURITY: dict.get default only covers missing keys, not explicit None.
-    raw_repo = pr.get("full_repo")
-    raw_number = pr.get("number")
-    repo_s = raw_repo if isinstance(raw_repo, str) else ""
-    number_s = "" if raw_number is None else str(raw_number)
-    return parse_pr_reference(
-        repo_s,
-        number_s,
-        loc=("scratch_triage.py", None),
-        strict=False,
-    )
+    return _run_pr_mutation(repo, num, "merge")
 
 
 def _process_pr(pr):
     # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88).
-    ref = _validated_pr_ref(pr)
+    # Fail closed on None/non-str full_repo (dict.get default only covers missing keys).
+    raw_repo = pr.get("full_repo")
+    raw_number = pr.get("number")
+    ref = parse_pr_reference(
+        raw_repo if isinstance(raw_repo, str) else "",
+        "" if raw_number is None else str(raw_number),
+        loc=("scratch_triage.py", None),
+        strict=False,
+    )
     if not ref:
         return pr, "escalated"
 
-    if pr.get("status_action") == "CLOSE":
-        return pr, _close_pr_action(ref.repo, ref.number)
-
-    if pr.get("mergeStateStatus") in ("CLEAN", "HAS_HOOKS"):
-        return pr, _merge_pr_action(ref.repo, ref.number)
+    action_by_status = {
+        "CLOSE": "close",
+    }
+    kind = action_by_status.get(pr.get("status_action"))
+    if kind is None and pr.get("mergeStateStatus") in ("CLEAN", "HAS_HOOKS"):
+        kind = "merge"
+    if kind is not None:
+        return pr, _run_pr_mutation(ref.repo, ref.number, kind)
 
     print(f"Holding {ref.repo}#{ref.number} ({pr.get('mergeStateStatus')})")
     return pr, "escalated"
