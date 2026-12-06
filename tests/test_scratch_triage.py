@@ -94,11 +94,22 @@ class TestRunCmd(unittest.TestCase):
             {"full_repo": "--option-injection/repo", "number": 123},
             {"full_repo": "owner/repo", "number": -5},
             {"full_repo": "owner/repo", "number": "123;injection"},
+            {"full_repo": None, "number": 1},
+            {"full_repo": "owner/repo", "number": None},
         ]
         for pr in invalid_prs:
             res_pr, status = scratch_triage._process_pr(pr)
+            self.assertIs(res_pr, pr)
             self.assertEqual(status, "escalated")
         mock_run.assert_not_called()
+
+    @patch("scratch_triage.subprocess.run")
+    def test_close_pr_action_reports_failure(self, mock_run):
+        mock_run.return_value = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="", stderr="denied"
+        )
+        status = scratch_triage._close_pr_action("owner/repo", 7)
+        self.assertEqual(status, "escalated")
 
 
 class TestContainsAllKeywords(unittest.TestCase):

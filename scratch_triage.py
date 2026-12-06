@@ -145,7 +145,7 @@ def _fetch_repo_prs(repo):
 
 def _close_pr_action(repo, num):
     print(f"Closing {repo}#{num} (duplicate)")
-    run_cmd(
+    success, _, err = run_cmd(
         [
             "gh",
             "pr",
@@ -157,7 +157,10 @@ def _close_pr_action(repo, num):
             "Closing as superseded/duplicate of newer PR.",
         ]
     )
-    return "closed"
+    if success:
+        return "closed"
+    print(f"Failed to close: {err}")
+    return "escalated"
 
 
 def _merge_pr_action(repo, num):
@@ -181,10 +184,15 @@ def _merge_pr_action(repo, num):
 
 
 def _process_pr(pr):
-    # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88)
+    # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88).
+    # Fail closed on None/non-str full_repo (dict.get default only covers missing keys).
+    raw_repo = pr.get("full_repo")
+    raw_number = pr.get("number")
+    repo_s = raw_repo if isinstance(raw_repo, str) else ""
+    number_s = "" if raw_number is None else str(raw_number)
     ref = parse_pr_reference(
-        pr.get("full_repo", ""),
-        str(pr.get("number", "")),
+        repo_s,
+        number_s,
         loc=("scratch_triage.py", None),
         strict=False,
     )
@@ -251,7 +259,7 @@ if __name__ == "__main__":
     )
     for p in escalated:
         triage_md.append(
-            f"| {p['repo']} **#{p['number']}** | {p['mergeStateStatus']} status - requires human review or CI fix |"
+            f"| {p.get('repo', p.get('full_repo', '?'))} **#{p.get('number', '?')}** | {p.get('mergeStateStatus', 'unknown')} status - requires human review or CI fix |"
         )
 
     triage_md.extend(
@@ -299,8 +307,9 @@ if __name__ == "__main__":
 
     report_md.append("\n### Held open / escalated\n")
     for p in escalated:
+        full_repo = p.get("full_repo") or p.get("repo") or "unknown/unknown"
         report_md.append(
-            f"- https://github.com/{p['full_repo']}/pull/{p['number']} — {p['mergeStateStatus']}"
+            f"- https://github.com/{full_repo}/pull/{p.get('number', '?')} — {p.get('mergeStateStatus', 'unknown')}"
         )
 
     with open("tasks/review-session-reports.md", "a") as f:
