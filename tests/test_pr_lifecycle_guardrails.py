@@ -870,5 +870,44 @@ class DependabotAndDiffTests(unittest.TestCase):
         )
 
 
+class ApplyCasPreflightParentTests(unittest.TestCase):
+    def test_apply_threads_preflight_commit_sha_into_run_commit(self) -> None:
+        import argparse
+        import tempfile
+        from unittest import mock
+
+        parent = "c" * 40
+        ledger = {"items": [], "events": [], "ledger_revision": 1}
+        args = argparse.Namespace(apply=True, repos_filter=None, clear_standin=False)
+
+        from pr_lifecycle_yaml import load_yaml
+
+        config = load_yaml(ROOT / "tasks/pr-review-agent.config.yaml")
+        with (
+            mock.patch.object(guardrails.cas, "run_preflight") as preflight,
+            mock.patch.object(guardrails, "load_yaml", return_value=config),
+            mock.patch.object(
+                guardrails,
+                "evaluate_ledger",
+                return_value=(ledger, {"evaluated": True}),
+            ),
+            mock.patch.object(guardrails.cas, "run_commit") as commit,
+            tempfile.TemporaryDirectory() as tmp,
+        ):
+            preflight.return_value = {
+                "ledger_path": str(Path(tmp) / "ledger.yaml"),
+                "commit_sha": parent,
+            }
+            Path(preflight.return_value["ledger_path"]).write_text(
+                "ledger_revision: 1\nitems: []\nevents: []\n", encoding="utf-8"
+            )
+            commit.return_value = {"commit_sha": "d" * 40}
+
+            guardrails.run_guardrails(args)
+
+        commit.assert_called_once()
+        self.assertEqual(parent, commit.call_args.kwargs["expected_parent_sha"])
+
+
 if __name__ == "__main__":
     unittest.main()
