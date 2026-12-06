@@ -12,14 +12,17 @@ instead of Fish.
 
 ## Scripts
 
-| Script                 | Command             | Purpose                                                 |
-| :--------------------- | :------------------ | :------------------------------------------------------ |
-| `agent-session.sh`     | Agent Session (zsh) | Run doctor, then open a one-shot agent-zsh status shell |
-| `agent-term-doctor.sh` | Agent Term Doctor   | Run agent-term-doctor health checks for POSIX shells    |
-| `agent-zsh-run.sh`     | Agent Zsh Run       | Run a command in agent-zsh (POSIX), not Fish            |
-| `agent-zsh-status.sh`  | Agent Zsh Self-Test | Verify agent-zsh launcher env (PATH, PAGER, workspace)  |
-| `run-in-agent-zsh.sh`  | Run in Agent Zsh    | Run a command inside `agent-zsh -c` (avoids Fish)       |
-| `kaset-play-pause.sh`  | Play/Pause Kaset    | Toggle play/pause in the Kaset YouTube Music player     |
+| Script                 | Command               | Purpose                                                 |
+| :--------------------- | :-------------------- | :------------------------------------------------------ |
+| `agent-session.sh`     | Agent Session (zsh)   | Run doctor, then open a one-shot agent-zsh status shell |
+| `agent-term-doctor.sh` | Agent Term Doctor     | Run agent-term-doctor health checks for POSIX shells    |
+| `agent-zsh-run.sh`     | Agent Zsh Run         | Run a command in agent-zsh (POSIX), not Fish            |
+| `agent-zsh-status.sh`  | Agent Zsh Self-Test   | Verify agent-zsh launcher env (PATH, PAGER, workspace)  |
+| `run-in-agent-zsh.sh`  | Run in Agent Zsh      | Run a command inside `agent-zsh -c` (avoids Fish)       |
+| `kaset-play-pause.sh`  | Play/Pause Kaset      | Toggle play/pause in the Kaset YouTube Music player     |
+| `hermes-up.sh`         | Hermes Gateway Up     | Enable and start the Hermes gateway launchd job         |
+| `hermes-down.sh`       | Hermes Gateway Down   | Stop and disable the Hermes gateway until Gateway Up    |
+| `hermes-status.sh`     | Hermes Gateway Status | Show launchd state, PIDs, and ports of the gateway      |
 
 ## agent-zsh environment
 

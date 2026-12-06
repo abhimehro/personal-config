@@ -4,11 +4,20 @@
 export HOME="${HOME:-/Users/speedybee}"
 
 # Self-contained system cleanup script - DAILY VERSION
+#
+# SAFETY: Honors DRY_RUN=1 (env overrides config.env). Preview deletes without
+# removing files. Live deletes are expected under launchd; there is no trash
+# recovery for aged caches/Downloads — restore from Time Machine / backups.
+# See docs/destructive-automation-safety.md.
 set -euo pipefail
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
 mkdir -p "$LOG_DIR"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
 
 # Skip on Mondays if automated, unless forced (e.g., called from the monthly matrix).
 if [[ ${FORCE_RUN:-0} != "1" ]] && [[ ${AUTOMATED_RUN:-0} == "1" ]] && [[ "$(date +%u)" -eq 1 ]]; then
@@ -53,10 +62,18 @@ log_warn() {
 	echo "$ts [WARNING] [system_cleanup] $*" | tee -a "$LOG_DIR/system_cleanup.log"
 }
 
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
 # Load config
 CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
 if [[ -f $CONFIG_FILE ]]; then
 	source "$CONFIG_FILE" 2>/dev/null || true
+fi
+
+destructive_restore_dry_run_override
+if destructive_is_dry_run; then
+	log_info "DRY_RUN=1 — preview only; no files will be deleted"
 fi
 
 # NOTE: maintenance/conf/config.env may use inline comments inside double-quoted
@@ -106,9 +123,13 @@ if [[ -d ${CACHE_DIR} ]]; then
 			# Skip critical system caches and editor caches handled by editor_cleanup.sh
 			com.apple.* | CloudKit | CrashReporter | SkyLight | Cursor | dev.zed.Zed | com.microsoft.VSCode) continue ;;
 			*)
-				FILES_CLEANED=$(find "$cache_subdir" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+				FILES_CLEANED=$(destructive_find_delete "$cache_subdir" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" | wc -l | tr -d ' ')
 				if [[ $FILES_CLEANED -gt 0 ]]; then
-					log_info "Cleaned $FILES_CLEANED cache files from $subdir_name"
+					if destructive_is_dry_run; then
+						log_info "[DRY RUN] Would clean $FILES_CLEANED cache files from $subdir_name"
+					else
+						log_info "Cleaned $FILES_CLEANED cache files from $subdir_name"
+					fi
 					CLEANED_ITEMS=$((CLEANED_ITEMS + FILES_CLEANED))
 				fi
 				;;
@@ -117,7 +138,11 @@ if [[ -d ${CACHE_DIR} ]]; then
 	done
 
 	# Remove empty directories
-	find "${CACHE_DIR}" -type d -empty -delete 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would remove empty directories under ${CACHE_DIR}"
+	else
+		find "${CACHE_DIR}" -type d -empty -delete 2>/dev/null || true
+	fi
 fi
 
 # 2) Clean TMPDIR and /tmp files older than TMP_CLEAN_DAYS
@@ -125,9 +150,13 @@ for TDIR in "${TMPDIR:-/tmp}" "/tmp"; do
 	if [[ -d $TDIR ]]; then
 		log_info "Cleaning temporary files older than ${TMP_CLEAN_DAYS:-7} days in $TDIR"
 		# launchd does not set USER; derive it so `set -u` cannot abort here.
-		TEMP_FILES_CLEANED=$(find "$TDIR" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" -user "${USER:-$(id -un)}" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+		TEMP_FILES_CLEANED=$(destructive_find_delete "$TDIR" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" -user "${USER:-$(id -un)}" | wc -l | tr -d ' ')
 		if [[ $TEMP_FILES_CLEANED -gt 0 ]]; then
-			log_info "Cleaned $TEMP_FILES_CLEANED temporary files from $TDIR"
+			if destructive_is_dry_run; then
+				log_info "[DRY RUN] Would clean $TEMP_FILES_CLEANED temporary files from $TDIR"
+			else
+				log_info "Cleaned $TEMP_FILES_CLEANED temporary files from $TDIR"
+			fi
 			CLEANED_ITEMS=$((CLEANED_ITEMS + TEMP_FILES_CLEANED))
 		fi
 	fi
@@ -146,8 +175,12 @@ if [[ -d ${DDIR} ]]; then
 	# focusing optimization on file deletion which is high volume.
 	XCODE_CLEANED=$(find "${DDIR}" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS:-30}" -print 2>/dev/null | wc -l | tr -d ' ')
 	if [[ $XCODE_CLEANED -gt 0 ]]; then
-		find "${DDIR}" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS:-30}" -print0 2>/dev/null | xargs -0 rm -rf 2>/dev/null || true
-		log_info "Cleaned $XCODE_CLEANED Xcode DerivedData directories"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $XCODE_CLEANED Xcode DerivedData directories"
+		else
+			find "${DDIR}" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS:-30}" -print0 2>/dev/null | xargs -0 rm -rf 2>/dev/null || true
+			log_info "Cleaned $XCODE_CLEANED Xcode DerivedData directories"
+		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + XCODE_CLEANED))
 	fi
 fi
@@ -156,47 +189,69 @@ fi
 IOS_SIM_DIR="${HOME}/Library/Developer/CoreSimulator/Caches/dyld"
 if [[ -d ${IOS_SIM_DIR} ]]; then
 	log_info "Cleaning iOS Simulator caches"
-	IOS_FILES_CLEANED=$(find "${IOS_SIM_DIR}" -type f -mtime +7 -print -delete 2>/dev/null | wc -l | tr -d ' ')
+	IOS_FILES_CLEANED=$(destructive_find_delete "${IOS_SIM_DIR}" -type f -mtime +7 | wc -l | tr -d ' ')
 	if [[ $IOS_FILES_CLEANED -gt 0 ]]; then
-		log_info "Cleaned $IOS_FILES_CLEANED iOS Simulator cache files"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $IOS_FILES_CLEANED iOS Simulator cache files"
+		else
+			log_info "Cleaned $IOS_FILES_CLEANED iOS Simulator cache files"
+		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + IOS_FILES_CLEANED))
 	fi
 fi
 
 # 5) Homebrew cleanup
 if command -v brew >/dev/null 2>&1; then
-	log_info "Running Homebrew cleanup"
-	if brew cleanup --prune="${BREW_CLEAN_PRUNE_DAYS:-30}" 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "Homebrew cleanup completed successfully"
-		CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
-	fi
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run Homebrew cleanup --prune=${BREW_CLEAN_PRUNE_DAYS:-30} and autoremove"
+	else
+		log_info "Running Homebrew cleanup"
+		if brew cleanup --prune="${BREW_CLEAN_PRUNE_DAYS:-30}" 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "Homebrew cleanup completed successfully"
+			CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
+		fi
 
-	if brew autoremove 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "Homebrew autoremove completed successfully"
+		if brew autoremove 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "Homebrew autoremove completed successfully"
+		fi
 	fi
 fi
 
 # 6) Language/tool caches (safe cleanup)
+# SECURITY: `npm cache verify` garbage-collects unneeded cache content — treat
+# it like pip/gem and skip under DRY_RUN so preview truly preserves caches.
 if command -v npm >/dev/null 2>&1; then
-	log_info "Verifying npm cache"
-	if npm cache verify 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "npm cache verified successfully"
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would verify npm cache (verify also GCs unused entries)"
+	else
+		log_info "Verifying npm cache"
+		if npm cache verify 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "npm cache verified successfully"
+		fi
 	fi
 fi
 
 if command -v pip3 >/dev/null 2>&1; then
-	log_info "Purging pip cache"
-	if pip3 cache purge 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "pip cache purged successfully"
-		CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would purge pip cache"
+	else
+		log_info "Purging pip cache"
+		if pip3 cache purge 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "pip cache purged successfully"
+			CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
+		fi
 	fi
 fi
 
 if command -v gem >/dev/null 2>&1; then
-	log_info "Cleaning gem cache"
-	if gem cleanup 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
-		log_info "gem cleanup completed successfully"
-		CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run gem cleanup"
+	else
+		log_info "Cleaning gem cache"
+		if gem cleanup 2>&1 | tee -a "$LOG_DIR/system_cleanup.log"; then
+			log_info "gem cleanup completed successfully"
+			CLEANED_ITEMS=$((CLEANED_ITEMS + 1))
+		fi
 	fi
 fi
 
@@ -206,9 +261,13 @@ log_info "Cleaning system logs and temporary files"
 # Clean user logs older than 30 days
 USER_LOGS_DIR="${HOME}/Library/Logs"
 if [[ -d ${USER_LOGS_DIR} ]]; then
-	LOG_FILES_CLEANED=$(find "${USER_LOGS_DIR}" -name "*.log" -mtime +30 -print -delete 2>/dev/null | wc -l | tr -d ' ')
+	LOG_FILES_CLEANED=$(destructive_find_delete "${USER_LOGS_DIR}" -name "*.log" -mtime +30 | wc -l | tr -d ' ')
 	if [[ $LOG_FILES_CLEANED -gt 0 ]]; then
-		log_info "Cleaned $LOG_FILES_CLEANED old log files"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $LOG_FILES_CLEANED old log files"
+		else
+			log_info "Cleaned $LOG_FILES_CLEANED old log files"
+		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + LOG_FILES_CLEANED))
 	fi
 fi
@@ -224,11 +283,15 @@ DIAGNOSTIC_DIRS=(
 )
 for diag_dir in "${DIAGNOSTIC_DIRS[@]}"; do
 	[[ -d $diag_dir ]] || continue
-	DIAG_FILES_CLEANED=$(find "$diag_dir" -type f \
+	DIAG_FILES_CLEANED=$(destructive_find_delete "$diag_dir" -type f \
 		\( -name "*.ips" -o -name "*.diag" -o -name "*.crash" -o -name "*.spin" -o -name "*.hang" \) \
-		-mtime +"${DIAGNOSTIC_RETENTION_DAYS}" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+		-mtime +"${DIAGNOSTIC_RETENTION_DAYS}" | wc -l | tr -d ' ')
 	if [[ $DIAG_FILES_CLEANED -gt 0 ]]; then
-		log_info "Cleaned $DIAG_FILES_CLEANED diagnostic report(s) older than ${DIAGNOSTIC_RETENTION_DAYS} days in ${diag_dir##*/}"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $DIAG_FILES_CLEANED diagnostic report(s) older than ${DIAGNOSTIC_RETENTION_DAYS} days in ${diag_dir##*/}"
+		else
+			log_info "Cleaned $DIAG_FILES_CLEANED diagnostic report(s) older than ${DIAGNOSTIC_RETENTION_DAYS} days in ${diag_dir##*/}"
+		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + DIAG_FILES_CLEANED))
 	fi
 done
@@ -237,9 +300,13 @@ done
 DOWNLOADS_DIR="${HOME}/Downloads"
 if [[ -d ${DOWNLOADS_DIR} ]]; then
 	log_info "Cleaning old downloads (90+ days)"
-	OLD_DOWNLOADS=$(find "${DOWNLOADS_DIR}" -type f -mtime +90 -print -delete 2>/dev/null | wc -l | tr -d ' ')
+	OLD_DOWNLOADS=$(destructive_find_delete "${DOWNLOADS_DIR}" -type f -mtime +90 | wc -l | tr -d ' ')
 	if [[ $OLD_DOWNLOADS -gt 0 ]]; then
-		log_info "Cleaned $OLD_DOWNLOADS old download files"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $OLD_DOWNLOADS old download files"
+		else
+			log_info "Cleaned $OLD_DOWNLOADS old download files"
+		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + OLD_DOWNLOADS))
 	fi
 fi
@@ -255,18 +322,26 @@ for browser_cache in \
 		BROWSER_NAME="${browser_cache##*/}"
 		BROWSER_NAME="${BROWSER_NAME#com.*.}"
 		log_info "Cleaning old browser cache: $BROWSER_NAME"
-		BROWSER_FILES_CLEANED=$(find "$browser_cache" -type f -mtime +14 -print -delete 2>/dev/null | wc -l | tr -d ' ')
+		BROWSER_FILES_CLEANED=$(destructive_find_delete "$browser_cache" -type f -mtime +14 | wc -l | tr -d ' ')
 		if [[ $BROWSER_FILES_CLEANED -gt 0 ]]; then
-			log_info "Cleaned $BROWSER_FILES_CLEANED cache files from $BROWSER_NAME"
+			if destructive_is_dry_run; then
+				log_info "[DRY RUN] Would clean $BROWSER_FILES_CLEANED cache files from $BROWSER_NAME"
+			else
+				log_info "Cleaned $BROWSER_FILES_CLEANED cache files from $BROWSER_NAME"
+			fi
 			CLEANED_ITEMS=$((CLEANED_ITEMS + BROWSER_FILES_CLEANED))
 		fi
 	fi
 done
 
 # 9) Clean old maintenance logs
-MAINT_LOGS_CLEANED=$(find "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+MAINT_LOGS_CLEANED=$(destructive_find_delete "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" | wc -l | tr -d ' ')
 if [[ $MAINT_LOGS_CLEANED -gt 0 ]]; then
-	log_info "Cleaned $MAINT_LOGS_CLEANED old maintenance logs"
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would clean $MAINT_LOGS_CLEANED old maintenance logs"
+	else
+		log_info "Cleaned $MAINT_LOGS_CLEANED old maintenance logs"
+	fi
 	CLEANED_ITEMS=$((CLEANED_ITEMS + MAINT_LOGS_CLEANED))
 fi
 
@@ -287,8 +362,12 @@ for ldir in "${LAUNCHD_LOG_DIRS[@]}"; do
 		[[ -f $lfile ]] || continue
 		lsize_mb=$(( $(stat -f '%z' "$lfile" 2>/dev/null || echo 0) / 1048576 ))
 		if [[ $lsize_mb -ge $LAUNCHD_LOG_MAX_MB ]]; then
-			: >"$lfile"
-			log_info "Truncated ${lfile} (was ${lsize_mb}MB)"
+			if destructive_is_dry_run; then
+				log_info "[DRY RUN] Would truncate ${lfile} (was ${lsize_mb}MB)"
+			else
+				: >"$lfile"
+				log_info "Truncated ${lfile} (was ${lsize_mb}MB)"
+			fi
 			LAUNCHD_LOGS_ROTATED=$((LAUNCHD_LOGS_ROTATED + 1))
 		fi
 	done < <(find "$ldir" -maxdepth 1 -type f \( -name "*.out" -o -name "*.err" \) 2>/dev/null)
