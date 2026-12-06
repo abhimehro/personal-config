@@ -18,12 +18,12 @@ Agent run and **not** a Dashboard Automation.
 
 ## Architecture
 
-| Layer                   | Owns                                           | Must not                                           |
-| ----------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| Stage 1/2/3 Automations | Merge/close/draft/CAS ledger                   | Human inbox, extra docs PRs                        |
-| Runtime ledger          | Current owner of every PR                      | Being rewritten from Grok Bot                      |
-| Mem Agent-to-Abhi       | Essential updates and authorization for Abhi   | Routine bot status (use PR Desk)                   |
-| Notion                  | Agent shared memory and bot-to-bot coordination| Abhi handoffs, session-report dumps                |
+| Layer                   | Owns                                              | Must not                                             |
+| ----------------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| Stage 1/2/3 Automations | Merge/close/draft/CAS ledger                      | Human inbox, extra docs PRs                          |
+| Runtime ledger          | Current owner of every PR                         | Being rewritten from Grok Bot                        |
+| Mem Agent-to-Abhi       | Essential updates and authorization for Abhi      | Routine bot status (use PR Desk)                     |
+| Notion                  | Agent shared memory and bot-to-bot coordination   | Abhi handoffs, session-report dumps                  |
 | **Grok Bot PR Desk**    | Single POC: digest, relay auth, track specialists | Repo/GitHub writes, Cloud Agent launches, new issues |
 
 ```text
