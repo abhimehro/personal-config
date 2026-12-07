@@ -243,7 +243,15 @@ def run_archive(*, apply: bool, after_days: int, json_out: bool) -> int:
         if not apply:
             _emit_plan(plan, json_out)
             return 0
-        payload, result = _apply_payload(ledger, plan, tmp, after_days, fetch)
+        payload, result = _apply_payload(
+            ArchiveApplyPayload(
+                ledger=ledger,
+                plan=plan,
+                tmp=tmp,
+                after_days=after_days,
+                preflight_fetch=fetch,
+            )
+        )
         _emit_apply(payload, result, json_out)
     return 0
 
@@ -303,21 +311,30 @@ def _cas_commit_path(
     return {"commit_sha": result["commit_sha"], "path": commit.path}
 
 
+@dataclass(frozen=True)
+class ArchiveApplyPayload:
+    """Ledger snapshot plus plan/tmp context for one archive apply CAS chain."""
+
+    ledger: dict[str, Any]
+    plan: dict[str, Any]
+    tmp: str
+    after_days: int
+    preflight_fetch: dict[str, Any]
+
+
 def _apply_payload(
-    ledger: dict[str, Any],
-    plan: dict[str, Any],
-    tmp: str,
-    after_days: int,
-    preflight_fetch: dict[str, Any],
+    ctx: ArchiveApplyPayload,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    result = apply_archive(ledger, after_days=after_days, out_dir=Path(tmp))
+    result = apply_archive(
+        ctx.ledger, after_days=ctx.after_days, out_dir=Path(ctx.tmp)
+    )
     runtime = cas.pointer_runtime()
     # Commit each archive/YYYY-MM.yaml before the active-ledger rewrite so a
     # later failure leaves duplication (re-archivable), never silent loss.
     archive_commits: list[dict[str, Any]] = []
-    parent_sha: str | None = preflight_fetch.get("commit_sha")
+    parent_sha: str | None = ctx.preflight_fetch.get("commit_sha")
     for month, file_path in sorted(result["archives"].items()):
-        rel = str(Path(file_path).relative_to(tmp))
+        rel = str(Path(file_path).relative_to(ctx.tmp))
         text = Path(file_path).read_text(encoding="utf-8")
         archive_commits.append(
             _cas_commit_path(
@@ -325,7 +342,7 @@ def _apply_payload(
                 ArchivePathCommit(
                     path=rel,
                     content=text,
-                    message=f"archive: {month} TERMINAL items (>{after_days}d)",
+                    message=f"archive: {month} TERMINAL items (>{ctx.after_days}d)",
                     expected_parent_sha=parent_sha,
                 ),
             )
@@ -334,12 +351,12 @@ def _apply_payload(
     cas_result = cas.run_commit(
         Path(result["active_path"]),
         "archive: move TERMINAL items older than "
-        f"{after_days}d into archive/YYYY-MM.yaml",
+        f"{ctx.after_days}d into archive/YYYY-MM.yaml",
         bump_revision=False,
         expected_parent_sha=parent_sha,
     )
     payload = {
-        **plan,
+        **ctx.plan,
         "apply_result": result,
         "archive_commits": archive_commits,
         "cas": cas_result,

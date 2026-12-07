@@ -192,23 +192,43 @@ def cas_commit(
     }
 
 
+class PreflightValidationError(ValueError):
+    """Schema validation failed after fetch; ``preflight`` still carries commit_sha."""
+
+    def __init__(self, message: str, *, preflight: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.preflight = preflight
+
+
 def run_preflight(out: Path) -> dict[str, Any]:
-    """Fetch, sanitize, and schema-validate the runtime ledger (no export gate)."""
+    """Fetch, sanitize, and schema-validate the runtime ledger (no export gate).
+
+    On validation failure, raises ``PreflightValidationError`` whose ``preflight``
+    dict still includes ``commit_sha`` so a stale-policy reset can CAS-commit with
+    ``--expected-parent`` without re-fetching (which would overwrite local edits).
+    """
     runtime = pointer_runtime()
     fetch = fetch_runtime_ledger(runtime, out)
     sanitized = sanitize_ledger_file(Path(fetch["path"]), bump_revision=False)
-    stripped = validate(Path(fetch["path"]))
-    return {
-        "ok": True,
+    base = {
         "ref_restored": fetch["restored_ref"],
         "commit_sha": fetch["commit_sha"],
         "blob_sha": fetch["blob_sha"],
         "size": fetch["size"],
         "contents_encoding": fetch["encoding"],
         "sanitized_fields": sanitized["removed_fields"],
-        "validator_stripped_fields": stripped,
         "ledger_path": fetch["path"],
     }
+    try:
+        stripped = validate(Path(fetch["path"]))
+    except ValueError as exc:
+        # SECURITY: still surface the fetched tip so operators can reset stale
+        # calibration and commit with --expected-parent without losing the parent.
+        raise PreflightValidationError(
+            str(exc),
+            preflight={**base, "ok": False, "validator_stripped_fields": []},
+        ) from exc
+    return {**base, "ok": True, "validator_stripped_fields": stripped}
 
 
 def run_commit(
@@ -286,6 +306,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(result, indent=2))
         return 0
+    except PreflightValidationError as exc:
+        # Always emit JSON with commit_sha on stdout so stale-policy reset can
+        # record $PREFLIGHT_COMMIT_SHA before a local rewrite + CAS commit.
+        print(json.dumps(exc.preflight, indent=2))
+        _print_operator_error(exc, debug=args.debug)
+        return 1
     except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
         _print_operator_error(exc, debug=args.debug)
         return 1

@@ -1388,43 +1388,47 @@ def _commit_reconcile_ledger(out: Path, plan: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _reconcile_apply_once(
-    *,
-    config: dict[str, Any],
-    out: Path,
-    limit: int | None,
-    ingest: bool,
-    cap: int,
-    attempt: int,
-    json_out: bool,
-) -> int | None:
+@dataclass(frozen=True)
+class ReconcileApplyOnce:
+    """Inputs for one reconcile apply attempt (CAS may require a retry)."""
+
+    config: dict[str, Any]
+    out: Path
+    limit: int | None
+    ingest: bool
+    cap: int
+    attempt: int
+    json_out: bool
+
+
+def _reconcile_apply_once(ctx: ReconcileApplyOnce) -> int | None:
     """One apply attempt. Return an exit code, or None to retry after CAS conflict."""
-    plan, ledger, actions = _build_plan(config, out, limit, ingest)
+    plan, ledger, actions = _build_plan(ctx.config, ctx.out, ctx.limit, ctx.ingest)
     plan["dry_run"] = False
     if plan["inventory_failed"]:
         plan["aborted"] = "INVENTORY_FAILED"
-        _emit(plan, json_out)
+        _emit(plan, ctx.json_out)
         return guards.INVENTORY_ABORT_EXIT
-    selected, deferred = guards.select_batch(actions, cap)
-    plan["max_apply"] = cap
+    selected, deferred = guards.select_batch(actions, ctx.cap)
+    plan["max_apply"] = ctx.cap
     plan["deferred_count"] = len(deferred)
-    plan["cas_attempt"] = attempt
-    applied, ingested = _write_reconcile_ledger(ledger, selected, out)
+    plan["cas_attempt"] = ctx.attempt
+    applied, ingested = _write_reconcile_ledger(ledger, selected, ctx.out)
     try:
-        result = _commit_reconcile_ledger(out, plan)
+        result = _commit_reconcile_ledger(ctx.out, plan)
     except CasError as exc:
         if exc.code != OPERATOR_CONFLICT:
             raise
-        if attempt >= guards.MAX_CAS_ATTEMPTS:
+        if ctx.attempt >= guards.MAX_CAS_ATTEMPTS:
             plan["aborted"] = "CAS_CONFLICT_EXHAUSTED"
-            _emit(plan, json_out)
+            _emit(plan, ctx.json_out)
             return guards.CAS_CONFLICT_EXIT
-        guards.sleep(guards.backoff_seconds(attempt))
+        guards.sleep(guards.backoff_seconds(ctx.attempt))
         return None
     plan["applied"] = applied
     plan["ingested"] = ingested
     plan["cas"] = result
-    _emit(plan, json_out)
+    _emit(plan, ctx.json_out)
     return 0
 
 
@@ -1470,13 +1474,15 @@ def run_reconcile(
         with tempfile.TemporaryDirectory(prefix="pr-lifecycle-reconcile-") as tmp:
             out = Path(tmp) / "ledger.yaml"
             exit_code = _reconcile_apply_once(
-                config=config,
-                out=out,
-                limit=limit,
-                ingest=ingest,
-                cap=cap,
-                attempt=attempt,
-                json_out=json_out,
+                ReconcileApplyOnce(
+                    config=config,
+                    out=out,
+                    limit=limit,
+                    ingest=ingest,
+                    cap=cap,
+                    attempt=attempt,
+                    json_out=json_out,
+                )
             )
             if exit_code is not None:
                 return exit_code

@@ -5,10 +5,21 @@ from __future__ import annotations
 import base64
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from pr_lifecycle_github_http import OPERATOR_CONFLICT, CasError
+
+
+@dataclass(frozen=True)
+class TreeEntrySpec:
+    """One tree entry to replace or append when building a git tree."""
+
+    rel_path: str
+    mode: str
+    typ: str
+    blob: str
 
 OWNER = "abhimehro"
 REPO = "personal-config"
@@ -140,19 +151,18 @@ class LocalGitCasBackend:
         return entry_mode[3:] if entry_mode.startswith("0") else entry_mode
 
     def _replace_or_append_tree_entry(
-        self,
-        base_tree: str,
-        rel_path: str,
-        mode: str,
-        typ: str,
-        blob: str,
+        self, base_tree: str, entry: TreeEntrySpec
     ) -> str:
         lines: list[str] = []
         replaced = False
         for line in _git(self.repo, "ls-tree", base_tree).splitlines():
             parts = line.split(maxsplit=3)
-            if len(parts) >= 4 and parts[3] == rel_path:
-                lines.append(self._tree_entry_line(mode, typ, blob, rel_path))
+            if len(parts) >= 4 and parts[3] == entry.rel_path:
+                lines.append(
+                    self._tree_entry_line(
+                        entry.mode, entry.typ, entry.blob, entry.rel_path
+                    )
+                )
                 replaced = True
                 continue
             entry_mode, entry_type, entry_sha, name = parts
@@ -165,17 +175,23 @@ class LocalGitCasBackend:
                 )
             )
         if not replaced:
-            lines.append(self._tree_entry_line(mode, typ, blob, rel_path))
+            lines.append(
+                self._tree_entry_line(
+                    entry.mode, entry.typ, entry.blob, entry.rel_path
+                )
+            )
         return "".join(lines)
 
     def _post_tree(self, body: dict[str, Any]) -> dict[str, str]:
         entry = body["tree"][0]
         mktree_input = self._replace_or_append_tree_entry(
             str(body["base_tree"]),
-            str(entry["path"]),
-            str(entry.get("mode", "100644")),
-            str(entry.get("type", "blob")),
-            str(entry["sha"]),
+            TreeEntrySpec(
+                rel_path=str(entry["path"]),
+                mode=str(entry.get("mode", "100644")),
+                typ=str(entry.get("type", "blob")),
+                blob=str(entry["sha"]),
+            ),
         )
         return {"sha": _git(self.repo, "mktree", input_text=mktree_input)}
 

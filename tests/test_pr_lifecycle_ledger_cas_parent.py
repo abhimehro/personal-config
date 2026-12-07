@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -87,6 +89,46 @@ class LedgerCasParentCheckTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cas.build_parser().parse_args(["commit", "--file", "ledger.yaml"])
 
+    def test_preflight_validation_failure_still_exposes_commit_sha(self) -> None:
+        with (
+            mock.patch.object(cas, "github_request", self.backend.request),
+            mock.patch.object(cas, "pointer_runtime", return_value=self.runtime),
+            mock.patch.object(
+                cas, "validate", side_effect=ValueError("stale calibration policy")
+            ),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
+            out = Path(tmp) / "ledger.yaml"
+            with self.assertRaises(cas.PreflightValidationError) as raised:
+                cas.run_preflight(out)
+            preflight = raised.exception.preflight
+            self.assertFalse(preflight["ok"])
+            self.assertEqual(preflight["commit_sha"], self.parent_a)
+            self.assertTrue(out.exists())
+            self.assertEqual(preflight["ledger_path"], str(out))
+
+    def test_cli_preflight_prints_json_with_commit_sha_on_validation_failure(
+        self,
+    ) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(cas, "github_request", self.backend.request),
+            mock.patch.object(cas, "pointer_runtime", return_value=self.runtime),
+            mock.patch.object(
+                cas, "validate", side_effect=ValueError("stale calibration policy")
+            ),
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            out = Path(tmp) / "ledger.yaml"
+            code = cas.main(["preflight", "--out", str(out)])
+        self.assertEqual(code, 1)
+        printed = stdout.getvalue()
+        self.assertIn(self.parent_a, printed)
+        self.assertIn('"ok": false', printed)
+
 
 if __name__ == "__main__":
-  unittest.main()
+    unittest.main()
