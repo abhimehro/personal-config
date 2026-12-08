@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1828
+ledger_revision: 1829
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -55801,11 +55801,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -55821,7 +55822,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-07T14:37:28Z'
+  updated_at_utc: '2026-12-08T14:37:03Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1450@c26734cbc777cbfc971e949c3ed727b6f9d189e0
   repository: abhimehro/ctrld-sync
   pr: 1450
@@ -55838,12 +55841,13 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - pyproject.toml
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -55859,7 +55863,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-07T14:37:28Z'
+  updated_at_utc: '2026-12-08T14:37:03Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1452@808eaadfb5dd4a7141953e1689329b8125c7f43a
   repository: abhimehro/ctrld-sync
   pr: 1452
@@ -55909,12 +55915,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - pyproject.toml
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -55930,7 +55936,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-07T14:37:28Z'
+  updated_at_utc: '2026-12-08T14:37:03Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: faae392557d448d609df2c80e978d47cede526ca
+    basis: head_bound_diff
+    diff_sha256: d2dbbfcd8b3bec01e71eeb47b544f1deae22cbf444ef8feec14a083f8eddd93a
 - key: abhimehro/ctrld-sync#1458@861b0387f05144f974d7e3b5e68106b9be4a23e0
   repository: abhimehro/ctrld-sync
   pr: 1458
@@ -55947,11 +55958,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -55967,7 +55978,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-07T14:37:28Z'
+  updated_at_utc: '2026-12-08T14:37:03Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 861b0387f05144f974d7e3b5e68106b9be4a23e0
+    basis: head_bound_diff
+    diff_sha256: 8ff33d470f4378c9b650dbf1d789c1a93c8f988a69a66ba11de4537def1d3a51
 - key: abhimehro/personal-config#2880@e9e5df86496cd1b4b94253273324a7a1853c2bc2
   repository: abhimehro/personal-config
   pr: 2880
