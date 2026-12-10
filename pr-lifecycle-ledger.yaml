@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1843
+ledger_revision: 1844
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -50824,24 +50824,25 @@ items:
   changed_paths:
   - gh_client.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1407 open. Do not merge the original; do not update its branch.'
-  next_action: 'Stage 2: work item s2-20261210-ctrld-sync-1407 — recover the still-unique
-    change (gh_client.py, tests/test_gh_client.py) onto current main as a new focused
-    PR, addressing open reviewer findings. Original stays OPEN.'
+  safe_default: 'Leave #1407 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1473.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-ctrld-sync-1407 consumed by Stage 2 run 20261210 -> recovery PR #1473. After #1473 merges, #1407 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1473 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/ctrld-sync/pull/1407
+  - https://github.com/abhimehro/ctrld-sync/pull/1473
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261210-ctrld-sync-1407-wi
-  revision: 1
-  updated_at_utc: '2026-12-10T14:52:47Z'
+  - evt-s2-20261210-ctrld-sync-1407-a
+  - evt-s2-20261210-ctrld-sync-1407-h
+  revision: 3
+  updated_at_utc: '2026-12-10T15:57:45Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
@@ -51004,24 +51005,25 @@ items:
   - test_config.py
   - tests/test_ui_palette.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1869 open. Do not merge the original; do not update its branch.'
-  next_action: 'Stage 2: work item s2-20261210-email-security-pipeline-1869 — recover
-    the still-unique change (tests/test_ui_palette.py) onto current main as a new
-    focused PR, addressing open reviewer findings. Original stays OPEN.'
+  safe_default: 'Leave #1869 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1975.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-email-security-pipeline-1869 consumed by Stage 2 run 20261210 -> recovery PR #1975. After #1975 merges, #1869 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1975 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1869
+  - https://github.com/abhimehro/email-security-pipeline/pull/1975
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261210-email-security-pipeline-1869-wi
-  revision: 1
-  updated_at_utc: '2026-12-10T14:52:47Z'
+  - evt-s2-20261210-email-security-pipeline-1869-a
+  - evt-s2-20261210-email-security-pipeline-1869-h
+  revision: 3
+  updated_at_utc: '2026-12-10T15:57:45Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 46bf9dce546737ae7bf530b8a38bc61897ded4c2
@@ -56575,6 +56577,73 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-10T06:05:49Z'
+- key: abhimehro/email-security-pipeline#1975@0cb446b34250dc99378c2b3e960b09c5d81b4efe
+  repository: abhimehro/email-security-pipeline
+  pr: 1975
+  url: https://github.com/abhimehro/email-security-pipeline/pull/1975
+  base_sha: c564c1d13dede027f22a76444b17b3a63f2b82be
+  head_sha: 0cb446b34250dc99378c2b3e960b09c5d81b4efe
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - tests/test_ui_palette.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1975 (Stage 2 run 20261210; consumes WI s2-20261210-email-security-pipeline-1869, recovers #1869). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/1975
+  - https://github.com/abhimehro/email-security-pipeline/pull/1869
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-10T15:57:45Z'
+- key: abhimehro/ctrld-sync#1473@1fe1e04601532dc635592007da2a45035ec37dac
+  repository: abhimehro/ctrld-sync
+  pr: 1473
+  url: https://github.com/abhimehro/ctrld-sync/pull/1473
+  base_sha: 69066b2a6bd1e2112c131ba43ef5fe5563760eec
+  head_sha: 1fe1e04601532dc635592007da2a45035ec37dac
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - gh_client.py
+  - tests/test_gh_client.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1473 (Stage 2 run 20261210; consumes WI s2-20261210-ctrld-sync-1407, recovers #1407). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1473
+  - https://github.com/abhimehro/ctrld-sync/pull/1407
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-10T15:57:45Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
@@ -99728,6 +99797,82 @@ events:
     scripts/pr_recap.py.'
   successful: null
   policy_revision: null
+- event_id: evt-s2-20261210-email-security-pipeline-1869-a
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2:evt-s2-20261210-email-security-pipeline-1869-a
+  status: PROJECTED
+  created_at_utc: '2026-12-10T15:57:45Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261210: activate WI s2-20261210-email-security-pipeline-1869 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+- event_id: evt-s2-20261210-email-security-pipeline-1869-h
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2:evt-s2-20261210-email-security-pipeline-1869-h
+  status: PROJECTED
+  created_at_utc: '2026-12-10T15:57:45Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261210-email-security-pipeline-1869 consumed. Recovery PR #1975 (non-draft; base main c564c1d1, head 0cb446b3) carries the one still-unique assertion of #1869s test_test_config_test_connections_flag_delegation as test_test_config_defaults_to_skipping_connections: main([]) -> test_imap_connections(False). The --test-connections -> True half and the help-flag test already exist on main (#1860 + test_test_config_parses_test_connections_flag), so not duplicated; test_config.py argparse not re-added; unrelated mock_stdout rename hunk omitted. kilo had no findings on #1869. Snyk comment (abhimehro) on #1869 passed; #1975 needs a current-head Snyk comment. Tests: tests/test_ui_palette.py 22 passed; mutation (always True) fails the new test; ruff findings identical to main; black clean on new code. Original #1869 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+- event_id: evt-s2-20261210-ctrld-sync-1407-a
+  kind: HANDOFF
+  item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5:evt-s2-20261210-ctrld-sync-1407-a
+  status: PROJECTED
+  created_at_utc: '2026-12-10T15:57:45Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261210: activate WI s2-20261210-ctrld-sync-1407 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+- event_id: evt-s2-20261210-ctrld-sync-1407-h
+  kind: HANDOFF
+  item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5:evt-s2-20261210-ctrld-sync-1407-h
+  status: PROJECTED
+  created_at_utc: '2026-12-10T15:57:45Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261210-ctrld-sync-1407 consumed. Recovery PR #1473 (non-draft; base main 69066b2a, head 1fe1e046) carries #1407s _gh_get decomposition (_check_disk_cache returning (entry, within_ttl) so TTL-hit behaviour is exactly mains; _fetch_remote_data) with the fail-closed SSRF guard (#1198) still first in _gh_get, unchanged. Fixes the unresolved kilo finding: the 304-without-data retry now falls through to the _cache.setdefault double-checked-locking block (also a latent bug on main). Two new tests in tests/test_gh_client.py fail on main, pass on branch. Snyk comment (abhimehro) on #1407 passed; #1473 needs a current-head Snyk comment. Tests: required 4-file command 67 passed (main 65; SSRF/disk-cache/cache-optimization files unchanged); full suite 585 passed, 1 failed = main baseline (box DNS SSRF test); ruff, ruff format, mypy, bandit clean. Original #1407 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -99765,89 +99910,6 @@ stage2_work_items:
   attempt_count: 0
   current_owner: stage2
   creation_event_id: evt-s1-20261110-series_correction_project_updated-499-wi
-  history: []
-- work_item_id: s2-20261210-email-security-pipeline-1869
-  source_item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
-  repository: abhimehro/email-security-pipeline
-  pr: 1869
-  base_sha: c564c1d13dede027f22a76444b17b3a63f2b82be
-  head_sha: 46bf9dce546737ae7bf530b8a38bc61897ded4c2
-  allowed_paths:
-  - tests/test_ui_palette.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - test_config.py
-  - requirements*.txt
-  repair_description: 'Recover only the still-unique test from #1869 (test_test_config_test_connections_flag_delegation
-    in tests/test_ui_palette.py, asserting main([]) passes False and main([''--test-connections''])
-    passes True to test_imap_connections) onto current main as a new focused PR. Do
-    not re-add argparse to test_config.py (already on main via #1860) and do not carry
-    the unrelated mock_stdout rename hunk. Original #1869 stays OPEN for Stage 3 reconciliation.'
-  required_test_command: python3 -m pytest tests/test_ui_palette.py -q
-  expected_test_result: python3 -m pytest tests/test_ui_palette.py -q exits 0
-  acceptance_criteria:
-  - Diff is limited to tests/test_ui_palette.py.
-  - python3 -m pytest tests/test_ui_palette.py -q exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - Every unresolved reviewer finding named in repair_description is addressed or
-    explicitly answered in the PR body.
-  - 'Replacement is a new normal (non-draft) PR linking #1869; original #1869 stays
-    OPEN and its branch is untouched.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/email-security-pipeline/pull/1869
-  expiry_utc: '2026-12-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261210-email-security-pipeline-1869-wi
-  history: []
-- work_item_id: s2-20261210-ctrld-sync-1407
-  source_item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
-  repository: abhimehro/ctrld-sync
-  pr: 1407
-  base_sha: 69066b2a6bd1e2112c131ba43ef5fe5563760eec
-  head_sha: b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
-  allowed_paths:
-  - gh_client.py
-  - tests/test_gh_client.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - uv.lock
-  - pyproject.toml
-  - requirements*.txt
-  repair_description: 'Recover the #1407 decomposition of _gh_get (disk-cache check
-    and remote fetch/304 handling as focused helpers) onto current main as a new focused
-    PR with behaviour unchanged, AND address the unresolved kilo-code-bot suggestion:
-    the 304-retry path (_fetch_unconditional when a 304 arrives with no cached data)
-    must still warm the in-memory _cache via the same double-checked-locking block
-    (add a test for it in tests/test_gh_client.py). The fail-closed SSRF validation
-    from #1198 must be preserved exactly; tests/test_gh_client_ssrf.py, tests/test_disk_cache.py
-    and tests/test_cache_optimization.py must pass unchanged. Original #1407 stays
-    OPEN.'
-  required_test_command: python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py
-    tests/test_disk_cache.py tests/test_cache_optimization.py -q
-  expected_test_result: python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py
-    tests/test_disk_cache.py tests/test_cache_optimization.py -q exits 0
-  acceptance_criteria:
-  - Diff is limited to gh_client.py and tests/test_gh_client.py.
-  - python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py tests/test_disk_cache.py
-    tests/test_cache_optimization.py -q exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - Every unresolved reviewer finding named in repair_description is addressed or
-    explicitly answered in the PR body.
-  - 'Replacement is a new normal (non-draft) PR linking #1407; original #1407 stays
-    OPEN and its branch is untouched.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/ctrld-sync/pull/1407
-  expiry_utc: '2026-12-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261210-ctrld-sync-1407-wi
   history: []
 - work_item_id: s2-20261210-Seatek_Analysis-1161
   source_item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
