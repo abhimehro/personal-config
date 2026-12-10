@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1832
+ledger_revision: 1833
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -3277,10 +3277,11 @@ items:
   terminal_disposition: MERGED_ROUTINE
   current_owner: none
   next_owner: none
-  safe_default: Leave open; do not merge repository-automation security changes without
-    a human decision.
-  next_action: 'Human: answer the Seatek repository-automation security cluster decision
-    packet by 2026-09-13T18:00:00Z.'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED (Seatek#1018 vs #662/#901). Live #662 MERGED 2026-12-06T10:11:50Z,
+    head 778aa587, APPROVED (gitar, CodeScene gates passed). Merged by Dec 6 sweep
+    (verified by Abhi Dec 9). Do not reintroduce. Retired 2026-12-09 (Stage 3, Abhi''s
+    Dec 9 directive via PR Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/662
   - https://app.notion.com/p/3d37419416de816d80f6cb009a54e5d3?pvs=204
@@ -3295,7 +3296,7 @@ items:
   - evt-s3-20260906-bhimehro-seatek-analysis-662-ddeb06db-handoff
   - evt-reconcile-20261206143611-26cd7d5b
   revision: 3
-  updated_at_utc: '2026-12-06T14:36:11Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
 - key: abhimehro/Seatek_Analysis#657@c0307ccc8aa921dcc759515aba6f31392c48150e
   repository: abhimehro/Seatek_Analysis
   pr: 657
@@ -24066,12 +24067,11 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
-  safe_default: Leave open; no merge or close without a human security decision.
-  next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
-    stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
-    2026-10-09: REVIEW_SECURITY (sticky sensitive paths: security_configuration).
-    Escalate on the repo decision issue; no automated trigger, branch update, close,
-    or merge.'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED (Seatek#1018 vs #662/#901). Live #901 MERGED 2026-12-06T10:08:14Z,
+    head e33bcb7d (is_file check + tasks.py + tests). Merged by Dec 6 sweep (verified
+    by Abhi Dec 9). Do not reintroduce. Retired 2026-12-09 (Stage 3, Abhi''s Dec 9
+    directive via PR Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/901
   attempts:
@@ -24081,7 +24081,7 @@ items:
   handoffs:
   - evt-reconcile-20261206143611-89e58b52
   revision: 1
-  updated_at_utc: '2026-12-06T14:36:11Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
 - key: abhimehro/Seatek_Analysis#903@decb3d53dddabbfbde2f86741ce3a00221d0351f
   repository: abhimehro/Seatek_Analysis
@@ -24395,12 +24395,11 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: CLOSED_NOOP
-  safe_default: 'Leave #936 OPEN. Do not merge the conflicting original or update
-    its Jules branch. Unique remainder lives in recovery PR #1164.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1164. After #1164 merges,
-    #936 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
-    3 cooldown/evidence. If #1164 is rejected, record the reason; do not re-salvage
-    the same approach.'
+  safe_default: 'Terminal. Live PR CLOSED 2026-11-16 as superseded by merged #1164;
+    do not reopen or re-salvage.'
+  next_action: 'Terminal (ledger disposition CLOSED_NOOP, set 2026-11-17 by reconcile;
+    live close comment says superseded by #1164, merged 2026-11-12, which recovered
+    the write_task hoist). No further action.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/936
   - https://github.com/abhimehro/Seatek_Analysis/pull/1164
@@ -24414,7 +24413,7 @@ items:
   - evt-s2-20261112r-seatek-936-h
   - evt-reconcile-20261117143845-d9061939
   revision: 4
-  updated_at_utc: '2026-11-17T14:38:45Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 74db049aa25ea24a0addce04a6b266132296e9d9
@@ -24583,12 +24582,15 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
-  safe_default: Leave open; no merge or close without a human security decision.
-  next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
-    stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 guardrail
-    2026-10-09: REVIEW_SECURITY (sticky sensitive paths: security_configuration).
-    Escalate on the repo decision issue; no automated trigger, branch update, close,
-    or merge.'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED. Pair Hydro#766 vs #846: live #766 MERGED 2026-12-06T10:36:42Z
+    (Trunk, /trunk merge under abhimehro; Dec 6 sweep, verified by Abhi Dec 9), head
+    a6c43ae4; #846 CLOSED 2026-11-04 as dedupe vs #897 (CLOSED, unmerged). Fix on
+    main: re.ASCII in sanitize_filename (security.py). Salvageable: #846 gitar suggested
+    a non-ASCII regression test in tests/test_sanitize_filename.py (#766 touches that
+    file; verify coverage before any follow-up). #766 had Devin review (2 issues,
+    bodies not triaged) and CHANGES_REQUESTED at merge. Retired 2026-12-09 (Stage
+    3, Abhi''s Dec 9 directive via PR Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/766
   attempts:
@@ -24598,7 +24600,7 @@ items:
   handoffs:
   - evt-reconcile-20261206143611-92e04089
   revision: 1
-  updated_at_utc: '2026-12-06T14:36:11Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#769@e4d1dd5bba0da7739d13e47e3f3188504e4e6160
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
@@ -26847,9 +26849,13 @@ items:
   current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge until routine predicates are verified.
-  next_action: Re-anchored to live head 6827dab40066a4b546965d6f4ae31560da2b1522;
-    prior evidence void.
+  safe_default: 'Hard hold: leave open; no automated action until Abhi lifts the hold.'
+  next_action: 'HARD HOLD (Abhi, Dec 9, 2026; reaffirmed) - no merge, close, approve,
+    branch update or LiveReview trigger. Canonical of retired pair rpce#465 (closed
+    2026-11-16 as its duplicate). Open findings: kilo CRITICAL try! force-unwrap on
+    credentialURLRegex/sensitiveKeyRegex in MCPTerminalRecord.swift, WARNING inconsistent
+    regex error handling; rpce main red. Prior: Re-anchored to live head 6827dab40066a4b546965d6f4ae31560da2b1522;
+    prior evidence void.'
   evidence_urls:
   - https://github.com/abhimehro/repoprompt-ce/pull/372
   attempts:
@@ -26858,7 +26864,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-09T21:10:37Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
 - key: abhimehro/repoprompt-ce#373@fc8ddaed9b0cb40e4204a76dd8c74d3e7af91347
   repository: abhimehro/repoprompt-ce
   pr: 373
@@ -30770,10 +30776,15 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
-    stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1: run
-    guardrails on newly ingested open PR (ingested 2026-10-16 by reconcile).'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED. Pair Seatek#1018 vs #662/#901: live #1018 MERGED
+    2026-12-06T09:43:07Z (head 9a4701eb; subprocess timeout handling in repository_automation_common.py;
+    Devin: no issues, Sinatra LOW). #662 (UnicodeDecodeError, APPROVED) MERGED 10:11:50Z
+    and #901 (is_file/IsADirectoryError) MERGED 10:08:14Z the same morning. All three
+    merged by the Dec 6 sweep (verified by Abhi Dec 9). Note a ''/trunk cancel'' comment
+    on #1018 at 09:43:01Z preceded the merge at 09:43:07Z. Same file repository_automation_common.py;
+    no unmerged remainder identified. Retired 2026-12-09 (Stage 3, Abhi''s Dec 9 directive
+    via PR Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1018
   attempts:
@@ -30783,7 +30794,7 @@ items:
   handoffs:
   - evt-reconcile-20261206143611-b333fd4a
   revision: 1
-  updated_at_utc: '2026-12-06T14:36:11Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
 - key: abhimehro/Seatek_Analysis#1019@ae4e78ec0a19c0a57eeeb6697cbf2cb0cae32cab
   repository: abhimehro/Seatek_Analysis
@@ -33045,9 +33056,15 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: CLOSED_UNREVIEWED
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-10-16
-    by reconcile).'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED. Pair rpce#465 vs #372: live #465 CLOSED 2026-11-16
+    (duplicate of #372; head d89792c8, DIRTY, 42 files). #372 (canonical) is still
+    OPEN, head 6827dab4, MERGEABLE/UNSTABLE, and stays on Abhi''s HARD HOLD. Salvageable:
+    same pre-compiled NSRegularExpression change in MCPTerminalRecord.swift; kilo
+    review of #372 flags CRITICAL try! force-unwrap on credentialURLRegex/sensitiveKeyRegex
+    (crash vs graceful skip) and WARNING inconsistent regex error handling. Any recovery
+    must address that. Retired 2026-12-09 (Stage 3, Abhi''s Dec 9 directive via PR
+    Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/repoprompt-ce/pull/465
   attempts:
@@ -33057,7 +33074,7 @@ items:
   handoffs:
   - evt-reconcile-20261116144407-e69da4f5
   revision: 1
-  updated_at_utc: '2026-11-16T14:44:07Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
   guardrail_evidence: null
 - key: abhimehro/repoprompt-ce#466@25974d2c1d9dd13be67c570d5af648084517e2c9
@@ -34674,12 +34691,12 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: CLOSED_UNREVIEWED
-  safe_default: Leave open; no merge or close without a human security decision.
-  next_action: 'SENTINEL_SECURITY_HOLD: Jules Sentinel persona or sentinel/ branch
-    stays REVIEW_SECURITY; title-only reconcile cannot clear it. Prior: Stage 1 2026-10-17
-    AM: REVIEW_SECURITY (security-themed Sentinel title; Desk standing order: security
-    PRs never PASS_ROUTINE). Path-only guardrail had stamped PASS_ROUTINE. Escalate
-    on the repo decision issue; no automated trigger, branch update, close, or merge.'
+  safe_default: Terminal; retired pair pick. No further automated action.
+  next_action: 'PAIR PICK RETIRED. Closed 2026-11-04 (dedupe vs #897, which is CLOSED
+    unmerged); the same change landed via #766 (MERGED 2026-12-06, head a6c43ae4).
+    Salvageable: gitar-bot suggested a non-ASCII regression test (Cyrillic/fullwidth/é/ß
+    -> ''_'') in tests/test_sanitize_filename.py. Retired 2026-12-09 (Stage 3, Abhi''s
+    Dec 9 directive via PR Desk): do not reintroduce as a pair pick.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/846
   attempts:
@@ -34689,7 +34706,7 @@ items:
   handoffs:
   - evt-reconcile-20261104150848-dab7494e
   revision: 1
-  updated_at_utc: '2026-11-04T15:08:48Z'
+  updated_at_utc: '2026-12-10T05:58:00Z'
   guardrail_source: path_eval
 - key: abhimehro/series_correction_project_updated#604@dcf59c1fd98c6be184654f25dace945a5928fb71
   repository: abhimehro/series_correction_project_updated
@@ -39155,22 +39172,27 @@ items:
   - tests/test_proactive_worktree.sh
   - tests/test_refactoring_agent_workflow.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-01
-    by reconcile).'
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_SUPERSEDED
+  safe_default: 'Closed as superseded by #2768. Do not reopen or re-salvage the whole
+    PR; any recovery must be a new focused PR.'
+  next_action: 'Terminal. Closed 2026-12-09 CT per Abhi''s approval; superseded by
+    merged #2768. Optional focused recovery (not queued): disk-guard (scripts/disk-guard.sh,
+    docs/DISK-GUARD.md, tests/test_disk_guard.sh), maintenance script migration +
+    tests, .entire/agent-guide.md, trunk pinact bump. Follow-ups in #2652.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2650
+  - https://github.com/abhimehro/personal-config/pull/2768
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-01T14:30:49Z'
+  handoffs:
+  - evt-s3-20261209-personal-config-2650-t
+  revision: 1
+  updated_at_utc: '2026-12-10T05:58:00Z'
 - key: abhimehro/ctrld-sync#1380@1ef71646db786e9b38121ac4d65790807e663816
   repository: abhimehro/ctrld-sync
   pr: 1380
@@ -99029,6 +99051,30 @@ events:
     → CLOSED_NOOP
   successful: null
   policy_revision: null
+- event_id: evt-s3-20261209-personal-config-2650-t
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2650@c6db131e44f8606dfb63aa92ccc0760e03f18db0
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_SUPERSEDED
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2650@c6db131e44f8606dfb63aa92ccc0760e03f18db0:evt-s3-20261209-personal-config-2650-t
+  status: PROJECTED
+  created_at_utc: '2026-12-10T05:58:00Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 3 (Abhi''s Dec 9, 2026 approval via PR Desk): live PR closed 2026-12-10T05:53:03Z
+    as superseded by merged personal-config#2768 (merged 2026-11-19; supersedes the
+    proactive subset). Removed from hard holds. Live head at close a1ae178c (ledger
+    anchor c6db131e is stale). Salvageable, not on main: scripts/disk-guard.sh, docs/DISK-GUARD.md,
+    tests/test_disk_guard.sh, maintenance/* script migration + tests/test_maintenance_migration.py
+    + tests/test_health_check.sh additions, .entire/agent-guide.md, .trunk/trunk.yaml
+    pinact bump. Branch feat/antigravity-proactive-migration kept. Hook-hardening
+    follow-ups tracked in #2652.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
