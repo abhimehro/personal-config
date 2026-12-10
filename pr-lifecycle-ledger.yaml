@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1834
+ledger_revision: 1841
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -43645,8 +43645,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1120 OPEN. Do not merge the conflicting original or update its branch. Unique remainder lives in recovery PR #1244.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1244. After #1244 merges, #1120 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1244 is rejected, record the reason; do not re-salvage the same approach.'
+  safe_default: 'Leave #1120 OPEN. Do not merge the conflicting original or update
+    its branch. Unique remainder lives in recovery PR #1244.'
+  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1244. After #1244 merges,
+    #1120 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
+    3 cooldown/evidence. If #1244 is rejected, record the reason; do not re-salvage
+    the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1120
   - https://github.com/abhimehro/Seatek_Analysis/pull/1244
@@ -44418,8 +44422,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #639 OPEN. Do not merge the conflicting original or update its branch. Unique remainder lives in recovery PR #703.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #703 (also consolidates #697). After #703 merges, #639 and #697 have no unique content left and are a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #703 is rejected, record the reason; do not re-salvage the same approach.'
+  safe_default: 'Leave #639 OPEN. Do not merge the conflicting original or update
+    its branch. Unique remainder lives in recovery PR #703.'
+  next_action: 'STAGE3_RECONCILIATION: track recovery PR #703 (also consolidates #697).
+    After #703 merges, #639 and #697 have no unique content left and are a CLOSED_SUPERSEDED
+    candidate under Stage 3 cooldown/evidence. If #703 is rejected, record the reason;
+    do not re-salvage the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/639
   - https://github.com/abhimehro/series_correction_project_updated/pull/703
@@ -51350,8 +51358,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1877 OPEN. Do not merge the conflicting original or update its branch. Unique remainder lives in recovery PR #1972.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1972. After #1972 merges, #1877 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1972 is rejected, record the reason; do not re-salvage the same approach.'
+  safe_default: 'Leave #1877 OPEN. Do not merge the conflicting original or update
+    its branch. Unique remainder lives in recovery PR #1972.'
+  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1972. After #1972 merges,
+    #1877 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
+    3 cooldown/evidence. If #1972 is rejected, record the reason; do not re-salvage
+    the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1877
   - https://github.com/abhimehro/email-security-pipeline/pull/1972
@@ -52274,8 +52286,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1895 OPEN. Do not merge the conflicting original or update its branch. Unique remainder lives in recovery PR #1973.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1973. After #1973 merges, #1895 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1973 is rejected, record the reason; do not re-salvage the same approach.'
+  safe_default: 'Leave #1895 OPEN. Do not merge the conflicting original or update
+    its branch. Unique remainder lives in recovery PR #1973.'
+  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1973. After #1973 merges,
+    #1895 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
+    3 cooldown/evidence. If #1973 is rejected, record the reason; do not re-salvage
+    the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1895
   - https://github.com/abhimehro/email-security-pipeline/pull/1973
@@ -56120,10 +56136,10 @@ items:
   sensitive_paths: []
   changed_paths: []
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-09
     by reconcile).'
@@ -56133,9 +56149,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-12-09T14:30:17Z'
+  handoffs:
+  - evt-reconcile-20261210143955-108ebcf7
+  revision: 1
+  updated_at_utc: '2026-12-10T14:39:55Z'
 - key: abhimehro/ctrld-sync#1470@ce8a79d65c6dd438dc3c384b27a94f594101701d
   repository: abhimehro/ctrld-sync
   pr: 1470
@@ -56150,7 +56167,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - sync/profile.py
+  - sync/recovery.py
+  - tests/test_sync_recovery.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56182,7 +56202,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - display/__init__.py
+  - sync/__init__.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56218,7 +56240,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - requirements.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56254,7 +56277,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/dependency-review.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56290,7 +56314,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56326,7 +56351,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/agentics-maintenance.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56402,7 +56428,9 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1972 (Stage 2-led salvage 20261209; recovers #1877). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1972 (Stage 2-led
+    salvage 20261209; recovers #1877). Validation/merge support per Dec 9 directive;
+    Snyk findings comment under abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1972
   - https://github.com/abhimehro/email-security-pipeline/pull/1877
@@ -56436,7 +56464,9 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1973 (Stage 2-led salvage 20261209; recovers #1895). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1973 (Stage 2-led
+    salvage 20261209; recovers #1895). Validation/merge support per Dec 9 directive;
+    Snyk findings comment under abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1973
   - https://github.com/abhimehro/email-security-pipeline/pull/1895
@@ -56469,7 +56499,9 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1244 (Stage 2-led salvage 20261209; recovers #1120). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1244 (Stage 2-led
+    salvage 20261209; recovers #1120). Validation/merge support per Dec 9 directive;
+    Snyk findings comment under abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1244
   - https://github.com/abhimehro/Seatek_Analysis/pull/1120
@@ -56505,7 +56537,9 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #703 (Stage 2-led salvage 20261209; recovers #639 and consolidates #697). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #703 (Stage 2-led salvage
+    20261209; recovers #639 and consolidates #697). Validation/merge support per Dec
+    9 directive; Snyk findings comment under abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/703
   - https://github.com/abhimehro/series_correction_project_updated/pull/639
@@ -99243,7 +99277,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.'
+  reason: Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline
+    directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from
+    the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.
 - event_id: evt-s2-20261209-email-security-pipeline-1877-a
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1877@1bb300d9e08b407853e36976bc62f4c9a4145c2a
@@ -99262,7 +99298,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261209: activate salvage of #1877 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261209: activate salvage of #1877 (attempt 1) after mandatory
+    PR discussion review (description, commits, all comments/threads, Snyk findings
+    comment, current diff vs origin/main).'
 - event_id: evt-s2-20261209-email-security-pipeline-1877-h
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1877@1bb300d9e08b407853e36976bc62f4c9a4145c2a
@@ -99281,7 +99319,15 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: Recovery PR #1972 (non-draft; base main c564c1d1) carries only #1877s unique test coverage, adapted to mains _ensure_strict_validation_maps(self) API, plus a null-byte candidate scenario. #1877s src refactor (_ensure_strict_validation_config) is superseded by main #1956 (849bc0c), not carried. kilo WARNING (cache keyed on first callers MEDIA_EXTENSIONS) still applies to main; documented as owner follow-up. Snyk comment (abhimehro) passed. Tests: new file 3 passed/15 subtests; full suite 1104 passed, 10 failed = main baseline (box DNS SSRF guard). ruff/black/diff --check clean. Original #1877 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: Recovery PR #1972 (non-draft; base main c564c1d1) carries
+    only #1877s unique test coverage, adapted to mains _ensure_strict_validation_maps(self)
+    API, plus a null-byte candidate scenario. #1877s src refactor (_ensure_strict_validation_config)
+    is superseded by main #1956 (849bc0c), not carried. kilo WARNING (cache keyed
+    on first callers MEDIA_EXTENSIONS) still applies to main; documented as owner
+    follow-up. Snyk comment (abhimehro) passed. Tests: new file 3 passed/15 subtests;
+    full suite 1104 passed, 10 failed = main baseline (box DNS SSRF guard). ruff/black/diff
+    --check clean. Original #1877 stays OPEN; Stage 3 reconciles. Do not close from
+    Stage 2.'
 - event_id: evt-s2-20261209-email-security-pipeline-1895-q
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1895@921db815e78e674a3482fe2a8d456743c7f12dc2
@@ -99300,7 +99346,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.'
+  reason: Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline
+    directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from
+    the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.
 - event_id: evt-s2-20261209-email-security-pipeline-1895-a
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1895@921db815e78e674a3482fe2a8d456743c7f12dc2
@@ -99319,7 +99367,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261209: activate salvage of #1895 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261209: activate salvage of #1895 (attempt 1) after mandatory
+    PR discussion review (description, commits, all comments/threads, Snyk findings
+    comment, current diff vs origin/main).'
 - event_id: evt-s2-20261209-email-security-pipeline-1895-h
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1895@921db815e78e674a3482fe2a8d456743c7f12dc2
@@ -99338,7 +99388,14 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: Recovery PR #1973 (non-draft; base main c564c1d1) carries the _test_connection decomposition (_get_provider_connection_config, _verify_imap_connection) and 4 helper tests; conflict with main #1905 _run_edge_case signature resolved; unresolved GHAS Bandit B106 threads addressed by one _dummy_imap_config() helper with nosec B106. Snyk comment (abhimehro) passed. Tests: test_setup_wizard 28 passed; full suite 1105 passed, 10 failed = main baseline. ruff findings identical to main. Original #1895 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: Recovery PR #1973 (non-draft; base main c564c1d1) carries
+    the _test_connection decomposition (_get_provider_connection_config, _verify_imap_connection)
+    and 4 helper tests; conflict with main #1905 _run_edge_case signature resolved;
+    unresolved GHAS Bandit B106 threads addressed by one _dummy_imap_config() helper
+    with nosec B106. Snyk comment (abhimehro) passed. Tests: test_setup_wizard 28
+    passed; full suite 1105 passed, 10 failed = main baseline. ruff findings identical
+    to main. Original #1895 stays OPEN; Stage 3 reconciles. Do not close from Stage
+    2.'
 - event_id: evt-s2-20261209-Seatek_Analysis-1120-q
   kind: HANDOFF
   item_key: abhimehro/Seatek_Analysis#1120@cb9c9132e3af562798b7e7838dd3599e64724d2d
@@ -99357,7 +99414,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.'
+  reason: Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline
+    directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from
+    the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.
 - event_id: evt-s2-20261209-Seatek_Analysis-1120-a
   kind: HANDOFF
   item_key: abhimehro/Seatek_Analysis#1120@cb9c9132e3af562798b7e7838dd3599e64724d2d
@@ -99376,7 +99435,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261209: activate salvage of #1120 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261209: activate salvage of #1120 (attempt 1) after mandatory
+    PR discussion review (description, commits, all comments/threads, Snyk findings
+    comment, current diff vs origin/main).'
 - event_id: evt-s2-20261209-Seatek_Analysis-1120-h
   kind: HANDOFF
   item_key: abhimehro/Seatek_Analysis#1120@cb9c9132e3af562798b7e7838dd3599e64724d2d
@@ -99395,7 +99456,14 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: Recovery PR #1244 (non-draft; base main d2780046) carries the test_apply_corrections_path_traversal mock repair (mains copy FAILS with pandas installed: to_excel never invoked) and 4 _process_single_sheet tests; import/EOF conflicts with main #1156/#1192 resolved; new asserts carry nosec B101 per main convention. Snyk comment (abhimehro) passed. Tests (py3.12 + Series_27 requirements): main 1 failed/21 passed -> branch 26 passed. Bandit/ruff identical to main. Note pr-validation.yml only runs pytest tests/, so Series_27 tests are not in CI. Original #1120 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: Recovery PR #1244 (non-draft; base main d2780046) carries
+    the test_apply_corrections_path_traversal mock repair (mains copy FAILS with pandas
+    installed: to_excel never invoked) and 4 _process_single_sheet tests; import/EOF
+    conflicts with main #1156/#1192 resolved; new asserts carry nosec B101 per main
+    convention. Snyk comment (abhimehro) passed. Tests (py3.12 + Series_27 requirements):
+    main 1 failed/21 passed -> branch 26 passed. Bandit/ruff identical to main. Note
+    pr-validation.yml only runs pytest tests/, so Series_27 tests are not in CI. Original
+    #1120 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 - event_id: evt-s2-20261209-series_correction_project_updated-639-q
   kind: HANDOFF
   item_key: abhimehro/series_correction_project_updated#639@78fc42aea861a17bd3d897a4f87279a850300463
@@ -99414,7 +99482,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.'
+  reason: Stage 2-led self-select (run 20261209) under Abhis Dec 9 11:49 PM CT pipeline
+    directive (Stage 2 is primary salvage lead; PR Desk confirmed self-selection from
+    the live backlog on the six green-main repos, 5-PR cap). No Stage 1 booking required.
 - event_id: evt-s2-20261209-series_correction_project_updated-639-a
   kind: HANDOFF
   item_key: abhimehro/series_correction_project_updated#639@78fc42aea861a17bd3d897a4f87279a850300463
@@ -99433,7 +99503,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261209: activate salvage of #639 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261209: activate salvage of #639 (attempt 1) after mandatory
+    PR discussion review (description, commits, all comments/threads, Snyk findings
+    comment, current diff vs origin/main).'
 - event_id: evt-s2-20261209-series_correction_project_updated-639-h
   kind: HANDOFF
   item_key: abhimehro/series_correction_project_updated#639@78fc42aea861a17bd3d897a4f87279a850300463
@@ -99452,7 +99524,35 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: Consolidated recovery PR #703 (non-draft; base main c862c206) carries #639s README sample-data output paths, CONTRIBUTING #430-closed note and methodology output section (modernized), plus #697s AGENTS.md CI test scope / PyYAML gap. Dropped: #639s claim that Batch_Processing_Summary.csv is not written (now false after main #634 _write_summary) and #639s README Dependency Pinning hunk (main already removed the #430 reference). Snyk comment (abhimehro) on #639 passed; none posted on #697 (docs-only). markdownlint findings identical to main; PyYAML gap reproduced on box. Original #639 and #697 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: Consolidated recovery PR #703 (non-draft; base main c862c206)
+    carries #639s README sample-data output paths, CONTRIBUTING #430-closed note and
+    methodology output section (modernized), plus #697s AGENTS.md CI test scope /
+    PyYAML gap. Dropped: #639s claim that Batch_Processing_Summary.csv is not written
+    (now false after main #634 _write_summary) and #639s README Dependency Pinning
+    hunk (main already removed the #430 reference). Snyk comment (abhimehro) on #639
+    passed; none posted on #697 (docs-only). markdownlint findings identical to main;
+    PyYAML gap reproduced on box. Original #639 and #697 stays OPEN; Stage 3 reconciles.
+    Do not close from Stage 2.'
+- event_id: evt-reconcile-20261210143955-108ebcf7
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2882@7eba3ed1663193044785d468bf869b7939bb975c
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2882@7eba3ed1663193044785d468bf869b7939bb975c:evt-reconcile-20261210143955-108ebcf7
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:39:55Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED without disposition label; closed outside lifecycle
+    → CLOSED_NOOP
+  successful: null
+  policy_revision: null
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
