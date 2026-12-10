@@ -4,6 +4,7 @@ These tests check the agent entry points, not an agent's ability to follow
 instructions or the availability of the external Notion workspace.
 """
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -14,10 +15,6 @@ ENTRY_POINTS = (
     "CLAUDE.md",
     ".cursorrules",
     ".github/copilot-instructions.md",
-)
-MIRROR_ENTRY_POINTS = tuple(p for p in ENTRY_POINTS if p != "AGENTS.md")
-MEM_HANDOFF_COLLECTION = (
-    "https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded"
 )
 HEADING = "## Notion agent context (consult first)"
 GUIDE_URL = "https://app.notion.com/p/4107419416de81eeb956c2e482cd093b"
@@ -33,39 +30,53 @@ class TestNotionAgentContext(unittest.TestCase):
         section = re.split(r"^#{1,2} ", remainder, maxsplit=1, flags=re.MULTILINE)[0]
         return " ".join(section.split())
 
-    def test_mirror_entry_points_publish_the_same_guidance(self) -> None:
-        canonical = self._context(MIRROR_ENTRY_POINTS[0])
+    def test_all_entry_points_publish_the_same_guidance(self) -> None:
+        canonical = self._context(ENTRY_POINTS[0])
         self.assertTrue(canonical)
-        for path in MIRROR_ENTRY_POINTS[1:]:
+        for path in ENTRY_POINTS[1:]:
             with self.subTest(path=path):
                 self.assertEqual(self._context(path), canonical)
 
-    def test_agents_md_documents_agent_to_abhi_handoff_split(self) -> None:
-        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn("## Agent-to-Abhi Handoff", agents)
-        self.assertIn(MEM_HANDOFF_COLLECTION, agents)
-        section = self._context("AGENTS.md")
-        self.assertIn(
-            "Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection "
-            "or PR Desk (see Agent-to-Abhi Handoff), not Notion.",
-            section,
-        )
-        self.assertIn(
-            "Stage 3 human-decision packets go to each repo's 'PR lifecycle: "
-            "needs human decision' GitHub issue;",
-            section,
-        )
-        self.assertIn(
-            "Do not redirect those Stage 3 packets to Mem.",
-            section,
-        )
-        self.assertIn(
-            "Exception: Stage 3 human-decision packets go to each repo's "
-            "'PR lifecycle: needs human decision' GitHub issue, not Mem.",
-            " ".join(agents.split()),
-        )
+    def test_routine_ordinary_and_stage3_routes(self) -> None:
+        for path in ENTRY_POINTS:
+            with self.subTest(path=path):
+                section = self._context(path)
+                self.assertIn("Keep routine workflow notes in Notion.", section)
+                self.assertIn(
+                    "For ordinary approvals, record the request and answer at the "
+                    "canonical source.",
+                    section,
+                )
+                self.assertIn(
+                    "For Stage 3, record both in the repository's "
+                    "`PR lifecycle: needs human decision` GitHub issue.",
+                    section,
+                )
+                self.assertIn(
+                    "Coordinate with PR Desk and send one linked notice in the "
+                    "dedicated Capacities Agent-to-Abhi Handoff space.",
+                    section,
+                )
+                self.assertIn(
+                    "On retry, enumerate and reuse the matching open notice by "
+                    "deterministic `handoff-key`.",
+                    section,
+                )
+                self.assertNotIn("Mem", section)
 
-    def test_context_dependent_tasks_consult_the_versioned_guide_and_registry(
+    def test_stage_prompts_and_exports_use_the_same_handoff_policy(self) -> None:
+        base = ROOT / "docs/cursor-automations"
+        for stem in ("daily-pr-review", "daily-pr-salvage", "daily-pr-completion"):
+            with self.subTest(stem=stem):
+                source = (base / "prompts" / f"{stem}.md").read_text()
+                exported = json.loads((base / "exports" / f"{stem}.json").read_text())
+                handoff = next(line for line in source.splitlines() if "keyed Capacities" in line)
+                rendered = json.dumps(exported, ensure_ascii=False)
+                self.assertIn(handoff, rendered)
+                self.assertNotIn("Mem MCP", rendered)
+                self.assertNotIn("--overdue-notifications", rendered)
+
+    def test_context_dependent_tasks_consult_the_guide_and_registry(
         self,
     ) -> None:
         for path in ENTRY_POINTS:
@@ -74,7 +85,7 @@ class TestNotionAgentContext(unittest.TestCase):
                 self.assertIn(
                     "Before starting any task that depends on Abhi's personal "
                     "or project context, read the Agent Operating Guide "
-                    "(version 0.0.6) and the Agent Workflow Registry it links:",
+                    "and the Agent Workflow Registry it links:",
                     section,
                 )
                 # Check the whole URL token: an appended suffix must not pass.
@@ -88,16 +99,6 @@ class TestNotionAgentContext(unittest.TestCase):
                 self.assertIn(
                     "Search Notion before answering questions that depend on "
                     "personal or project context.",
-                    self._context(path),
-                )
-
-    def test_personal_review_notes_stay_in_mem(self) -> None:
-        for path in ENTRY_POINTS:
-            with self.subTest(path=path):
-                self.assertIn(
-                    "Mem is Abhi's primary personal notebook; agents create "
-                    "notes he needs to review there via the Mem MCP. "
-                    "Notion is dedicated exclusively to agent use.",
                     self._context(path),
                 )
 

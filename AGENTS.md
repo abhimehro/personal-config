@@ -933,40 +933,38 @@ relationships, 298 execution flows).
 
 ## Agent-to-Abhi Handoff
 
-Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
-
-- **Notion** is the agents-only workspace: the bots' shared memory,
-  documentation hub, and bot-to-bot communication space. Keep agent
-  coordination and non-packet workflow artifacts there; do not route Abhi-facing
-  notes or authorization requests through Notion.
-- **Mem — Agent-to-Abhi Handoff**
-  (<https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded>) is only for
-  essential notes and requests that must reach Abhi personally—genuinely
-  important updates and authorization requests. Exception: Stage 3
-  human-decision packets go to each repo's 'PR lifecycle: needs human decision'
-  GitHub issue, not Mem.
-- **Grok Bot PR Desk** (`docs/grok-bot/`): specialist bots send status and
-  approval requests to PR Desk, which is Abhi's single point of contact. Only a
-  production outage or security incident that cannot wait may go to Abhi directly;
-  copy PR Desk on those.
+- **Routine scan or workflow note:** Save the artifact in its documented
+  Notion destination. No human notice is needed.
+- **Ordinary approval:** Update the canonical Notion, GitHub, or chat record.
+  Coordinate with PR Desk and send one notice in the dedicated Capacities
+  **Agent-to-Abhi Handoff** space. Include the source, decision, recommendation,
+  deadline, safe default, and where Abhi should record the answer.
+- **Stage 3 decision:** Record the packet and Abhi's answer in the repository's
+  `PR lifecycle: needs human decision` GitHub issue. PR Desk coordinates the
+  decision. Send one Capacities notice linking to that issue, where Abhi replies.
+- **Retry:** Use the same deterministic `handoff-key` for the same decision.
+  Enumerate Agent Handoff objects and inspect the key and status before
+  creating anything. Reuse the matching open notice and append only material
+  changes. A retry or second agent must not send a separate request. Apply the
+  Operating Guide's immediate and daily-digest routing to qualifying items.
 
 ## Notion agent context (consult first)
 
 Use Notion as the durable shared memory and workspace across agents. Before
 starting any task that depends on Abhi's personal or project context, read the
-Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+Agent Operating Guide and the Agent Workflow Registry it links:
 <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
 
-- Mem is Abhi's primary personal notebook; agents create notes he needs to
-  review there via the Mem MCP. Notion is dedicated exclusively to agent use.
-  Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection or PR
-  Desk (see Agent-to-Abhi Handoff), not Notion. Stage 3 human-decision packets
-  go to each repo's 'PR lifecycle: needs human decision' GitHub issue; other
-  workflow artifacts continue to land in their Notion destinations. Do not
-  redirect those Stage 3 packets to Mem.
+- Keep routine workflow notes in Notion. For ordinary approvals, record the
+  request and answer at the canonical source. For Stage 3, record both in the
+  repository's `PR lifecycle: needs human decision` GitHub issue. Coordinate
+  with PR Desk and send one linked notice in the dedicated Capacities
+  Agent-to-Abhi Handoff space. On retry, enumerate and reuse the matching open
+  notice by deterministic `handoff-key`.
+
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.

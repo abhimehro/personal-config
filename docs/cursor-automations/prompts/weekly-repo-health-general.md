@@ -75,14 +75,14 @@ Ignore the research/Seatek repos for this run.
 - Orchestrate with subagents when useful (`/subagent-driven-development`,
   `/orchestrate`). For contested High findings, use `/multi-model-review` before
   opening a PR.
-- Consult the Notion agent workspace first (Agent Operating Guide v0.0.6 +
+- Consult the Notion agent workspace first (Agent Operating Guide +
   Agent Workflow Registry at
   <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>) and use the
   Notion MCP (`/create-task`, `/tasks-plan`) plus Linear when filing follow-ups
   helps the human track work.
-- Leave a short Mem note via the Mem MCP (Abhi's personal notebook — used for
-  handoffs to him) summarizing what you covered and what to prioritize next
-  week.
+- Keep routine reports in the Notion Repository Documentation Hub. For a
+  decision or significant escalation, follow the keyed Capacities handoff
+  procedure in AGENTS.md.
 
 ## Deliverable (final message — required format)
 
