@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1842
+ledger_revision: 1843
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -29681,22 +29681,24 @@ items:
   - .jules/bolt.md
   - scripts/pr_recap.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
+  next_owner: stage2
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-10-16
-    by reconcile).'
+  safe_default: 'Leave #2529 open. Do not merge the original; do not update its branch.'
+  next_action: 'Stage 2: work item s2-20261210-personal-config-2529 — recover the
+    still-unique change (scripts/pr_recap.py) onto current main as a new focused PR,
+    addressing open reviewer findings. Original stays OPEN.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2529
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-27T13:46:41Z'
+  handoffs:
+  - evt-s1-20261210-personal-config-2529-wi
+  revision: 1
+  updated_at_utc: '2026-12-10T14:52:47Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 049805e1d5fe1c5b4a45db5c703ae48183db98f7
@@ -39984,22 +39986,25 @@ items:
   - media-streaming/archive/scripts/infuse-media-server.py
   - tests/test_infuse_media_server.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
+  next_owner: stage2
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
-    by reconcile).'
+  safe_default: 'Leave #2669 open. Do not merge the original; do not update its branch.'
+  next_action: 'Stage 2: work item s2-20261210-personal-config-2669 — recover the
+    still-unique change (media-streaming/archive/scripts/infuse-media-server.py, tests/test_infuse_media_server.py)
+    onto current main as a new focused PR, addressing open reviewer findings. Original
+    stays OPEN.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2669
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  handoffs:
+  - evt-s1-20261210-personal-config-2669-wi
+  revision: 1
+  updated_at_utc: '2026-12-10T14:52:47Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 91bb7daf9114363a2f29a3c0a328a58a671804c0
@@ -50819,22 +50824,24 @@ items:
   changed_paths:
   - gh_client.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
+  next_owner: stage2
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-11
-    by reconcile).'
+  safe_default: 'Leave #1407 open. Do not merge the original; do not update its branch.'
+  next_action: 'Stage 2: work item s2-20261210-ctrld-sync-1407 — recover the still-unique
+    change (gh_client.py, tests/test_gh_client.py) onto current main as a new focused
+    PR, addressing open reviewer findings. Original stays OPEN.'
   evidence_urls:
   - https://github.com/abhimehro/ctrld-sync/pull/1407
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-12T16:26:36Z'
+  handoffs:
+  - evt-s1-20261210-ctrld-sync-1407-wi
+  revision: 1
+  updated_at_utc: '2026-12-10T14:52:47Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
@@ -50997,22 +51004,24 @@ items:
   - test_config.py
   - tests/test_ui_palette.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
+  next_owner: stage2
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-11
-    by reconcile).'
+  safe_default: 'Leave #1869 open. Do not merge the original; do not update its branch.'
+  next_action: 'Stage 2: work item s2-20261210-email-security-pipeline-1869 — recover
+    the still-unique change (tests/test_ui_palette.py) onto current main as a new
+    focused PR, addressing open reviewer findings. Original stays OPEN.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1869
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-12T16:26:36Z'
+  handoffs:
+  - evt-s1-20261210-email-security-pipeline-1869-wi
+  revision: 1
+  updated_at_utc: '2026-12-10T14:52:47Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 46bf9dce546737ae7bf530b8a38bc61897ded4c2
@@ -53593,22 +53602,25 @@ items:
   - Updated_Seatek_Analysis.R
   - tests/testthat/test-calculate_summary_stats.R
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
+  next_owner: stage2
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-13
-    by reconcile).'
+  safe_default: 'Leave #1161 open. Do not merge the original; do not update its branch.'
+  next_action: 'Stage 2: work item s2-20261210-Seatek_Analysis-1161 — recover the
+    still-unique change (Updated_Seatek_Analysis.R, tests/testthat/test-calculate_summary_stats.R)
+    onto current main as a new focused PR, addressing open reviewer findings. Original
+    stays OPEN.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1161
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-14T14:53:30Z'
+  handoffs:
+  - evt-s1-20261210-Seatek_Analysis-1161-wi
+  revision: 1
+  updated_at_utc: '2026-12-10T14:52:47Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 795fb68670b043b7a92af22d390cd345accda310
@@ -99565,6 +99577,157 @@ events:
     → CLOSED_NOOP
   successful: null
   policy_revision: null
+- event_id: evt-s1-20261210-email-security-pipeline-1869-wi
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2:evt-s1-20261210-email-security-pipeline-1869-wi
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:52:47Z'
+  acknowledged_at_utc: null
+  reason: 'BOOK_STAGE2_WI by Stage 1 (run 20261210) under ROUTINE_PROMPT CAPS (queue
+    up to five complete Stage 2 work items as ledger bookkeeping; 5-item routing cap
+    kept, no Desk change confirmed) and Abhi''s Dec 9 11:49 PM CT directive (Stage
+    1 routes backlog PRs to Stage 2; Stage 2 is primary salvage lead). Exclusions
+    applied: standing hold list, REVIEW_SECURITY, HUMAN, rpce (main red), sticky paths,
+    items already Stage 2/3-owned, consumed Nov 10 items, work already on main. Live
+    gate 2026-12-10T14:52:47Z: OPEN, dirty, head 46bf9dce5467 == ledger head, author_type
+    BOT, guardrail PASS_ROUTINE, no sticky paths, not held. Mandatory PR discussion
+    review done (body, comments, unresolved threads, Snyk comment, diff). Salvage-loop
+    check vs main c564c1d1: argparse -h/--help support for test_config.py and test_test_config_help_flag_exits_cleanly
+    already landed on main via #1860 (efa72624); still unique: test_test_config_test_connections_flag_delegation
+    (main([]) -> test_imap_connections(False), main([''--test-connections'']) -> True).
+    Bounded paths: tests/test_ui_palette.py.'
+  successful: null
+  policy_revision: null
+- event_id: evt-s1-20261210-ctrld-sync-1407-wi
+  kind: HANDOFF
+  item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5:evt-s1-20261210-ctrld-sync-1407-wi
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:52:47Z'
+  acknowledged_at_utc: null
+  reason: 'BOOK_STAGE2_WI by Stage 1 (run 20261210) under ROUTINE_PROMPT CAPS (queue
+    up to five complete Stage 2 work items as ledger bookkeeping; 5-item routing cap
+    kept, no Desk change confirmed) and Abhi''s Dec 9 11:49 PM CT directive (Stage
+    1 routes backlog PRs to Stage 2; Stage 2 is primary salvage lead). Exclusions
+    applied: standing hold list, REVIEW_SECURITY, HUMAN, rpce (main red), sticky paths,
+    items already Stage 2/3-owned, consumed Nov 10 items, work already on main. Live
+    gate 2026-12-10T14:52:47Z: OPEN, unstable, head b2dbd9f03bdf == ledger head, author_type
+    BOT, guardrail PASS_ROUTINE, no sticky paths, not held. Mandatory PR discussion
+    review done (body, comments, unresolved threads, Snyk comment, diff). Salvage-loop
+    check vs main 69066b2a: main gh_client.py still has the monolithic _gh_get (line
+    212) with no _check_disk_cache/_fetch_remote_data helpers; decomposition not on
+    main. Bounded paths: gh_client.py, tests/test_gh_client.py.'
+  successful: null
+  policy_revision: null
+- event_id: evt-s1-20261210-Seatek_Analysis-1161-wi
+  kind: HANDOFF
+  item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310:evt-s1-20261210-Seatek_Analysis-1161-wi
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:52:47Z'
+  acknowledged_at_utc: null
+  reason: 'BOOK_STAGE2_WI by Stage 1 (run 20261210) under ROUTINE_PROMPT CAPS (queue
+    up to five complete Stage 2 work items as ledger bookkeeping; 5-item routing cap
+    kept, no Desk change confirmed) and Abhi''s Dec 9 11:49 PM CT directive (Stage
+    1 routes backlog PRs to Stage 2; Stage 2 is primary salvage lead). Exclusions
+    applied: standing hold list, REVIEW_SECURITY, HUMAN, rpce (main red), sticky paths,
+    items already Stage 2/3-owned, consumed Nov 10 items, work already on main. Live
+    gate 2026-12-10T14:52:47Z: OPEN, unstable, head 795fb68670b0 == ledger head, author_type
+    BOT, guardrail PASS_ROUTINE, no sticky paths, not held. Mandatory PR discussion
+    review done (body, comments, unresolved threads, Snyk comment, diff). Salvage-loop
+    check vs main d2780046: main still has single calculate_summary_stats (line 538)
+    and no aggregate_metric_stats/add_pct_nonmissing helpers; decomposition not on
+    main. Bounded paths: Updated_Seatek_Analysis.R, tests/testthat/test-calculate_summary_stats.R.'
+  successful: null
+  policy_revision: null
+- event_id: evt-s1-20261210-personal-config-2669-wi
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0:evt-s1-20261210-personal-config-2669-wi
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:52:47Z'
+  acknowledged_at_utc: null
+  reason: 'BOOK_STAGE2_WI by Stage 1 (run 20261210) under ROUTINE_PROMPT CAPS (queue
+    up to five complete Stage 2 work items as ledger bookkeeping; 5-item routing cap
+    kept, no Desk change confirmed) and Abhi''s Dec 9 11:49 PM CT directive (Stage
+    1 routes backlog PRs to Stage 2; Stage 2 is primary salvage lead). Exclusions
+    applied: standing hold list, REVIEW_SECURITY, HUMAN, rpce (main red), sticky paths,
+    items already Stage 2/3-owned, consumed Nov 10 items, work already on main. Live
+    gate 2026-12-10T14:52:47Z: OPEN, unstable, head 91bb7daf9114 == ledger head, author_type
+    BOT, guardrail PASS_ROUTINE, no sticky paths, not held. Mandatory PR discussion
+    review done (body, comments, unresolved threads, Snyk comment, diff). Salvage-loop
+    check vs main c4a6eacd: main infuse-media-server.py still uses a plain dict FAILED_AUTH_ATTEMPTS
+    = {} (line 22) with O(N) cleanup; OrderedDict eviction not on main. Bounded paths:
+    media-streaming/archive/scripts/infuse-media-server.py, tests/test_infuse_media_server.py.'
+  successful: null
+  policy_revision: null
+- event_id: evt-s1-20261210-personal-config-2529-wi
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7:evt-s1-20261210-personal-config-2529-wi
+  status: PROJECTED
+  created_at_utc: '2026-12-10T14:52:47Z'
+  acknowledged_at_utc: null
+  reason: 'BOOK_STAGE2_WI by Stage 1 (run 20261210) under ROUTINE_PROMPT CAPS (queue
+    up to five complete Stage 2 work items as ledger bookkeeping; 5-item routing cap
+    kept, no Desk change confirmed) and Abhi''s Dec 9 11:49 PM CT directive (Stage
+    1 routes backlog PRs to Stage 2; Stage 2 is primary salvage lead). Exclusions
+    applied: standing hold list, REVIEW_SECURITY, HUMAN, rpce (main red), sticky paths,
+    items already Stage 2/3-owned, consumed Nov 10 items, work already on main. Live
+    gate 2026-12-10T14:52:47Z: OPEN, unstable, head 049805e1d5fe == ledger head, author_type
+    BOT, guardrail PASS_ROUTINE, no sticky paths, not held. Mandatory PR discussion
+    review done (body, comments, unresolved threads, Snyk comment, diff). Salvage-loop
+    check vs main c4a6eacd: main scripts/pr_recap.py still uses str.split('':'', 1)/split(''-'',
+    1) at lines 295/311/354/668/671/677; partition rewrite not on main. Bounded paths:
+    scripts/pr_recap.py.'
+  successful: null
+  policy_revision: null
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -99602,6 +99765,218 @@ stage2_work_items:
   attempt_count: 0
   current_owner: stage2
   creation_event_id: evt-s1-20261110-series_correction_project_updated-499-wi
+  history: []
+- work_item_id: s2-20261210-email-security-pipeline-1869
+  source_item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
+  repository: abhimehro/email-security-pipeline
+  pr: 1869
+  base_sha: c564c1d13dede027f22a76444b17b3a63f2b82be
+  head_sha: 46bf9dce546737ae7bf530b8a38bc61897ded4c2
+  allowed_paths:
+  - tests/test_ui_palette.py
+  prohibited_paths:
+  - .github/**
+  - .jules/**
+  - test_config.py
+  - requirements*.txt
+  repair_description: 'Recover only the still-unique test from #1869 (test_test_config_test_connections_flag_delegation
+    in tests/test_ui_palette.py, asserting main([]) passes False and main([''--test-connections''])
+    passes True to test_imap_connections) onto current main as a new focused PR. Do
+    not re-add argparse to test_config.py (already on main via #1860) and do not carry
+    the unrelated mock_stdout rename hunk. Original #1869 stays OPEN for Stage 3 reconciliation.'
+  required_test_command: python3 -m pytest tests/test_ui_palette.py -q
+  expected_test_result: python3 -m pytest tests/test_ui_palette.py -q exits 0
+  acceptance_criteria:
+  - Diff is limited to tests/test_ui_palette.py.
+  - python3 -m pytest tests/test_ui_palette.py -q exits 0 (or matches main's baseline).
+  - git diff --check exits 0.
+  - Every unresolved reviewer finding named in repair_description is addressed or
+    explicitly answered in the PR body.
+  - 'Replacement is a new normal (non-draft) PR linking #1869; original #1869 stays
+    OPEN and its branch is untouched.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under
+    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  provenance_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/1869
+  expiry_utc: '2026-12-17T17:00:00Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261210-email-security-pipeline-1869-wi
+  history: []
+- work_item_id: s2-20261210-ctrld-sync-1407
+  source_item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  repository: abhimehro/ctrld-sync
+  pr: 1407
+  base_sha: 69066b2a6bd1e2112c131ba43ef5fe5563760eec
+  head_sha: b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  allowed_paths:
+  - gh_client.py
+  - tests/test_gh_client.py
+  prohibited_paths:
+  - .github/**
+  - .jules/**
+  - uv.lock
+  - pyproject.toml
+  - requirements*.txt
+  repair_description: 'Recover the #1407 decomposition of _gh_get (disk-cache check
+    and remote fetch/304 handling as focused helpers) onto current main as a new focused
+    PR with behaviour unchanged, AND address the unresolved kilo-code-bot suggestion:
+    the 304-retry path (_fetch_unconditional when a 304 arrives with no cached data)
+    must still warm the in-memory _cache via the same double-checked-locking block
+    (add a test for it in tests/test_gh_client.py). The fail-closed SSRF validation
+    from #1198 must be preserved exactly; tests/test_gh_client_ssrf.py, tests/test_disk_cache.py
+    and tests/test_cache_optimization.py must pass unchanged. Original #1407 stays
+    OPEN.'
+  required_test_command: python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py
+    tests/test_disk_cache.py tests/test_cache_optimization.py -q
+  expected_test_result: python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py
+    tests/test_disk_cache.py tests/test_cache_optimization.py -q exits 0
+  acceptance_criteria:
+  - Diff is limited to gh_client.py and tests/test_gh_client.py.
+  - python3 -m pytest tests/test_gh_client.py tests/test_gh_client_ssrf.py tests/test_disk_cache.py
+    tests/test_cache_optimization.py -q exits 0 (or matches main's baseline).
+  - git diff --check exits 0.
+  - Every unresolved reviewer finding named in repair_description is addressed or
+    explicitly answered in the PR body.
+  - 'Replacement is a new normal (non-draft) PR linking #1407; original #1407 stays
+    OPEN and its branch is untouched.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under
+    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  provenance_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1407
+  expiry_utc: '2026-12-17T17:00:00Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261210-ctrld-sync-1407-wi
+  history: []
+- work_item_id: s2-20261210-Seatek_Analysis-1161
+  source_item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
+  repository: abhimehro/Seatek_Analysis
+  pr: 1161
+  base_sha: d2780046bb7e24e966b2d0128fa14f89855783de
+  head_sha: 795fb68670b043b7a92af22d390cd345accda310
+  allowed_paths:
+  - Updated_Seatek_Analysis.R
+  - tests/testthat/test-calculate_summary_stats.R
+  prohibited_paths:
+  - .github/**
+  - .jules/**
+  - renv.lock
+  - requirements*.txt
+  repair_description: 'Recover the #1161 decomposition of calculate_summary_stats
+    (aggregate_metric_stats + add_pct_nonmissing helpers) onto current main as a new
+    focused PR, resolving all 5 unresolved kilo-code-bot findings: drop the inaccurate
+    ''hoist compute_vector_summary_stats'' comment; guard results_count == 0 in both
+    data.table and data.frame branches (no Inf/NaN; keep main''s existing empty-input
+    error contract in test-calculate_summary_stats.R); add edge-case tests (empty
+    input, results_count 0, single sensor, all-NA metric). Behaviour on non-empty
+    input must be unchanged. Do not touch functions outside calculate_summary_stats
+    (Stage 3 still reconciles Seatek#1043/#1118 on the same file). Original #1161
+    stays OPEN.'
+  required_test_command: Rscript -e 'testthat::test_dir("tests/testthat")'
+  expected_test_result: Rscript -e 'testthat::test_dir("tests/testthat")' exits 0
+  acceptance_criteria:
+  - Diff is limited to Updated_Seatek_Analysis.R and tests/testthat/test-calculate_summary_stats.R.
+  - Rscript -e 'testthat::test_dir("tests/testthat")' exits 0 (or matches main's baseline).
+  - git diff --check exits 0.
+  - Every unresolved reviewer finding named in repair_description is addressed or
+    explicitly answered in the PR body.
+  - 'Replacement is a new normal (non-draft) PR linking #1161; original #1161 stays
+    OPEN and its branch is untouched.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under
+    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  provenance_urls:
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1161
+  expiry_utc: '2026-12-17T17:00:00Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261210-Seatek_Analysis-1161-wi
+  history: []
+- work_item_id: s2-20261210-personal-config-2669
+  source_item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
+  repository: abhimehro/personal-config
+  pr: 2669
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: 91bb7daf9114363a2f29a3c0a328a58a671804c0
+  allowed_paths:
+  - media-streaming/archive/scripts/infuse-media-server.py
+  - tests/test_infuse_media_server.py
+  prohibited_paths:
+  - .github/**
+  - .jules/**
+  - .trunk/**
+  - .agents/**
+  repair_description: 'Recover the #2669 OrderedDict-based failed-auth TTL eviction
+    (move_to_end on each failure, front-eviction of expired entries) onto current
+    main as a new focused PR, resolving the unresolved kilo-code-bot findings: keep
+    named AUTH_FAILURE_LIMIT / AUTH_LOCKOUT_WINDOW constants (no inlined 5/60), keep
+    one shared failure-recording helper for the else and except branches, and make
+    the thread-safety test assert exact per-IP counts. Rate-limit semantics (limit,
+    window, Retry-After) must be unchanged. Exclude the .jules journal. Original #2669
+    stays OPEN. pc merge goes through the Trunk lane.'
+  required_test_command: python3 -m pytest tests/test_infuse_media_server.py -q
+  expected_test_result: python3 -m pytest tests/test_infuse_media_server.py -q exits
+    0
+  acceptance_criteria:
+  - Diff is limited to media-streaming/archive/scripts/infuse-media-server.py and
+    tests/test_infuse_media_server.py.
+  - python3 -m pytest tests/test_infuse_media_server.py -q exits 0 (or matches main's
+    baseline).
+  - git diff --check exits 0.
+  - Every unresolved reviewer finding named in repair_description is addressed or
+    explicitly answered in the PR body.
+  - 'Replacement is a new normal (non-draft) PR linking #2669; original #2669 stays
+    OPEN and its branch is untouched.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under
+    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  provenance_urls:
+  - https://github.com/abhimehro/personal-config/pull/2669
+  expiry_utc: '2026-12-17T17:00:00Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261210-personal-config-2669-wi
+  history: []
+- work_item_id: s2-20261210-personal-config-2529
+  source_item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
+  repository: abhimehro/personal-config
+  pr: 2529
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: 049805e1d5fe1c5b4a45db5c703ae48183db98f7
+  allowed_paths:
+  - scripts/pr_recap.py
+  prohibited_paths:
+  - .github/**
+  - .jules/**
+  - .trunk/**
+  - .agents/**
+  repair_description: 'Recover the #2529 str.split(delim, 1) -> str.partition(delim)
+    rewrite in scripts/pr_recap.py onto current main as a new focused PR with identical
+    results (including inputs that lack the delimiter, where split()[1] would raise
+    but partition returns ''''; keep main''s behaviour where it differs), fixing the
+    unresolved kilo typo (''evita'' -> ''avoids'') or dropping the comment. Exclude
+    the .jules journal. Original #2529 stays OPEN. pc merge goes through the Trunk
+    lane.'
+  required_test_command: python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
+    -q
+  expected_test_result: python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
+    -q exits 0
+  acceptance_criteria:
+  - Diff is limited to scripts/pr_recap.py.
+  - python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
+    -q exits 0 (or matches main's baseline).
+  - git diff --check exits 0.
+  - Every unresolved reviewer finding named in repair_description is addressed or
+    explicitly answered in the PR body.
+  - 'Replacement is a new normal (non-draft) PR linking #2529; original #2529 stays
+    OPEN and its branch is untouched.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under
+    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  provenance_urls:
+  - https://github.com/abhimehro/personal-config/pull/2529
+  expiry_utc: '2026-12-17T17:00:00Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261210-personal-config-2529-wi
   history: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
