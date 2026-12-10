@@ -733,6 +733,114 @@ class DependabotAndDiffTests(unittest.TestCase):
         assert patch is not None
         self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
 
+    def _bot_lockfile_evidence(self, **overrides: object) -> guardrails.GuardrailEvidence:
+        item = _item(changed_paths=["uv.lock"])
+        payload: dict[str, object] = {
+            "diff_text": (
+                "diff --git a/uv.lock b/uv.lock\n"
+                "+++ b/uv.lock\n"
+                "@@\n"
+                '-name = "example"\n'
+                '+name = "example"\n'
+                '-version = "1.2.3"\n'
+                '+version = "1.2.4"\n'
+            ),
+            "required_checks_green": True,
+            "mergeable": True,
+            "head_sha": item["head_sha"],
+        }
+        payload.update(overrides)
+        diff_text = payload.get("diff_text")
+        if isinstance(diff_text, str) and diff_text:
+            payload["diff_sha256"] = guardrails.diff_sha256(diff_text)
+        return guardrails.GuardrailEvidence(**payload)
+
+    def test_pure_lockfile_patch_without_advisories_is_routine(self) -> None:
+        item = _item(
+            changed_paths=["uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item, evidence=self._bot_lockfile_evidence()
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("PASS_ROUTINE", patch["guardrail_outcome"])
+        self.assertEqual([], patch["sensitive_paths"])
+
+    def test_lockfile_net_new_package_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/uv.lock b/uv.lock\n"
+                    "+++ b/uv.lock\n"
+                    "@@\n"
+                    '+name = "brand-new-lib"\n'
+                )
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_lockfile_major_bump_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["package-lock.json"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "sync-bot"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                title="Bump widgets from 1.0.0 to 2.0.0",
+                diff_text="diff --git a/package-lock.json b/package-lock.json\n+++ b/package-lock.json\n",
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_lockfile_flagged_advisory_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/uv.lock b/uv.lock\n"
+                    "+++ b/uv.lock\n"
+                    "@@\n"
+                    "+# resolves GHSA-abcd-1234-efgh\n"
+                )
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_lockfile_with_manifest_stays_security(self) -> None:
+        patch = guardrails.evaluate_item(
+            _item(
+                changed_paths=["uv.lock", "pyproject.toml"],
+                guardrail_outcome="REVIEW_SECURITY",
+                author={"login": "cursor-agent[bot]"},
+            ),
+            evidence=self._bot_lockfile_evidence(),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+        self.assertIn("lockfiles_and_major_dependencies", patch["sensitive_paths"])
+
     def test_mixed_workflow_and_source_is_not_the_dependabot_lane(self) -> None:
         patch = self._dependabot([".github/workflows/ci.yml", "src/main.py"])
         self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
@@ -867,6 +975,17 @@ class DependabotAndDiffTests(unittest.TestCase):
         self.assertEqual(
             "classification_without_sensitive_path",
             guardrails.clearance_rule(labeled, patch),
+        )
+        lockfile_bot = _item(
+            guardrail_outcome="REVIEW_SECURITY",
+            changed_paths=["uv.lock"],
+            author={"login": "cursor-agent[bot]"},
+        )
+        lock_patch = guardrails.evaluate_item(
+            lockfile_bot, evidence=self._bot_lockfile_evidence()
+        )
+        self.assertEqual(
+            "lockfile_routine", guardrails.clearance_rule(lockfile_bot, lock_patch)
         )
 
 
