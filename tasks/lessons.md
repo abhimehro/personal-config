@@ -1,5 +1,16 @@
 # Lessons Learned
 
+## AdGuard JSON diagnostics and CLI tests (2026-12-11)
+
+**Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
+hiding the invalid-source warning. The end-to-end test also branched on script
+and output types inside a single loop, tripping CodeScene.
+
+**Rule:** Use a distinct failure sentinel when parsed input can legitimately
+decode to `None`. Verify the warning at the CLI boundary. Keep command setup
+shared, but group regression tests by the outputs they assert so each runs
+without nested format branches.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

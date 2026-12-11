@@ -72,7 +72,8 @@ class TestConsolidationCommands(unittest.TestCase):
             "CD-Huawei-Tracker.json": b'{"rules": null}',
             "CD-No-Safesearch-Support.json": b"\xff",
             "CD-Amazon-Tracker.json": b"[" * 5000 + b"]" * 5000,
-            "CD-Most-Abused-TLDs.json": b'{"rules": "not a list"}',
+            "CD-Samsung-Tracker.json": b'{"rules": "not a list"}',
+            "CD-Most-Abused-TLDs.json": b"null",
         }
         for name, data in inputs.items():
             (directory / name).write_bytes(data)
@@ -107,48 +108,60 @@ class TestConsolidationCommands(unittest.TestCase):
                 json.dumps({"rules": rules}), encoding="utf-8"
             )
 
-    def test_generators_skip_malformed_input_and_keep_valid_neighbors(self) -> None:
-        for script, writes_json in [
-            ("consolidate_adblock_lists.py", True),
-            ("create_consolidated_lists.py", True),
-            ("extract_domains.py", False),
-            ("fix-allowlist-format.py", False),
+    def _run_generator(self, script: str) -> Path:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        directory = Path(temp_dir.name)
+        self._write_inputs(directory)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / script)],
+            cwd=directory,
+            env={"ADGUARD_LISTS_DIR": temp_dir.name, "PYTHONUTF8": "1"},
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "CD-Most-Abused-TLDs.json: expected a JSON object with a rules array",
+            result.stderr,
+        )
+        return directory
+
+    def _assert_text_lists(self, directory: Path) -> None:
+        self.assertEqual(
+            _read_domains(directory / "Consolidated-Allowlist.txt"),
+            ["@@allowed.example"],
+        )
+        self.assertEqual(
+            _read_domains(directory / "Consolidated-Denylist.txt"),
+            ["tracker.example"],
+        )
+
+    def _assert_json_lists(self, directory: Path) -> None:
+        for kind, pk, do in [
+            ("Denylist", "tracker.example", 0),
+            ("Allowlist", "allowed.example", 1),
         ]:
-            with self.subTest(script=script), tempfile.TemporaryDirectory() as temp_dir:
-                directory = Path(temp_dir)
-                self._write_inputs(directory)
-                result = subprocess.run(
-                    [sys.executable, str(SCRIPTS / script)],
-                    cwd=directory,
-                    env={"ADGUARD_LISTS_DIR": temp_dir, "PYTHONUTF8": "1"},
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                    check=False,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
+            path = directory / f"Consolidated-{kind}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                data["rules"], [{"PK": pk, "action": {"do": do, "status": 1}}]
+            )
 
-                if script == "fix-allowlist-format.py":
-                    path = directory / "Consolidated-Allowlist-Fixed.txt"
-                    self.assertEqual(_read_domains(path), ["allowed.example"])
-                else:
-                    self.assertEqual(
-                        _read_domains(directory / "Consolidated-Allowlist.txt"),
-                        ["@@allowed.example"],
-                    )
-                    self.assertEqual(
-                        _read_domains(directory / "Consolidated-Denylist.txt"),
-                        ["tracker.example"],
-                    )
+    def test_full_generators_keep_valid_text_and_json_rules(self) -> None:
+        for script in ("consolidate_adblock_lists.py", "create_consolidated_lists.py"):
+            with self.subTest(script=script):
+                directory = self._run_generator(script)
+                self._assert_text_lists(directory)
+                self._assert_json_lists(directory)
 
-                if writes_json:
-                    for kind, pk, do in [
-                        ("Denylist", "tracker.example", 0),
-                        ("Allowlist", "allowed.example", 1),
-                    ]:
-                        path = directory / f"Consolidated-{kind}.json"
-                        data = json.loads(path.read_text(encoding="utf-8"))
-                        self.assertEqual(
-                            data["rules"],
-                            [{"PK": pk, "action": {"do": do, "status": 1}}],
-                        )
+    def test_text_extractor_keeps_valid_rules(self) -> None:
+        directory = self._run_generator("extract_domains.py")
+        self._assert_text_lists(directory)
+
+    def test_allowlist_fixer_keeps_valid_plain_domains(self) -> None:
+        directory = self._run_generator("fix-allowlist-format.py")
+        path = directory / "Consolidated-Allowlist-Fixed.txt"
+        self.assertEqual(_read_domains(path), ["allowed.example"])

@@ -8,6 +8,11 @@ used to generate rules without changing the output formats or vendored snapshots
 - [x] Share stdlib-only schema and domain validation; narrow input error handling
 - [x] Document source attribution and licensing assumptions for bundled lists
 - [x] Verify malformed and valid input across all generators, then check the diff
+- [x] Fix CodeScene's nested control-flow finding in the CLI regression test;
+      keep the same generator and output coverage
+- [x] Distinguish top-level JSON `null` from read failures. GitNexus flagged
+      high impact on the shared loader; verified all four CLI warnings and
+      reran the loader tests.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

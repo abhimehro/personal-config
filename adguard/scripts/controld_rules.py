@@ -9,31 +9,33 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+READ_FAILED = object()
+
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _DOMAIN = re.compile(rf"(?:{_LABEL}\.)+{_LABEL}")
 
 
 def load_json_file(filepath: str | Path) -> object:
-    """Parse UTF-8 JSON, returning None when it cannot be read or decoded."""
+    """Parse UTF-8 JSON, returning READ_FAILED when reading or decoding fails."""
     try:
         with open(filepath, "r", encoding="utf-8") as source:
             return json.load(source)
     except (OSError, ValueError, RecursionError) as error:
         # ValueError covers invalid UTF-8, invalid JSON, and oversized JSON integers.
         logger.warning("Error reading %s (%s)", filepath, type(error).__name__)
-        return None
+        return READ_FAILED
 
 
 def rules_from_data(data: object, filepath: str | Path) -> list[object]:
     """Return rules only from a JSON object with a rules array."""
+    # A read failure was already logged; decoded JSON null still needs validation.
+    if data is READ_FAILED:
+        return []
     if isinstance(data, dict):
         rules = data.get("rules")
         if isinstance(rules, list):
             return rules
-    if data is not None:
-        logger.warning(
-            "Ignoring %s: expected a JSON object with a rules array", filepath
-        )
+    logger.warning("Ignoring %s: expected a JSON object with a rules array", filepath)
     return []
 
 
