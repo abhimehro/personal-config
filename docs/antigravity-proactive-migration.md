@@ -51,7 +51,20 @@ decisions record — is in
   neither exists. Runs on `PreToolUse` to block force pushes, protect primary
   checkouts under `$HOME/dev/` during sweep sessions, block unmerged
   `.jules/sentinel.md` writes without a verified post-merge lease, and block
-  remote `git push` / `gh pr` mutations in `2B` mode.
+  remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
+  payloads are denied before dispatch. The guard checks direct file edits and
+  shell write targets against `$HOME/dev` (including relative targets resolved
+  from the tool's working directory). Shell inspection is defense in depth,
+  not a replacement for filesystem sandbox rules: computed paths and effects
+  inside arbitrary scripts are not fully visible to the hook.
+
+  Draft publishing in a sweep requires the hook process to have
+  `AGY_PROACTIVE_ALLOW_DRAFT_PR=1` and an explicitly known eligible lens. The
+  guard reads the active worktree's `proactive-meta.json` or the trusted
+  launcher can set `AGY_PROACTIVE_LENS` for one conversation. Do not set a
+  default lens globally. Unknown or conflicting lens metadata stays
+  local-only, Sentinel remains blocked even if the conversation changes
+  lenses, and an eligible session must still pass `--draft` to `gh pr create`.
 - **Worktree & Verification Runner (`scripts/proactive-worktree.sh`):** Creates
   collision-proof worktrees (`21`-day TTL preserving dirty and unmerged
   candidate commits, plus `cleanup --prune-merged` to remove clean

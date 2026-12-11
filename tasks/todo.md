@@ -1,3 +1,13 @@
+# #2652 — Antigravity proactive guard
+
+T2+S — Treat hook JSON and shell text as untrusted; resolve leases and primary
+checkout paths locally, and keep draft publishing opt-in and lens-scoped.
+
+- [x] Inspect hook callers and Antigravity's PreToolUse contract.
+- [x] Validate payloads before dispatch; enforce path and draft policy with
+  regression coverage for wrappers, shell writes, and lease containment.
+- [x] Run focused guard tests and complexity checks; review the diff.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
