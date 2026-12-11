@@ -43,6 +43,7 @@ mkdir -p "$MOCK_DIR"
 cp "$SCRIPT" "$MOCK_DIR/run_all_maintenance.sh"
 
 CALL_LOG="$TEST_DIR/calls.log"
+ARGS_LOG="$TEST_DIR/args.log"
 
 # Helper: create a mock sub-script that records its invocation and exits 0
 make_mock_ok() {
@@ -50,6 +51,7 @@ make_mock_ok() {
 	cat >"$MOCK_DIR/$name" <<MOCK
 #!/usr/bin/env bash
 echo "$name called" >> "$CALL_LOG"
+printf '%s:%s:%s\n' "$name" "\$#" "\${1-}" >> "$ARGS_LOG"
 exit 0
 MOCK
 	chmod +x "$MOCK_DIR/$name"
@@ -108,6 +110,7 @@ else
 	FAIL=$((FAIL + 1))
 fi
 check_grep "health mode calls health_check.sh" "health_check.sh called" "$CALL_LOG"
+check_grep "health receives no empty argument" "^health_check.sh:0:$" "$ARGS_LOG"
 
 # ---- Test 4: quick mode dispatches to quick_cleanup.sh ----
 : >"$CALL_LOG"
@@ -136,6 +139,7 @@ check_grep "weekly calls node_maintenance.sh" "node_maintenance.sh called" "$CAL
 check_grep "weekly calls google_drive_monitor.sh" "google_drive_monitor.sh called" "$CALL_LOG"
 check_grep "weekly calls service_optimizer.sh" "service_optimizer.sh called" "$CALL_LOG"
 check_grep "weekly calls performance_optimizer.sh" "performance_optimizer.sh called" "$CALL_LOG"
+check_grep "optimizer receives one explicit action" "^performance_optimizer.sh:1:optimize$" "$ARGS_LOG"
 
 # ---- Test 6: default (no-args) mode runs weekly tasks ----
 : >"$CALL_LOG"

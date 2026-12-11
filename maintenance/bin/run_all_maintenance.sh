@@ -172,7 +172,7 @@ log_status() {
 spinner() {
 	local pids_list="$1" label="$2"
 	local i=0 num_chars=${#SPIN_CHARS[@]} pid running
-	local start_time elapsed=0 update_counter=0
+	local start_time current_time elapsed=0 update_counter=0
 	trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
@@ -187,7 +187,8 @@ spinner() {
 		done
 		((running)) || break
 		if ((update_counter % 10 == 0)); then
-			elapsed=$(($(date +%s) - start_time))
+			current_time=$(date +%s)
+			elapsed=$((current_time - start_time))
 		fi
 		printf "\r %s  %s (%ds, %d active)   " "${SPIN_CHARS[i]}" "$label" "$elapsed" "$running"
 		i=$(((i + 1) % num_chars))
@@ -230,14 +231,17 @@ register_result() {
 }
 
 run_task() {
-	local script_path="$1" task_type="$2" log_target="$3" log_file="$4"
-	shift 4
+	local script_path="$1" task_type="$2" log_target="$3" log_file="$4" task_action="$5"
 	local smart_scheduler="$SCRIPT_DIR/smart_scheduler.sh"
 	local clean_name="${script_path##*/}"
 	if [[ -x $smart_scheduler ]]; then
 		"$smart_scheduler" delay "${clean_name%.sh}" "$task_type" 2>&1 | tee -a "$log_target" || true
 	fi
-	"$script_path" "$@" >"$log_file" 2>&1
+	if [[ -n $task_action ]]; then
+		"$script_path" "$task_action" >"$log_file" 2>&1
+	else
+		"$script_path" >"$log_file" 2>&1
+	fi
 }
 
 # Wrapper to run a script
@@ -266,7 +270,7 @@ run_script() {
 		# Execute script
 		if [[ $is_parallel == "true" ]]; then
 			# Run directly for parallel (background) tasks
-			if run_task "$script_path" "$task_type" "$log_target" "$log_file" ${script_action:+"$script_action"}; then
+			if run_task "$script_path" "$task_type" "$log_target" "$log_file" "$script_action"; then
 				end_time=$(date +%s)
 				duration_sec=$((end_time - start_time))
 				duration_fmt="${duration_sec}s"
@@ -285,7 +289,7 @@ run_script() {
 			fi
 		else
 			# Run with spinner for serial tasks
-			start_maintenance_job run_task "$script_path" "$task_type" "$log_target" "$log_file" ${script_action:+"$script_action"}
+			start_maintenance_job run_task "$script_path" "$task_type" "$log_target" "$log_file" "$script_action"
 			local pid=$! exit_code=0
 			wait_for_pids "$pid" "Running $clean_name..." || exit_code=$?
 
