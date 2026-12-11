@@ -74,6 +74,10 @@ an isolated Python virtual environment. GitHub Actions uses
 each job only installs the tools it needs. Ubuntu packages installed with
 `apt` still track the distribution repositories.
 
+The GitHub Actions test job verifies the Linux x86-64 Python 3.12 wheels
+against the hashes in `requirements-ci-tests.txt`. When changing
+`requirements.txt`, update the corresponding wheel pins and hashes together.
+
 ## Volume Mounts
 
 - `/app` - Project source (read-write for development)

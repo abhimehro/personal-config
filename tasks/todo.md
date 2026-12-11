@@ -5,7 +5,9 @@
 - [x] Install pinned Python dependencies in Docker and GitHub Actions without
       modifying Ubuntu's system Python.
 - [x] Verify Compose overrides, workflow syntax, and Python dependency pins.
-- [ ] Confirm `docker build --check` in CI; the local Docker socket is restricted.
+- [x] Confirm `docker build --check` for both Dockerfiles in CI.
+- [x] Enforce wheel-only CI installs and hash-check the Linux test dependency lock.
+- [x] Add a CI build and runtime smoke test for the container virtual environment.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
