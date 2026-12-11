@@ -8,7 +8,10 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT:-"$(cd "$SCRIPT_DIR/.." && pwd)"}"
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -22,8 +25,6 @@ log() { printf '%b\n' "${BLUE}[INFO]${NC} $*"; }
 success() { printf '%b\n' "${GREEN}[OK]${NC} $*"; }
 warn() { printf '%b\n' "${YELLOW}[WARN]${NC} $*"; }
 error() { printf '%b\n' "${RED}[ERROR]${NC} $*" >&2; }
-
-fail=0
 
 # Performance Optimization: Detect stat command format once
 # Avoids forking a failing process on every check for cross-platform support
@@ -46,66 +47,25 @@ verify_file_link() {
 	local name="$3"
 	local expected_perms="${4-}" # Optional expected permissions
 
-	if [[ ! -L $link ]]; then
-		if [[ -e $link ]]; then
-			error "$name exists but is not a symlink (it's a regular file/directory)"
-			fail=1
-		else
-			error "$name does not exist"
-			fail=1
-		fi
-		return 1
-	fi
+	config_verify_link "$link" "$expected_target" file || return 1
 
-	local actual_target
-	actual_target="$(readlink "$link")"
-	if [[ $actual_target != "$expected_target" ]]; then
-		error "$name points to wrong location:"
-		error "  Expected: $expected_target"
-		error "  Actual:   $actual_target"
-		fail=1
-		return 1
-	fi
-
-	if [[ ! -e $expected_target ]]; then
-		error "$name points to non-existent target: $expected_target"
-		fail=1
-		return 1
-	fi
-
-	# Check permissions if specified
-	# For symlinks, check the target file permissions (what actually matters)
+	# Check (and repair) the repo file's mode, never the symlink's.
 	if [[ -n $expected_perms ]]; then
-		# Check target file permissions (not symlink permissions)
+		local actual_perms
 		actual_perms=$(get_perms "$expected_target")
-
-		# Optimize: Handle empty/missing permissions safely
-		if [[ -z $actual_perms ]]; then
-			warn "$name target file permissions could not be determined"
-			return 0
+		if [[ ! $actual_perms =~ ^[0-7]+$ ]]; then
+			error "$name target file permissions could not be determined"
+			return 1
 		fi
 
-		# Normalize permissions (remove leading zeros for comparison)
-		# Handle empty output case to prevent arithmetic error
-		if [[ -z $actual_perms ]]; then
-			actual_perms="0"
-		fi
-		actual_perms_normalized=$((10#$actual_perms))
-		expected_perms_normalized=$((10#$expected_perms))
-
-		if [[ $actual_perms_normalized != "$expected_perms_normalized" ]]; then
+		if ((8#$actual_perms != 8#$expected_perms)); then
 			warn "$name target file permissions are $actual_perms (expected $expected_perms)"
-			# Automatically correct permissions
-			log "Attempting to fix permissions on target file..."
-			if chmod "$expected_perms" "$expected_target" 2>/dev/null; then
-				success "Fixed permissions"
-			else
-				warn "Could not fix permissions (may need manual intervention)"
-				fail=1
+			if ! chmod "$expected_perms" "$expected_target"; then
+				error "Could not fix permissions on target: $expected_target"
+				return 1
 			fi
-		else
-			success "$name permissions are correct ($expected_perms)"
 		fi
+		success "$name permissions are correct ($expected_perms)"
 	fi
 
 	success "$name -> $expected_target"
@@ -118,32 +78,7 @@ verify_dir_link() {
 	local expected_target="$2"
 	local name="$3"
 
-	if [[ ! -L $link ]]; then
-		if [[ -e $link ]]; then
-			error "$name exists but is not a symlink (it's a regular file/directory)"
-			fail=1
-		else
-			error "$name does not exist"
-			fail=1
-		fi
-		return 1
-	fi
-
-	local actual_target
-	actual_target="$(readlink "$link")"
-	if [[ $actual_target != "$expected_target" ]]; then
-		error "$name points to wrong location:"
-		error "  Expected: $expected_target"
-		error "  Actual:   $actual_target"
-		fail=1
-		return 1
-	fi
-
-	if [[ ! -d $expected_target ]]; then
-		error "$name points to non-existent directory: $expected_target"
-		fail=1
-		return 1
-	fi
+	config_verify_link "$link" "$expected_target" directory || return 1
 
 	success "$name -> $expected_target"
 	return 0
@@ -271,8 +206,12 @@ verify_dir_link "$HOME/.vscode" "$REPO_ROOT/.vscode" "$HOME/.vscode"
 # 5. Git Configuration (if exists)
 echo ""
 echo "== Git Configuration =="
-if [[ -f "$REPO_ROOT/configs/.gitconfig" ]]; then
+if [[ -e "$REPO_ROOT/configs/.gitconfig" || -L "$REPO_ROOT/configs/.gitconfig" ]]; then
 	verify_file_link "$HOME/.gitconfig" "$REPO_ROOT/configs/.gitconfig" "$HOME/.gitconfig"
+	verify_file_link \
+		"$HOME/.config/git/commit-template.personal-config.txt" \
+		"$REPO_ROOT/.gitmessage" \
+		"$HOME/.config/git/commit-template.personal-config.txt"
 else
 	log "No .gitconfig in repository (skipping)"
 fi
@@ -280,7 +219,7 @@ fi
 # 6. Local Configuration (if exists)
 echo ""
 echo "== Local Configuration =="
-if [[ -d "$REPO_ROOT/configs/.local" ]]; then
+if [[ -e "$REPO_ROOT/configs/.local" || -L "$REPO_ROOT/configs/.local" ]]; then
 	verify_dir_link "$HOME/.local" "$REPO_ROOT/configs/.local" "$HOME/.local"
 else
 	log "No .local directory in repository (skipping)"
@@ -288,14 +227,5 @@ fi
 
 echo ""
 echo "=========================================="
-if [[ $fail -eq 0 ]]; then
-	success "All configuration symlinks verified successfully!"
-	echo "=========================================="
-	exit 0
-else
-	error "Some configuration symlinks failed verification"
-	echo "=========================================="
-	echo ""
-	echo "To fix issues, run: ./scripts/sync_all_configs.sh"
-	exit 1
-fi
+success "All configuration symlinks verified successfully!"
+echo "=========================================="

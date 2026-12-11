@@ -8,7 +8,10 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT:-"$(cd "$SCRIPT_DIR/.." && pwd)"}"
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -80,24 +83,31 @@ echo "Syncing Zsh Configuration to Repository"
 echo "=========================================="
 echo ""
 
-# Check if local .zshrc exists
-if [[ ! -f $LOCAL_ZSHRC ]] && [[ ! -L $LOCAL_ZSHRC ]]; then
-	error "Local .zshrc not found: $LOCAL_ZSHRC"
+# Inspect ownership before following a local symlink to import its contents.
+link_target=''
+if [[ -L $LOCAL_ZSHRC ]]; then
+	link_target=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.')
+fi
+if [[ ! -f $LOCAL_ZSHRC || ! -r $LOCAL_ZSHRC ]]; then
+	error "Local .zshrc is missing or unreadable: $LOCAL_ZSHRC"
 	exit 1
+fi
+if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
+	config_require_target "$REPO_ZSHRC" file
 fi
 
 # If it's already a symlink to repo, check if it's correct
 ALREADY_SYNCED=0
-if [[ -L $LOCAL_ZSHRC ]]; then
-	link_target=$(readlink "$LOCAL_ZSHRC")
-	if [[ $link_target == "$REPO_ZSHRC" ]]; then
+if [[ -n $link_target ]]; then
+	if [[ $link_target == "$REPO_ZSHRC"$'\n.' ]]; then
+		config_verify_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 		success "Local .zshrc is already symlinked to repository"
 		ALREADY_SYNCED=1
 		if [[ $EXTRACT_ONLY -eq 0 ]]; then
 			log "Nothing to do - configs are in sync"
 		fi
 	else
-		warn "Local .zshrc is symlinked to different location: $link_target"
+		warn "Local .zshrc is symlinked to a different location"
 		log "Will update to point to repository"
 	fi
 fi
@@ -139,12 +149,16 @@ if [[ $CREATE_SYMLINK -eq 1 ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCE
 			log "Backing up local .zshrc to: $backup_path"
 			mv "$LOCAL_ZSHRC" "$backup_path"
 		else
+			if [[ $(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') != "$link_target" ]]; then
+				error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
+				exit 1
+			fi
 			rm "$LOCAL_ZSHRC"
 		fi
 	fi
 
 	log "Creating symlink: $LOCAL_ZSHRC -> $REPO_ZSHRC"
-	ln -s "$REPO_ZSHRC" "$LOCAL_ZSHRC"
+	config_create_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 	success "Symlink created"
 fi
 

@@ -3,38 +3,26 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
 
 expected_config="$REPO_ROOT/configs/ssh/config"
 expected_agent="$REPO_ROOT/configs/ssh/agent.toml"
-control_dir="$HOME/.ssh/control"
 verify="$REPO_ROOT/scripts/verify_ssh_config.sh"
+DRY_RUN=0
 
-ensure_link() {
-	local link="$1" target="$2" name="$3"
-	if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
-		echo "OK: $name symlink is intact"
-		return 0
-	fi
-	echo "Recreating $name symlink -> $target"
-	mkdir -p "$(dirname "$link")"
-	if [ -e "$link" ] && [ ! -L "$link" ]; then
-		mv -v "$link" "$link.broken.$(date +%Y%m%d_%H%M%S)"
-	else
-		rm -f "$link"
-	fi
-	ln -s "$target" "$link"
-}
-
-ensure_link "$HOME/.ssh/config" "$expected_config" "~/.ssh/config"
-ensure_link "$HOME/.ssh/agent.toml" "$expected_agent" "~/.ssh/agent.toml"
-
-mkdir -p "$control_dir"
-chmod 700 "$control_dir"
+config_require_target "$expected_config" file
+config_require_target "$expected_agent" file
+config_prepare_ssh_dirs
+config_sync_link "$HOME/.ssh/config" "$expected_config" file 600 broken
+config_sync_link "$HOME/.ssh/agent.toml" "$expected_agent" file 600 broken
 
 # Permissions hygiene
-chmod 700 "$HOME/.ssh"
-chmod 600 "$HOME/.ssh/known_hosts" 2>/dev/null || true
-chmod 600 "$HOME/.ssh/known_hosts.old" 2>/dev/null || true
+for known_hosts in "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts.old"; do
+	if [[ -f $known_hosts && ! -L $known_hosts ]]; then
+		chmod 600 "$known_hosts"
+	fi
+done
 
 if [ -x "$verify" ]; then
 	echo "Running verification..."

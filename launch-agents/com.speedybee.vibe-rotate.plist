@@ -47,5 +47,16 @@
     <string>/Users/speedybee/Library/Logs/vibe-rotate.log</string>
     <key>StandardErrorPath</key>
     <string>/Users/speedybee/Library/Logs/vibe-rotate.err.log</string>
+
+    <key>StandardInputPath</key>
+    <string>/dev/null</string>
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>AbandonProcessGroup</key>
+    <false/>
+    <key>ProcessType</key>
+    <string>Background</string>
 </dict>
 </plist>
