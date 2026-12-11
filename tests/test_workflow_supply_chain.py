@@ -5,7 +5,9 @@ import re
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -26,15 +28,22 @@ def _installer(tool: str) -> str:
     )
 
 
+def _artifact_upload_steps(path: Path) -> Iterator[dict[str, Any]]:
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for job in workflow["jobs"].values():
+        yield from (
+            step
+            for step in job.get("steps", [])
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        )
+
+
 class TestWorkflowSupplyChain(unittest.TestCase):
     def test_artifact_uploads_set_retention(self) -> None:
         for path in sorted((GITHUB / "workflows").glob("*.yml")):
-            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
-            for job in workflow["jobs"].values():
-                for step in job.get("steps", []):
-                    if step.get("uses", "").startswith("actions/upload-artifact@"):
-                        with self.subTest(path=path.name, step=step.get("name")):
-                            self.assertGreater(step["with"].get("retention-days", 0), 0)
+            for step in _artifact_upload_steps(path):
+                with self.subTest(path=path.name, step=step.get("name")):
+                    self.assertGreater(step["with"].get("retention-days", 0), 0)
 
     def test_archived_github_mcp_configs_match_source_digest(self) -> None:
         for path in sorted(ARCHIVE.glob("*.lock.yml")):
