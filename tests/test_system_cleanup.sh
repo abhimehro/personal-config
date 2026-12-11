@@ -51,13 +51,18 @@ exit 0
 MOCK
 chmod +x "$MOCK_BIN/brew"
 
-# Mock find: wrap the real binary so permission errors in /tmp don't abort
-# the script under set -eo pipefail (a Linux CI compatibility shim)
+# Mock find: never allow the live cleanup test to scan the worker's /tmp.
 cat >"$MOCK_BIN/find" <<'MOCK'
 #!/bin/bash
-/usr/bin/find "$@" 2>/dev/null || true
+[[ $1 == /tmp ]] && exit 0
+exec /usr/bin/find "$@"
 MOCK
 chmod +x "$MOCK_BIN/find"
+
+# Never call real package manager cleanups in an isolated HOME.
+for tool in npm pip3 gem; do
+	cp "$MOCK_BIN/brew" "$MOCK_BIN/$tool"
+done
 
 # Mock date_monday: returns 1 (+%u = Monday), delegates other formats to real date
 cat >"$MOCK_BIN/date_monday" <<'MOCK'
@@ -200,8 +205,8 @@ OLD_FILE_DRY="$HOME5/Library/Caches/test-mycache/oldfile.txt"
 touch "$OLD_FILE_DRY"
 touch -t 202001010000 "$OLD_FILE_DRY"
 
-if PATH="$MOCK_BIN:$PATH" HOME="$HOME5" CLEANUP_CACHE_DAYS=30 DRY_RUN=1 \
-	bash "$SCRIPT" >"$TEST_DIR/t7.log" 2>&1; then
+if PATH="$MOCK_BIN:$PATH" HOME="$HOME5" CLEANUP_CACHE_DAYS=30 DRY_RUN=0 \
+	bash "$SCRIPT" --dry-run >"$TEST_DIR/t7.log" 2>&1; then
 	echo "PASS: DRY_RUN run exited 0"
 	PASS=$((PASS + 1))
 else
@@ -218,7 +223,7 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
-if grep -q '\[DRY RUN\] Would' "$HOME5/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
+if grep -q '\[DRY RUN\] Would' "$TEST_DIR/t7.log" 2>/dev/null; then
 	echo "PASS: DRY_RUN logged per-item Would preview"
 	PASS=$((PASS + 1))
 else
@@ -257,7 +262,7 @@ else
 fi
 
 if grep -q '\[DRY RUN\] Would verify npm cache' \
-	"$HOME6/Library/Logs/maintenance/system_cleanup.log" 2>/dev/null; then
+	"$TEST_DIR/t8.log" 2>/dev/null; then
 	echo "PASS: DRY_RUN logged npm verify preview"
 	PASS=$((PASS + 1))
 else

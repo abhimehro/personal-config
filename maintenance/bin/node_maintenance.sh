@@ -1,32 +1,62 @@
 #!/usr/bin/env bash
 
-export HOME="/Users/speedybee"
+export HOME="${HOME:-/Users/speedybee}"
 
 # Self-contained Node.js maintenance script
 set -euo pipefail
 
+# Load config
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+destructive_parse_preview_args "$@"
+destructive_capture_dry_run_override
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
+destructive_restore_dry_run_override
+
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
-mkdir -p "$LOG_DIR"
+destructive_setup_logging "$LOG_DIR/node_maintenance.log"
 
 # Basic logging
 log_info() {
 	local ts
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
-	echo "$ts [INFO] [node_maintenance] $*" | tee -a "$LOG_DIR/node_maintenance.log"
+	destructive_message "$ts [INFO] [node_maintenance] $*"
 }
 
 log_warn() {
 	local ts
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
-	echo "$ts [WARNING] [node_maintenance] $*" | tee -a "$LOG_DIR/node_maintenance.log"
+	destructive_message "$ts [WARNING] [node_maintenance] $*"
 }
 
-# Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090  # intentional dynamic sourcing
-	source "$CONFIG_FILE" 2>/dev/null || true
+# Prune the walk at node_modules so nested dependencies are not selected.
+clean_node_modules() {
+	[[ -n ${REPO_SEARCH_PATHS-} && ${NODE_MODULES_MAX_GB:-0} -gt 0 ]] || return 0
+	local search_path node_modules_dir size_kb size_gb
+	local -a search_paths
+	IFS=' ' read -ra search_paths <<<"$REPO_SEARCH_PATHS"
+	for search_path in "${search_paths[@]}"; do
+		[[ -d $search_path ]] || continue
+		while IFS= read -r -d '' node_modules_dir; do
+			[[ -f $node_modules_dir/../package.json ]] || continue
+			size_kb=$(du -sk "$node_modules_dir" 2>/dev/null | cut -f1) || continue
+			[[ $size_kb =~ ^[0-9]+$ ]] || continue
+			size_gb=$((size_kb / 1024 / 1024))
+			if ((size_gb > NODE_MODULES_MAX_GB)); then
+				destructive_rm_rf "$node_modules_dir" || true
+			fi
+		done < <(find "$search_path" -name node_modules -type d -prune -mtime +"${NODE_MODULES_MAX_AGE_DAYS:-90}" -print0 2>/dev/null)
+	done
+}
+
+if destructive_is_dry_run; then
+	destructive_dry_run_log "Would verify/clean npm cache; skipping package and toolchain updates"
+	clean_node_modules
+	exit 0
 fi
 
 log_info "Node.js maintenance started"
@@ -116,63 +146,7 @@ else
 	fi
 fi
 
-# Check for large/old node_modules directories
-if [[ -n ${REPO_SEARCH_PATHS-} ]] && [[ ${NODE_MODULES_MAX_GB:-0} -gt 0 ]]; then
-	log_info "Scanning for large node_modules directories..."
-
-	IFS=' ' read -ra SEARCH_PATHS <<<"$REPO_SEARCH_PATHS"
-	CLEANED_DIRS=0
-	# SECURITY: Use mktemp to prevent insecure predictable temporary files (CWE-377)
-	CLEANED_DIRS_FILE="$(mktemp -t 'cleaned_dirs.XXXXXX')"
-	echo "0" >"$CLEANED_DIRS_FILE"
-
-	for search_path in "${SEARCH_PATHS[@]}"; do
-		if [[ -d $search_path ]]; then
-			log_info "Scanning $search_path for node_modules..."
-
-			while IFS= read -r -d '' node_modules_dir; do
-				if [[ -d $node_modules_dir ]] && [[ -f "$node_modules_dir/../package.json" ]]; then
-					# Get directory size in GB
-					size_kb=$(du -sk "$node_modules_dir" 2>/dev/null | cut -f1 || echo "0")
-					size_gb=$((size_kb / 1024 / 1024))
-
-					if [[ $size_gb -gt ${NODE_MODULES_MAX_GB:-5} ]]; then
-						# NOTE: bash-native expansion; avoids fork per iteration
-						project_dir="${node_modules_dir%/*}"
-						project_name="${project_dir##*/}"
-
-						log_warn "Large old node_modules: $project_name (${size_gb}GB, ${NODE_MODULES_MAX_AGE_DAYS:-90}+ days old)"
-
-						if [[ ${DRY_RUN:-0} == "0" ]]; then
-							log_info "Removing old node_modules: $node_modules_dir"
-							if rm -rf "$node_modules_dir" 2>/dev/null; then
-								# Update count safely
-								CURRENT_COUNT=$(cat "$CLEANED_DIRS_FILE" 2>/dev/null || echo "0")
-								echo "$((CURRENT_COUNT + 1))" >"$CLEANED_DIRS_FILE" 2>/dev/null || true
-								log_info "Successfully removed node_modules for $project_name"
-							else
-								log_warn "Failed to remove $node_modules_dir"
-							fi
-						else
-							log_info "[DRY RUN] Would remove: $node_modules_dir"
-						fi
-					fi
-				fi
-				# Use -prune to prevent find from traversing deeply nested dependency trees inside node_modules directories, significantly reducing I/O and CPU overhead
-			done < <(find "$search_path" -name "node_modules" -type d -prune -mtime +"${NODE_MODULES_MAX_AGE_DAYS:-90}" -print0 2>/dev/null)
-
-			# Get cleaned count (limited by shell scope)
-			if [[ -f $CLEANED_DIRS_FILE ]]; then
-				CLEANED_DIRS=$(cat "$CLEANED_DIRS_FILE" 2>/dev/null || echo "0")
-			fi
-		fi
-	done
-	rm -f "$CLEANED_DIRS_FILE" 2>/dev/null || true
-
-	if [[ $CLEANED_DIRS -gt 0 ]]; then
-		log_info "Cleaned up $CLEANED_DIRS large/old node_modules directories"
-	fi
-fi
+clean_node_modules
 
 # Set up package manager toolchains if corepack is available
 if command -v corepack >/dev/null 2>&1; then

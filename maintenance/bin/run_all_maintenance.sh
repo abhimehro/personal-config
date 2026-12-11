@@ -109,7 +109,9 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 	fi
 fi
 # Cleanup trap
-trap 'rm -rf "$LOCK_DIR" "$LOG_DIR"/status_*_"$TIMESTAMP".log "$PARALLEL_RESULTS_LOG" 2>/dev/null || true' EXIT INT TERM
+trap 'rmdir -- "$LOCK_DIR" 2>/dev/null || true; rm -f -- "$LOG_DIR"/status_*_"$TIMESTAMP".log "$PARALLEL_RESULTS_LOG" 2>/dev/null || true' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Initialize master log
 echo "=== Master Maintenance Run Started: $(date) ===" | tee "$MASTER_LOG"
@@ -141,41 +143,35 @@ spinner() {
 	# Only show spinner if running interactively (TTY) and not redirecting to file only
 	# Also disable in CI environments to prevent log clutter
 	if [ -t 1 ] && [ -z "${CI-}" ]; then
-		# Hide cursor
-		[ -t 1 ] && [ -z "${CI-}" ] && tput civis 2>/dev/null || true
+		(
+			# Keep cursor handlers local so the parent retains its lock cleanup traps.
+			trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
+			trap 'exit 130' INT
+			trap 'exit 143' TERM
+			tput civis 2>/dev/null || true
 
-		# Trap to restore cursor if interrupted
-		trap '[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true; printf "\r\033[K"; exit' INT TERM
+			local start_time
+			start_time=$(date +%s)
+			local elapsed=0
+			local update_counter=0
+			while kill -0 "$pid" 2>/dev/null; do
+				# Update elapsed time only every 10 iterations (every second)
+				if ((update_counter % 10 == 0)); then
+					local current_time
+					current_time=$(date +%s)
+					elapsed=$((current_time - start_time))
+				fi
 
-		local start_time
-		start_time=$(date +%s)
-		local elapsed=0
-		local update_counter=0
-		while kill -0 "$pid" 2>/dev/null; do
-			# Update elapsed time only every 10 iterations (every second)
-			if ((update_counter % 10 == 0)); then
-				local current_time
-				current_time=$(date +%s)
-				elapsed=$((current_time - start_time))
-			fi
+				# Print spinner and elapsed time
+				# \r moves to start, \033[K (optional) or spaces to clear
+				printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$label" "$elapsed"
 
-			# Print spinner and elapsed time
-			# \r moves to start, \033[K (optional) or spaces to clear
-			printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$label" "$elapsed"
+				i=$(((i + 1) % num_chars))
+				update_counter=$((update_counter + 1))
+				sleep $delay
+			done
 
-			i=$(((i + 1) % num_chars))
-			update_counter=$((update_counter + 1))
-			sleep $delay
-		done
-
-		# Restore cursor
-		[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true
-
-		# Clear spinner line completely
-		printf "\r\033[K"
-
-		# Remove trap
-		trap - INT TERM
+		)
 	else
 		# If not interactive or in CI, do nothing (caller handles wait)
 		:
@@ -192,51 +188,53 @@ wait_for_pids() {
 	local num_chars=${#SPIN_CHARS[@]}
 
 	if [ -t 1 ] && [ -z "${CI-}" ]; then
-		[ -t 1 ] && [ -z "${CI-}" ] && tput civis 2>/dev/null || true
-		trap '[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true; printf "\r\033[K"; trap - INT TERM; kill -s INT $$' INT TERM
+		(
+			# Keep cursor handlers local so the parent retains its lock cleanup traps.
+			trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
+			trap 'exit 130' INT
+			trap 'exit 143' TERM
+			tput civis 2>/dev/null || true
 
-		local start_time
-		start_time=$(date +%s)
-		local elapsed=0
-		local update_counter=0
+			local start_time
+			start_time=$(date +%s)
+			local elapsed=0
+			local update_counter=0
 
-		while true; do
-			local running_count=0
-			local any_running=false
+			while true; do
+				local running_count=0
+				local any_running=false
 
-			for pid in $pids_list; do
-				if kill -0 "$pid" 2>/dev/null; then
-					any_running=true
-					running_count=$((running_count + 1))
+				for pid in $pids_list; do
+					if kill -0 "$pid" 2>/dev/null; then
+						any_running=true
+						running_count=$((running_count + 1))
+					fi
+				done
+
+				if [[ $any_running == "false" ]]; then
+					break
 				fi
+
+				if ((update_counter % 10 == 0)); then
+					local current_time
+					current_time=$(date +%s)
+					elapsed=$((current_time - start_time))
+				fi
+
+				# Update label with count if multiple tasks were running
+				local status_label="$label"
+				if [[ $running_count -gt 1 ]]; then
+					status_label="$label ($running_count active)"
+				fi
+
+				printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$status_label" "$elapsed"
+
+				i=$(((i + 1) % num_chars))
+				update_counter=$((update_counter + 1))
+				sleep $delay
 			done
 
-			if [[ $any_running == "false" ]]; then
-				break
-			fi
-
-			if ((update_counter % 10 == 0)); then
-				local current_time
-				current_time=$(date +%s)
-				elapsed=$((current_time - start_time))
-			fi
-
-			# Update label with count if multiple tasks were running
-			local status_label="$label"
-			if [[ $running_count -gt 1 ]]; then
-				status_label="$label ($running_count active)"
-			fi
-
-			printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$status_label" "$elapsed"
-
-			i=$(((i + 1) % num_chars))
-			update_counter=$((update_counter + 1))
-			sleep $delay
-		done
-
-		[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true
-		printf "\r\033[K"
-		trap - INT TERM
+		)
 
 		# Ensure we reap exit codes, though we don't use them here directly
 		for pid in $pids_list; do

@@ -5,9 +5,23 @@ set -euo pipefail
 # Ensure HOME is set in launchd environment (which lacks login shell context)
 export HOME=${HOME:-/Users/speedybee}
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+destructive_parse_preview_args "$@"
+destructive_capture_dry_run_override
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
+destructive_restore_dry_run_override
+if destructive_is_dry_run; then
+	destructive_dry_run_log "Would check the Caskroom for leftovers and run brew cleanup and autoremove; skipping updates and service restarts"
+	exit 0
+fi
+
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
-mkdir -p "$LOG_DIR"
+destructive_setup_logging "$LOG_DIR/brew_maintenance.log"
 
 # Basic logging
 log_info() {
@@ -21,13 +35,6 @@ log_warn() {
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
 	echo "$ts [WARNING] [brew_maintenance] $*" | tee -a "$LOG_DIR/brew_maintenance.log"
 }
-
-# Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090  # intentional dynamic sourcing
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
 
 log_info "Homebrew maintenance started"
 
@@ -225,7 +232,7 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 			for leftover in "$dir"/*.upgrading; do
 				[[ -e $leftover ]] || continue
 				log_warn "Removing leftover upgrade staging dir for ${token}: ${leftover}"
-				rm -rf "$leftover"
+				destructive_rm_rf "$leftover"
 			done
 			continue
 		fi
@@ -234,7 +241,7 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 			continue
 		fi
 		log_warn "Removing Caskroom leftover without valid metadata: ${token}"
-		rm -rf "$dir"
+		destructive_rm_rf "$dir"
 	done
 	shopt -u nullglob
 fi

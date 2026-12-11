@@ -1,13 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "💾 Starting Document Backup..."
-echo "=================================="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+destructive_parse_preview_args "$@"
+destructive_normalize_dry_run
 
 BACKUP_DIR="$HOME/Backups"
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 BACKUP_NAME="documents_backup_$TIMESTAMP"
 FULL_BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
+
+# Archive basenames are restricted to our timestamp format before line-based
+# sorting. cd inside the subshell so a HOME containing spaces/newlines is safe.
+prune_backups() (
+	local keep="$1" archive count=0
+	[[ -d $BACKUP_DIR ]] || return 0
+	cd "$BACKUP_DIR" || return 1
+	shopt -s nullglob
+	local archives=(documents_backup_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz)
+	if [[ -z ${archives[*]-} ]] || ((${#archives[@]} <= keep)); then
+		return 0
+	fi
+	# shellcheck disable=SC2012  # Timestamp-only basenames cannot contain newlines.
+	ls -1td -- "${archives[@]}" | while IFS= read -r archive; do
+		[[ -f $archive && ! -L $archive ]] || continue
+		count=$((count + 1))
+		if ((count > keep)); then
+			destructive_remove -f "$BACKUP_DIR/$archive" || return 1
+		fi
+	done
+)
+
+if destructive_is_dry_run; then
+	printf '[DRY RUN] Would back up documents and settings to %q and keep the latest 5 archives\n' "$FULL_BACKUP_PATH.tar.gz"
+	# Reserve a slot for a new archive if today's target does not exist yet.
+	keep=5
+	[[ -f $FULL_BACKUP_PATH.tar.gz ]] || keep=4
+	prune_backups "$keep"
+	exit 0
+fi
+
+echo "💾 Starting Document Backup..."
+echo "=================================="
 
 mkdir -p "$BACKUP_DIR"
 
@@ -72,27 +108,20 @@ done
 echo ""
 echo "📦 Creating compressed archive..."
 cd "$BACKUP_DIR"
+archive_created=0
 if tar -czf "${BACKUP_NAME}.tar.gz" "$BACKUP_NAME" >/dev/null 2>&1; then
-	rm -rf "$BACKUP_NAME"
+	archive_created=1
+	destructive_rm_rf "$FULL_BACKUP_PATH"
 	archive_size=$(du -sh "${BACKUP_NAME}.tar.gz" | cut -f1)
 	echo "   ✅ Archive created: ${BACKUP_NAME}.tar.gz ($archive_size)"
 else
 	echo "   ⚠️  Archive creation failed, keeping uncompressed backup"
 fi
 
-# Cleanup old backups (keep last 5)
-echo ""
-echo "🧹 Cleaning up old backups (keeping latest 5)..."
-backup_files=($(ls -1t "$BACKUP_DIR"/documents_backup_*.tar.gz 2>/dev/null || true))
-if [ ${#backup_files[@]} -gt 5 ]; then
-	for ((i = 5; i < ${#backup_files[@]}; i++)); do
-		rm -f "${backup_files[$i]}"
-		# NOTE: bash-native expansion; avoids fork per iteration
-		echo "   🗑️  Removed: ${backup_files[$i]##*/}"
-	done
-	echo "   ✅ Cleanup complete"
-else
-	echo "   ✅ No cleanup needed (${#backup_files[@]} backups total)"
+# Only retire prior backups once the new archive exists.
+if ((archive_created)); then
+	echo "🧹 Cleaning up old backups (keeping latest 5)..."
+	prune_backups 5
 fi
 
 echo ""

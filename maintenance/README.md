@@ -5,12 +5,38 @@ clean, updated, and healthy with minimal manual intervention.
 
 ## Destructive ops / dry-run
 
-Cleanup scripts that source `lib/destructive_ops.sh`
-(`system_cleanup.sh`, `quick_cleanup.sh`, `editor_cleanup.sh`) honor
-`DRY_RUN=1` from the environment over `conf/config.env`. Manual
-`bin/execute_cleanup.sh` defaults to dry-run and requires `--yes` to delete.
-Approval boundaries and recovery notes:
-[`docs/destructive-automation-safety.md`](../docs/destructive-automation-safety.md).
+Preview a standalone job before running it:
+
+```bash
+./maintenance/bin/system_cleanup.sh --dry-run
+./maintenance/bin/quick_cleanup.sh --dry-run
+./maintenance/bin/editor_cleanup.sh --dry-run
+./maintenance/bin/document_backup.sh --dry-run
+```
+
+`--dry-run` (or `-n`) overrides `DRY_RUN` in the environment and local config.
+These previews print to the terminal without deleting, rewriting, creating
+backup archives, or appending maintenance logs. File sweeps list matching
+paths; package-manager cleanup and some application-specific operations are
+described rather than executed. Live runs may also remove directories emptied
+by preceding deletions. The backup preview assumes the new archive succeeds.
+
+`systemstats_purge.sh`, `brew_maintenance.sh`, `node_maintenance.sh`,
+`dev_maintenance.sh`, and `performance_optimizer.sh disk|apps` also accept
+`--dry-run`. `execute_cleanup.sh` and `google_drive_backup.sh` already default
+to preview; they require `--yes` and `--run`, respectively, to apply changes.
+An explicit `--dry-run` wins over those flags in either order. Scheduled jobs
+keep their existing live defaults and protection rules.
+
+Live deletion records distinguish success, failure, and incomplete scans. They
+escape filenames so spaces and control characters stay in one record. Look in
+the job's maintenance log or command output. These logs include local paths;
+review them before sharing. See the [approval boundaries and recovery
+notes](../docs/destructive-automation-safety.md).
+
+Unattended privileged operations use `sudo -n` rather than prompting. If a
+launchd domain's status cannot be read, the service monitor reports the skip
+and does not try to change services in that domain.
 
 ## 📊 System Status
 
@@ -242,6 +268,14 @@ maintenance/
 ## ⚙️ Configuration
 
 ### Main Configuration (`conf/config.env`)
+
+`config.env` runs as shell code. Use a readable regular file (not a symlink),
+owned by the running user or root, with no group/other write bits (for example
+`0600` or `0644`). Its containing directory must also be a real directory
+owned by the running user or root and not writable by group/other. A missing
+optional configuration uses defaults; an unsafe one aborts the job. Keep the
+installation, parent directories, and any ACLs trusted. In particular, do not
+run a user-writable installation as root.
 
 Key settings you can customize:
 

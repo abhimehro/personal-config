@@ -54,26 +54,15 @@ if [[ $DRY_RUN -eq 0 && $YES -ne 1 ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# SECURITY: common.sh sources config.env which sets DRY_RUN=0; keep our CLI gate.
-__execute_cleanup_dry_run="$DRY_RUN"
-COMMON_CANDIDATES=(
-	"${SCRIPT_DIR}/../lib/common.sh"
-	"${HOME}/Library/Maintenance/lib/common.sh"
-	"${HOME}/Scripts/maintenance/common.sh"
-)
-COMMON_LOADED=0
-for candidate in "${COMMON_CANDIDATES[@]}"; do
-	if [[ -f $candidate ]]; then
-		# shellcheck disable=SC1090
-		source "$candidate"
-		COMMON_LOADED=1
-		break
-	fi
-done
-DRY_RUN="$__execute_cleanup_dry_run"
-
-if [[ $COMMON_LOADED -eq 1 ]] && declare -F log_file_init >/dev/null 2>&1; then
-	log_file_init "execute_cleanup"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+# Common logging initializes directories, so never load it during preview.
+if destructive_is_live; then
+	__execute_cleanup_dry_run="$DRY_RUN"
+	# shellcheck source=maintenance/lib/common.sh
+	source "$SCRIPT_DIR/../lib/common.sh"
+	DRY_RUN="$__execute_cleanup_dry_run"
+	destructive_setup_logging "$LOG_DIR/execute_cleanup.log"
 fi
 
 percent_used() {
@@ -104,17 +93,8 @@ safe_remove() {
 		# SECURITY: failed/partial `du` must not leave multi-line size_before.
 		size_before=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size_before=0
 		[[ $size_before =~ ^[0-9]+$ ]] || size_before=0
-		if [[ $DRY_RUN -eq 1 ]]; then
-			echo "[DRY RUN] Would remove $desc (${size_before}KB)"
+		if destructive_remove -rf "$path"; then
 			total_freed=$((total_freed + size_before))
-			return 0
-		fi
-		echo -n "🗑️  $desc..."
-		if rm -rf "$path" 2>/dev/null; then
-			echo " ✅ (${size_before}KB freed)"
-			total_freed=$((total_freed + size_before))
-		else
-			echo " ❌ (failed)"
 		fi
 	else
 		echo "ℹ️  $desc: not found"
@@ -151,64 +131,15 @@ fi
 
 echo ""
 echo "4. Clearing temporary files:"
-temp_freed=0
-# SECURITY: NUL-delimit discovery/sizing/delete so spaces/apostrophes do not
-# break preview under set -euo pipefail (bash 3.2-safe; no mapfile).
 for temp_dir in "${TMPDIR:-/tmp}" "/tmp"; do
-	if [[ -d $temp_dir ]]; then
-		temp_size=0
-		file_count=0
-		while IFS= read -r -d '' path; do
-			size=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size=0
-			[[ $size =~ ^[0-9]+$ ]] || size=0
-			temp_size=$((temp_size + size))
-			file_count=$((file_count + 1))
-		done < <(find "$temp_dir" -type f -user "$(whoami)" -mtime +0 -print0 2>/dev/null || true)
-
-		if [[ $file_count -gt 0 ]]; then
-			if [[ $DRY_RUN -eq 1 ]]; then
-				echo "[DRY RUN] Would remove ${file_count} temporary file(s) (~${temp_size}KB) in $temp_dir"
-			else
-				find "$temp_dir" -type f -user "$(whoami)" -mtime +0 -print0 2>/dev/null |
-					xargs -0 rm -f 2>/dev/null || true
-				echo "🗑️  Temporary files: ✅ (${temp_size}KB freed)"
-			fi
-			temp_freed=$((temp_freed + temp_size))
-		fi
-	fi
+	[[ -d $temp_dir ]] || continue
+	destructive_find_delete "$temp_dir" -type f -user "$EUID" -mtime +0 >/dev/null
 done
-
-if ((temp_freed == 0)); then
-	echo "ℹ️  No temporary files to clean"
-fi
 
 echo ""
 echo "5. Clearing old logs:"
-log_freed=0
-if [[ -d "${HOME}/Library/Logs" ]]; then
-	log_size=0
-	file_count=0
-	while IFS= read -r -d '' path; do
-		size=$(du -sk "$path" 2>/dev/null | awk 'NF {print $1; exit}') || size=0
-		[[ $size =~ ^[0-9]+$ ]] || size=0
-		log_size=$((log_size + size))
-		file_count=$((file_count + 1))
-	done < <(find "${HOME}/Library/Logs" -name "*.log" -mtime +7 -print0 2>/dev/null || true)
-
-	if [[ $file_count -gt 0 ]]; then
-		if [[ $DRY_RUN -eq 1 ]]; then
-			echo "[DRY RUN] Would remove ${file_count} old log file(s) (~${log_size}KB)"
-		else
-			find "${HOME}/Library/Logs" -name "*.log" -mtime +7 -print0 2>/dev/null |
-				xargs -0 rm -f 2>/dev/null || true
-			echo "🗑️  Old log files: ✅ (${log_size}KB freed)"
-		fi
-		log_freed=$log_size
-	fi
-fi
-
-if ((log_freed == 0)); then
-	echo "ℹ️  No old log files to clean"
+if [[ -d $HOME/Library/Logs ]]; then
+	destructive_find_delete "$HOME/Library/Logs" -type f -name "*.log" -mtime +7 >/dev/null
 fi
 
 echo ""
@@ -230,10 +161,10 @@ if [[ $DRY_RUN -eq 1 ]]; then
 	echo "[DRY RUN] Would flush DNS cache (dscacheutil / mDNSResponder)"
 else
 	echo -n "🌐 Clearing DNS cache..."
-	if sudo dscacheutil -flushcache >/dev/null 2>&1 && sudo killall -HUP mDNSResponder >/dev/null 2>&1; then
+	if sudo -n dscacheutil -flushcache >/dev/null 2>&1 && sudo -n killall -HUP mDNSResponder >/dev/null 2>&1; then
 		echo " ✅"
 	else
-		echo " ⏰ (requires admin privileges - run manually if needed)"
+		echo " ⏰ (skipped or incomplete: non-interactive sudo unavailable or command failed)"
 	fi
 fi
 
@@ -248,13 +179,11 @@ saved=0
 if ((DISK_BEFORE > DISK_AFTER)); then
 	saved=$((DISK_BEFORE - DISK_AFTER))
 	echo "✅ Total space freed: ${saved}% of disk"
-else
-	echo "ℹ️  System was already quite clean"
 fi
 
 total_mb=$((total_freed / 1024))
 if ((total_mb > 0)); then
-	echo "📁 Files removed (or previewed): ~${total_mb}MB"
+	echo "📁 Estimated size of selected caches: ~${total_mb}MB"
 fi
 
 if [[ $DRY_RUN -eq 1 ]]; then
