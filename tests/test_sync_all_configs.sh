@@ -94,8 +94,10 @@ REAL_PERL="$(command -v perl)"
 RACE_LINK="$HOME/.config/starship.toml"
 cat >"$mock_bin/perl" <<'STUB'
 #!/usr/bin/env bash
-dest="${!#}"
-if [[ $dest == "$RACE_LINK" ]]; then
+action="${@: -4:1}"
+dest="${@: -3:1}"
+target="${@: -2:1}"
+if [[ $action == create && $dest == "$RACE_LINK" ]]; then
 	case "$RACE_MODE" in
 	wrong)
 		ln -s '/dev/null' "$dest"
@@ -104,6 +106,18 @@ if [[ $dest == "$RACE_LINK" ]]; then
 	directory) mkdir "$dest" ;;
 	failed) exit 127 ;;
 	occupied) printf 'new config\n' >"$dest" ;;
+	vanished)
+		"$REAL_PERL" "$@" || exit $?
+		mv "$target" "$target.moved"
+		exit
+		;;
+	replaced)
+		"$REAL_PERL" "$@" || exit $?
+		# The new link has the same owner and target, but a different inode.
+		ln -s "$target" "$dest.competing"
+		mv "$dest.competing" "$dest"
+		exit
+		;;
 	esac
 fi
 exec "$REAL_PERL" "$@"
@@ -134,6 +148,12 @@ RACE_MODE=failed
 expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
 [[ ! -L $RACE_LINK ]]
 grep -Fxq 'original config' "$RACE_LINK"
+RACE_MODE=vanished
+expect_failure 'Expected a readable file target' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fq 'Restored original config' "$out"
+[[ ! -L $RACE_LINK ]]
+grep -Fxq 'original config' "$RACE_LINK"
+mv "$REPO_ROOT/configs/ssh/config.moved" "$REPO_ROOT/configs/ssh/config"
 RACE_MODE=occupied
 expect_failure 'original saved at' env PATH="$mock_bin:$PATH" "$ssh_sync"
 grep -Fxq 'new config' "$RACE_LINK"
@@ -146,6 +166,11 @@ RACE_LINK="$HOME/.ssh/agent.toml"
 RACE_MODE=failed
 expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
 [[ $(readlink "$RACE_LINK") == prior-agent.toml ]]
+RACE_MODE=replaced
+expect_failure 'Symlink changed after creation' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fq 'original saved at' "$out"
+[[ $(readlink "$RACE_LINK") == "$REPO_ROOT/configs/ssh/agent.toml" ]]
+[[ $(readlink "$HOME/.ssh"/agent.toml.broken.*) == prior-agent.toml ]]
 
 OWNER_TEST_LINK="$HOME/.ssh/config"
 expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$ssh_sync"
@@ -155,6 +180,7 @@ expect_failure 'Expected a readable file target' "$ssh_sync"
 zsh_sync="$repo_root/scripts/sync_zsh_config.sh"
 printf 'export EDITOR=vi\n' >"$HOME/.zshrc"
 RACE_LINK="$HOME/.zshrc"
+RACE_MODE=failed
 expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$zsh_sync"
 [[ ! -L $HOME/.zshrc ]]
 grep -Fxq 'export EDITOR=vi' "$HOME/.zshrc"

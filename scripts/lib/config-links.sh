@@ -48,12 +48,42 @@ config_verify_link() {
 	fi
 }
 
-config_create_link() {
-	local link="$1" target="$2" kind="$3"
-	# Use symlink(2) via system Perl: unlike ln(1) on macOS, it cannot create
-	# a link *inside* a directory that appeared at the destination.
-	perl -e 'symlink($ARGV[0], $ARGV[1]) or die "Cannot create config symlink: $!\n"' -- "$target" "$link" || return 1
-	config_verify_link "$link" "$target" "$kind"
+config_created_link() {
+	local action="$1" link="$2" target="$3" receipt="${4:-}"
+	# symlink(2) never interprets a directory at the destination as a container.
+	# Record the link itself immediately, not the referent. High-resolution ctime
+	# helps distinguish a replacement even if the filesystem reuses its inode.
+	perl -MFcntl=S_ISLNK -MTime::HiRes=lstat -e '
+		sub link_identity {
+			my @meta = lstat($_[0]);
+			return unless @meta && S_ISLNK($meta[2]) && $meta[4] == $>;
+			return join(":", @meta[4, 0, 1], sprintf("%.9f", $meta[10]));
+		}
+		sub link_receipt {
+			my ($link, $target) = @_;
+			my $before = link_identity($link);
+			return unless defined($before);
+			my $actual = readlink($link);
+			return unless defined($actual) && $actual eq $target;
+			my $after = link_identity($link);
+			return unless defined($after) && $after eq $before;
+			return $after;
+		}
+		my ($action, $link, $target, $receipt) = @ARGV;
+		if ($action eq "create") {
+			symlink($target, $link) or die "Cannot create config symlink: $!\n";
+			my $created = link_receipt($link, $target);
+			print $created if defined($created);
+			exit 0;
+		}
+		my $current = link_receipt($link, $target);
+		exit 1 unless defined($current) && $current eq $receipt;
+		if ($action eq "remove") {
+			unlink($link) or die "Cannot remove failed config symlink: $!\n";
+		} elsif ($action ne "match") {
+			die "Unknown config symlink action\n";
+		}
+	' -- "$action" "$link" "$target" "$receipt"
 }
 
 config_require_perl() {
@@ -84,7 +114,7 @@ config_move_to_free_path() {
 
 config_sync_link() {
 	local link="$1" target="$2" kind="$3" perms="${4:-}" backup_tag="${5:-backup}"
-	local actual='' backup='' dry_run="${DRY_RUN:-0}"
+	local actual='' backup='' dry_run="${DRY_RUN:-0}" created
 	config_require_target "$target" "$kind" || return 1
 	if [[ -L $link ]]; then
 		actual=$(config_read_owned_link "$link" && printf '.') || return 1
@@ -129,17 +159,26 @@ config_sync_link() {
 		printf '[DRY RUN] Would create symlink: %s -> %s\n' "$link" "$target"
 		return 0
 	fi
-	if ! config_create_link "$link" "$target" "$kind"; then
-		if [[ -n $backup ]]; then
-			if config_move_to_free_path "$backup" "$link"; then
-				printf 'Restored original config: %s\n' "$link" >&2
-			elif [[ -e $backup || -L $backup ]]; then
-				printf 'ERROR: Could not restore %s without overwriting it; original saved at %s\n' "$link" "$backup" >&2
+	if created=$(config_created_link create "$link" "$target"); then
+		if config_verify_link "$link" "$target" "$kind"; then
+			if config_created_link match "$link" "$target" "$created"; then
+				printf 'OK: Created %s -> %s\n' "$link" "$target"
+				return 0
 			fi
+			printf 'ERROR: Symlink changed after creation: %s\n' "$link" >&2
 		fi
-		return 1
+		# Verification can fail even after symlink(2) succeeds (e.g. the target
+		# disappeared). Remove only our link, then let no-clobber restore run.
+		config_created_link remove "$link" "$target" "$created" || true
 	fi
-	printf 'OK: Created %s -> %s\n' "$link" "$target"
+	if [[ -n $backup ]]; then
+		if config_move_to_free_path "$backup" "$link"; then
+			printf 'Restored original config: %s\n' "$link" >&2
+		elif [[ -e $backup || -L $backup ]]; then
+			printf 'ERROR: Could not restore %s without overwriting it; original saved at %s\n' "$link" "$backup" >&2
+		fi
+	fi
+	return 1
 }
 
 config_prepare_ssh_dirs() {

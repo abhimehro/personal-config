@@ -10,6 +10,8 @@ link ownership and target state before use, and verify exact-path creation.
   generated and static plists.
 - [x] Preserve the active path on failed replacement and prove rollback never
   overwrites a new destination (AO review).
+- [x] Restore the prior entry if the newly created link fails verification,
+  without removing a competing entry (AO re-review).
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
