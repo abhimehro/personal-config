@@ -34,6 +34,7 @@ ENHANCEMENTS_FILE="$REPO_ROOT/configs/.zshrc.enhancements.md"
 # Options
 CREATE_SYMLINK=1
 EXTRACT_ONLY=0
+DRY_RUN=0
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -112,6 +113,10 @@ if [[ -n $link_target ]]; then
 	fi
 fi
 
+if [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && $ALREADY_SYNCED -eq 0 ]]; then
+	config_require_perl
+fi
+
 # =============================================================================
 # Step 1: Backup existing repo .zshrc (if exists)
 # =============================================================================
@@ -141,25 +146,12 @@ fi
 # Step 3: Create symlink (unless --no-symlink or --extract-only)
 # =============================================================================
 if [[ $CREATE_SYMLINK -eq 1 ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	# Remove existing file/symlink
-	if [[ -e $LOCAL_ZSHRC ]] || [[ -L $LOCAL_ZSHRC ]]; then
-		# Only backup if it's a regular file (not already a symlink)
-		if [[ ! -L $LOCAL_ZSHRC ]]; then
-			backup_path="${LOCAL_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S)"
-			log "Backing up local .zshrc to: $backup_path"
-			mv "$LOCAL_ZSHRC" "$backup_path"
-		else
-			if [[ $(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') != "$link_target" ]]; then
-				error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
-				exit 1
-			fi
-			rm "$LOCAL_ZSHRC"
-		fi
+	if [[ -n $link_target || -L $LOCAL_ZSHRC ]] &&
+		[[ $(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') != "$link_target" ]]; then
+		error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
+		exit 1
 	fi
-
-	log "Creating symlink: $LOCAL_ZSHRC -> $REPO_ZSHRC"
-	config_create_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
-	success "Symlink created"
+	config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 fi
 
 # =============================================================================

@@ -56,47 +56,89 @@ config_create_link() {
 	config_verify_link "$link" "$target" "$kind"
 }
 
+config_require_perl() {
+	if ! command -v perl >/dev/null; then
+		printf 'ERROR: Perl is required to create config symlinks.\n' >&2
+		return 1
+	fi
+}
+
+config_move_to_free_path() {
+	local source="$1" destination="$2" identity
+	# Do not replace a competing entry (including a dangling symlink).
+	identity=$(config_link_identity "$source") || return 1
+	[[ ! -e $destination && ! -L $destination ]] || return 1
+	if [[ $(uname -s) == Darwin ]]; then
+		mv -nh "$source" "$destination" || return 1
+	else
+		mv -nT "$source" "$destination" || return 1
+	fi
+	# mv -n may report success when it skipped the move. BSD mv may also
+	# treat a newly appeared directory as a container; require the exact path.
+	[[ ! -e $source && ! -L $source ]] || return 1
+	if [[ $(config_link_identity "$destination") != "$identity" ]]; then
+		printf 'ERROR: Move did not reach exact path; inspect %s and %s\n' "$source" "$destination" >&2
+		return 1
+	fi
+}
+
 config_sync_link() {
 	local link="$1" target="$2" kind="$3" perms="${4:-}" backup_tag="${5:-backup}"
-	local actual='' backup dry_run="${DRY_RUN:-0}"
+	local actual='' backup='' dry_run="${DRY_RUN:-0}"
 	config_require_target "$target" "$kind" || return 1
 	if [[ -L $link ]]; then
 		actual=$(config_read_owned_link "$link" && printf '.') || return 1
 	fi
-	if [[ -n $perms && $dry_run == 0 ]]; then
-		# Never chmod through the link, which could have been replaced.
-		chmod "$perms" "$target" || return 1
-	fi
 	if [[ $actual == "$target"$'\n.' ]]; then
 		config_verify_link "$link" "$target" "$kind" || return 1
+		if [[ -n $perms && $dry_run == 0 ]]; then
+			chmod "$perms" "$target" || return 1
+		fi
 		printf 'OK: %s symlink is intact\n' "$link"
 		return 0
 	fi
-	if [[ -n $actual ]]; then
-		if [[ $dry_run == 1 ]]; then
-			printf '[DRY RUN] Would replace symlink: %s\n' "$link"
-		else
-			[[ $(config_read_owned_link "$link" && printf '.') == "$actual" ]] || return 1
-			rm "$link" || return 1
+	if [[ $dry_run == 0 ]]; then
+		config_require_perl || return 1
+		mkdir -p "${link%/*}" || return 1
+		# Never chmod through the link, which could have been replaced.
+		if [[ -n $perms ]]; then
+			chmod "$perms" "$target" || return 1
 		fi
-	elif [[ -e $link ]]; then
-		backup="${link}.${backup_tag}.$(date +%Y%m%d_%H%M%S)"
-		if [[ -e $backup || -L $backup ]]; then
-			printf 'ERROR: Refusing to overwrite backup: %s\n' "$backup" >&2
+	fi
+	if [[ -n $actual ]]; then
+		if [[ $(config_read_owned_link "$link" && printf '.') != "$actual" ]]; then
+			printf 'ERROR: Symlink changed during sync: %s\n' "$link" >&2
 			return 1
 		fi
+	elif [[ -L $link ]]; then
+		printf 'ERROR: Symlink appeared during sync: %s\n' "$link" >&2
+		return 1
+	fi
+	if [[ -n $actual || -e $link ]]; then
+		backup="${link}.${backup_tag}.$(date +%Y%m%d_%H%M%S)"
 		if [[ $dry_run == 1 ]]; then
 			printf '[DRY RUN] Would back up %s to %s\n' "$link" "$backup"
+		elif config_move_to_free_path "$link" "$backup"; then
+			printf 'OK: Backed up %s to %s\n' "$link" "$backup"
 		else
-			mv -v "$link" "$backup" || return 1
+			printf 'ERROR: Could not back up %s to %s without overwriting it\n' "$link" "$backup" >&2
+			return 1
 		fi
 	fi
 	if [[ $dry_run == 1 ]]; then
 		printf '[DRY RUN] Would create symlink: %s -> %s\n' "$link" "$target"
 		return 0
 	fi
-	mkdir -p "${link%/*}" || return 1
-	config_create_link "$link" "$target" "$kind" || return 1
+	if ! config_create_link "$link" "$target" "$kind"; then
+		if [[ -n $backup ]]; then
+			if config_move_to_free_path "$backup" "$link"; then
+				printf 'Restored original config: %s\n' "$link" >&2
+			elif [[ -e $backup || -L $backup ]]; then
+				printf 'ERROR: Could not restore %s without overwriting it; original saved at %s\n' "$link" "$backup" >&2
+			fi
+		fi
+		return 1
+	fi
 	printf 'OK: Created %s -> %s\n' "$link" "$target"
 }
 

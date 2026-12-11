@@ -1,5 +1,16 @@
 # Lessons Learned
 
+## Config link replacements must preserve the active config
+
+**Pattern:** Config sync backed up a working config before invoking its new
+link creator. A creator failure left the active path absent and made consumers
+such as SSH fall back to defaults.
+
+**Rule:** Check the creator before modifying an active path, keep the old
+config recoverable, and restore it only when the destination is still free.
+Test failure with an existing config and with a destination appearing during
+replacement, not only on a fresh install.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

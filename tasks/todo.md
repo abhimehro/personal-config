@@ -8,6 +8,8 @@ link ownership and target state before use, and verify exact-path creation.
 - [x] Set compatible launchd policies in active plists and the maintenance generator.
 - [x] Verify real sync with a temporary home, exercise failure cases, and check
   generated and static plists.
+- [x] Preserve the active path on failed replacement and prove rollback never
+  overwrites a new destination (AO review).
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)

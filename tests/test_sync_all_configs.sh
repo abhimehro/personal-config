@@ -96,11 +96,15 @@ cat >"$mock_bin/perl" <<'STUB'
 #!/usr/bin/env bash
 dest="${!#}"
 if [[ $dest == "$RACE_LINK" ]]; then
-	if [[ $RACE_MODE == wrong ]]; then
+	case "$RACE_MODE" in
+	wrong)
 		ln -s '/dev/null' "$dest"
 		exit 0
-	fi
-	mkdir "$dest"
+		;;
+	directory) mkdir "$dest" ;;
+	failed) exit 127 ;;
+	occupied) printf 'new config\n' >"$dest" ;;
+	esac
 fi
 exec "$REAL_PERL" "$@"
 STUB
@@ -120,6 +124,29 @@ cp "$repo_root/scripts/sync_ssh_config.sh" "$REPO_ROOT/scripts/"
 cp "$repo_root/scripts/lib/config-links.sh" "$REPO_ROOT/scripts/lib/"
 ssh_sync="$REPO_ROOT/scripts/sync_ssh_config.sh"
 "$ssh_sync" >"$out"
+
+# An existing file or symlink is restored on failure. If another writer
+# occupies the name first, keep the new entry and leave the backup recoverable.
+RACE_LINK="$HOME/.ssh/config"
+unlink "$RACE_LINK"
+printf 'original config\n' >"$RACE_LINK"
+RACE_MODE=failed
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
+[[ ! -L $RACE_LINK ]]
+grep -Fxq 'original config' "$RACE_LINK"
+RACE_MODE=occupied
+expect_failure 'original saved at' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fxq 'new config' "$RACE_LINK"
+grep -Fxq 'original config' "$HOME/.ssh"/config.broken.*
+unlink "$RACE_LINK"
+ln -s "$REPO_ROOT/configs/ssh/config" "$RACE_LINK"
+unlink "$HOME/.ssh/agent.toml"
+ln -s 'prior-agent.toml' "$HOME/.ssh/agent.toml"
+RACE_LINK="$HOME/.ssh/agent.toml"
+RACE_MODE=failed
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
+[[ $(readlink "$RACE_LINK") == prior-agent.toml ]]
+
 OWNER_TEST_LINK="$HOME/.ssh/config"
 expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$ssh_sync"
 mv "$REPO_ROOT/configs/ssh/config" "$test_dir/ssh-config"
@@ -127,6 +154,10 @@ expect_failure 'Expected a readable file target' "$ssh_sync"
 
 zsh_sync="$repo_root/scripts/sync_zsh_config.sh"
 printf 'export EDITOR=vi\n' >"$HOME/.zshrc"
+RACE_LINK="$HOME/.zshrc"
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$zsh_sync"
+[[ ! -L $HOME/.zshrc ]]
+grep -Fxq 'export EDITOR=vi' "$HOME/.zshrc"
 "$zsh_sync" >"$out"
 [[ $(readlink "$HOME/.zshrc") == "$REPO_ROOT/configs/.zshrc" ]]
 OWNER_TEST_LINK="$HOME/.zshrc"

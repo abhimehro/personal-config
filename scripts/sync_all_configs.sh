@@ -63,6 +63,9 @@ cd "$REPO_ROOT"
 
 # shellcheck source=scripts/lib/config-links.sh
 source "$SCRIPT_DIR/lib/config-links.sh"
+if [[ $DRY_RUN -eq 0 ]]; then
+	config_require_perl
+fi
 
 echo "=========================================="
 echo "Syncing Configuration Files to Home Directory"

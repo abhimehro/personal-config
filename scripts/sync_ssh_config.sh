@@ -11,6 +11,7 @@ expected_agent="$REPO_ROOT/configs/ssh/agent.toml"
 verify="$REPO_ROOT/scripts/verify_ssh_config.sh"
 DRY_RUN=0
 
+config_require_perl
 config_require_target "$expected_config" file
 config_require_target "$expected_agent" file
 config_prepare_ssh_dirs
