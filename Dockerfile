@@ -1,8 +1,9 @@
 # Multi-stage build for personal-config repository
 # Optimized for shell scripting, testing, and configuration management
 
+# Pin the image index, not an architecture-specific manifest.
 # Stage 1: Builder - Install all dependencies
-FROM ubuntu:24.04 AS builder
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS builder
 
 WORKDIR /workspace
 
@@ -30,6 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     openssh-client \
     # Development tools
     build-essential \
+    hyperfine \
     ca-certificates \
     # Utilities
     jq \
@@ -40,19 +42,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     less \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python testing dependencies
-RUN python3 -m pip install --no-cache-dir \
-    unittest-xml-reporting \
-    pytest \
-    pytest-cov
+# Keep pip-managed tools out of Ubuntu's externally managed system Python.
+COPY requirements.txt requirements-docker.txt ./
+RUN python3 -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir -r requirements-docker.txt \
+    && /opt/venv/bin/python -m pip check
 
-# Install additional tools for benchmarking (optional in production, include for testing)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    hyperfine \
-    && rm -rf /var/lib/apt/lists/*
-
-# Stage 2: Runtime - Minimal production image
-FROM ubuntu:24.04
+# Stage 2: Runtime - Tools needed by the Compose services
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS runtime
 
 WORKDIR /app
 
@@ -78,15 +75,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     yq \
     sudo \
+    # Tools invoked by the Compose test, lint, and benchmark services
+    git \
+    make \
+    shellcheck \
+    hyperfine \
     # Essential tools
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python runtime dependencies (from requirements if available)
-RUN python3 -m pip install --no-install-recommends --no-cache-dir \
-    unittest-xml-reporting \
-    pytest \
-    pytest-cov || true
+# Both stages use the same Ubuntu base and Python ABI.
+COPY --from=builder /opt/venv /opt/venv
 
 # Copy entire project
 COPY . /app/
@@ -108,7 +107,7 @@ RUN mkdir -p /app/logs /app/data /app/reports && \
 USER scriptuser
 
 # Set environment variables
-ENV PATH="/home/scriptuser/.local/bin:/app/scripts:/app/bin:${PATH}" \
+ENV PATH="/opt/venv/bin:/home/scriptuser/.local/bin:/app/scripts:/app/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     SHELL=/bin/bash
 

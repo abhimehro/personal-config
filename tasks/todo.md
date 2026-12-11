@@ -1,3 +1,12 @@
+# Issue #843 — Docker and dependency reproducibility
+
+- [x] Keep the npm lockfile and verify a clean install and moderate-level audit.
+- [x] Pin the official Ubuntu multi-platform index and align Compose tags.
+- [x] Install pinned Python dependencies in Docker and GitHub Actions without
+      modifying Ubuntu's system Python.
+- [x] Verify Compose overrides, workflow syntax, and Python dependency pins.
+- [ ] Confirm `docker build --check` in CI; the local Docker socket is restricted.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

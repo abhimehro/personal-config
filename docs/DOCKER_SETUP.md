@@ -55,7 +55,10 @@ docker compose run --rm ssh-test
 
 ## Image Details
 
-- **Base**: Ubuntu 24.04 (minimal security updates)
+- **Base**: Ubuntu 24.04 pinned to the official multi-platform image index.
+  Update the digest in both Dockerfiles together after checking that the new
+  index includes `linux/amd64` and `linux/arm64`:
+  `docker buildx imagetools inspect ubuntu:24.04`.
 - **Tools Included**:
   - Shell: bash, zsh, fish
   - Python 3 with pytest
@@ -64,6 +67,12 @@ docker compose run --rm ssh-test
 
 - **Size**: ~371MB compressed
 - **User**: `scriptuser` (non-root for security)
+
+Docker installs `requirements-docker.txt` (including `requirements.txt`) into
+an isolated Python virtual environment. GitHub Actions uses
+`requirements-ci.txt` as constraints for its Python scanners and linters, so
+each job only installs the tools it needs. Ubuntu packages installed with
+`apt` still track the distribution repositories.
 
 ## Volume Mounts
 
@@ -74,7 +83,16 @@ docker compose run --rm ssh-test
 
 ## Environment Variables
 
-Set in docker-compose.yml:
+Compose uses `personal-config:dev` by default. To use a different local image
+tag, set `IMAGE_TAG` when building and running the services:
+
+```bash
+export IMAGE_TAG=my-branch
+docker compose build
+docker compose run --rm dev
+```
+
+Container environment defaults in `docker-compose.yml`:
 
 - `LOG_LEVEL=INFO` (dev), `DEBUG` (test)
 - `PYTHONUNBUFFERED=1`
@@ -90,20 +108,21 @@ docker compose run --rm -e LOG_LEVEL=DEBUG dev
 ### Build locally
 
 ```bash
-docker build -t personal-config:latest -f Dockerfile .
+docker build --check .
+docker build -t "personal-config:${IMAGE_TAG:-dev}" .
 ```
 
 ### Build for multiple platforms (requires buildx)
 
 ```bash
-docker buildx build -t personal-config:latest --platform linux/amd64,linux/arm64 .
+docker buildx build -t "personal-config:${IMAGE_TAG:-dev}" --platform linux/amd64,linux/arm64 .
 ```
 
 ### Push to registry
 
 ```bash
-docker tag personal-config:latest myregistry/personal-config:latest
-docker push myregistry/personal-config:latest
+docker tag "personal-config:${IMAGE_TAG:-dev}" "myregistry/personal-config:${IMAGE_TAG:-dev}"
+docker push "myregistry/personal-config:${IMAGE_TAG:-dev}"
 ```
 
 ## Best Practices Applied
