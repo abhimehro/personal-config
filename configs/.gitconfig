@@ -4,12 +4,12 @@
 	signingkey = key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJoWdkOM4r8DcuM2m0Q5bCYamjwJHVw7gm98v5liGpvr GitHub SSH Key
 [commit]
 	gpgsign = true
-	template = /Users/speedybee/.config/git/commit-template.personal-config.txt
+	template = ~/.config/git/commit-template.personal-config.txt
 [core]
-	excludesfile = /Users/speedybee/.gitignore_global
+	excludesfile = ~/.gitignore_global
 	pager = delta
-	hooksPath = /Users/speedybee/.sonar/sonarqube-cli/hooks
-	editor = /Users/speedybee/.sonar/sonarqube-cli/hooks/lrc/lrc_editor.sh
+	hooksPath = ~/.sonar/sonarqube-cli/hooks
+	editor = \"$HOME/.sonar/sonarqube-cli/hooks/lrc/lrc_editor.sh\"
 [mergetool]
 	keepBackup = true
 [gpg]
@@ -21,11 +21,9 @@
 	prune = true
 [pull]
 	rebase = true
-[maintenance]
-	repo = /Users/speedybee/dev/personal-config
 [credential "https://origin.cursor.com/git"]
 	helper = 
-	helper = !/Users/speedybee/.local/bin/origin credential-helper
+	helper = !\"$HOME/.local/bin/origin\" credential-helper
 [credential "https://origin.cursor.com"]
 	helper = 
-	helper = !/Users/speedybee/.local/bin/origin credential-helper
+	helper = !\"$HOME/.local/bin/origin\" credential-helper

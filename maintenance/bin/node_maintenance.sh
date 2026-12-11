@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-export HOME="/Users/speedybee"
+: "${HOME:?HOME must name a home directory for the current user}"
 
 # Self-contained Node.js maintenance script
 set -euo pipefail

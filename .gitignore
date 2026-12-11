@@ -314,6 +314,7 @@ configs/.config/fish/functions/*
 !configs/.config/fish/functions/*.backup
 
 # Local-only / machine-generated files
+/.nori-config.json
 media-streaming/backup/*.backup
 media-streaming/backup/rclone.conf.backup
 !media-streaming/configs/media-credentials.example

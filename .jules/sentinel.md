@@ -414,7 +414,7 @@ attacks where a local attacker can pre-create the log files as symlinks pointing
 to sensitive files. When the LaunchAgent runs, `launchd` will open the files
 following the symlink, overwriting the target files with the job's output.
 **Prevention:** Always route macOS LaunchAgent/LaunchDaemon logs to secure,
-user-owned directories (like `/Users/username/Library/Logs/`) instead of
+user-owned directories (like `~/Library/Logs/`) instead of
 world-writable directories like `/tmp`.
 
 ## 2025-03-31 - [secrets module AttributeError]

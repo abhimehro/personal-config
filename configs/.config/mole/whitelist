@@ -3,51 +3,51 @@
 # Add one pattern per line to keep items safe.
 
 # Development Workspaces & Virtual Environments
-/Users/speedybee/dev
-/Users/speedybee/dev/*
-/Users/speedybee/dev/**/venv*
-/Users/speedybee/dev/**/.venv*
-/Users/speedybee/dev/**/renv*
-/Users/speedybee/secops
-/Users/speedybee/secops/*
+~/dev
+~/dev/*
+~/dev/**/venv*
+~/dev/**/.venv*
+~/dev/**/renv*
+~/secops
+~/secops/*
 
 # Critical User Configuration & Credentials
-/Users/speedybee/.config
-/Users/speedybee/.config/*
-/Users/speedybee/.ssh
-/Users/speedybee/.ssh/*
-/Users/speedybee/.cursor
-/Users/speedybee/.cursor/*
-/Users/speedybee/.vscode
-/Users/speedybee/.vscode/*
-/Users/speedybee/.agents
-/Users/speedybee/.agents/*
-/Users/speedybee/.gemini
-/Users/speedybee/.gemini/*
+~/.config
+~/.config/*
+~/.ssh
+~/.ssh/*
+~/.cursor
+~/.cursor/*
+~/.vscode
+~/.vscode/*
+~/.agents
+~/.agents/*
+~/.gemini
+~/.gemini/*
 
 # AI / IDE / Build / System Caches
-/Users/speedybee/.cache/huggingface*
-/Users/speedybee/.gradle/caches/*
-/Users/speedybee/Library/Caches/pypoetry/virtualenvs*
-/Users/speedybee/Library/Caches/JetBrains*
-/Users/speedybee/Library/Caches/com.jetbrains.toolbox*
-/Users/speedybee/Library/Application Support/JetBrains*
-/Users/speedybee/Library/Caches/com.apple.finder
-/Users/speedybee/Library/Mobile Documents*
-/Users/speedybee/Library/Caches/com.apple.FontRegistry*
-/Users/speedybee/Library/Caches/com.apple.spotlight*
-/Users/speedybee/Library/Caches/com.apple.Spotlight*
-/Users/speedybee/Library/Caches/CloudKit*
+~/.cache/huggingface*
+~/.gradle/caches/*
+~/Library/Caches/pypoetry/virtualenvs*
+~/Library/Caches/JetBrains*
+~/Library/Caches/com.jetbrains.toolbox*
+~/Library/Application Support/JetBrains*
+~/Library/Caches/com.apple.finder
+~/Library/Mobile Documents*
+~/Library/Caches/com.apple.FontRegistry*
+~/Library/Caches/com.apple.spotlight*
+~/Library/Caches/com.apple.Spotlight*
+~/Library/Caches/CloudKit*
 
 # User Logs
 # Mole sweeps every child of ~/Library/Logs with no age filter, so partial
 # retention is not possible: either the whole tree survives or none of it does.
 # The tree is ~6.5 MB, which is negligible against the diagnostic value of
 # GitNexus auto-sync cycle logs, launchd stdout/stderr, and backup logs.
-/Users/speedybee/Library/Logs
+~/Library/Logs
 
 # SonarQube CLI state (global git hooks installed by `sonar integrate git`,
 # logs, user data). Not a cache: wiping it breaks global core.hookspath
 # secret-scanning (observed 2026-11-21). Also removed from dev.sh clean_dev_cicd.
-/Users/speedybee/.sonar
-/Users/speedybee/.sonar/*
+~/.sonar
+~/.sonar/*

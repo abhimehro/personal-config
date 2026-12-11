@@ -28,7 +28,7 @@ if [[ -f "$HOME/.config/op/plugins.sh" ]]; then
 fi
 
 # Octopus CLI
-export PATH="/Users/speedybee/.octopus/bin:$PATH"
+export PATH="$HOME/.octopus/bin:$PATH"
 
 # ============================================
 # Proton Pass SSH Agent (auto-select when alive)

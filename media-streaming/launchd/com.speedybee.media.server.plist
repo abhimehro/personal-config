@@ -7,16 +7,16 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/media-streaming/scripts/media-server-daemon.sh</string>
+        <string>@REPO_ROOT@/media-streaming/scripts/media-server-daemon.sh</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/media-server.log</string>
+    <string>@HOME@/Library/Logs/media-server.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/media-server-error.log</string>
+    <string>@HOME@/Library/Logs/media-server-error.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

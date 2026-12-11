@@ -14,7 +14,8 @@
 #   bootstrap <plist>` (loads the job), then `kickstart` to force-run now.
 #   bootstrap is required because bootout removes the job from the domain, and
 #   only bootstrap reliably re-adds it.
-# - On next login RunAtLoad also brings the stack back up normally.
+# - launchd can start RunAtLoad jobs on the next login. Use `off` to clear the
+#   suspension marker so sync-launchagents can also start missing jobs again.
 # - Safe to run repeatedly; each step is idempotent.
 set -uo pipefail
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
@@ -28,6 +29,8 @@ AGENTS=(
 )
 
 DOMAIN="gui/$(id -u)"
+# Shared with sync-launchagents.sh. An unloaded job alone does not mean Gaming Mode.
+readonly SUSPENSION_DIR="$HOME/.local/state/sync-launchagents/gaming-mode.suspended"
 
 log() { echo "[$(date +%Y-%m-%d\ %H:%M:%S)] $*"; }
 
@@ -54,6 +57,10 @@ current_state() {
 }
 
 stop_stack() {
+	if ! mkdir -p "$SUSPENSION_DIR"; then
+		log "Cannot record Gaming Mode suspension" >&2
+		return 1
+	fi
 	log "Gaming Mode ON, suspending media stack..."
 	local a
 	for a in "${AGENTS[@]}"; do
@@ -71,6 +78,10 @@ stop_stack() {
 }
 
 start_stack() {
+	if [[ -d $SUSPENSION_DIR ]] && ! rmdir "$SUSPENSION_DIR"; then
+		log "Cannot clear Gaming Mode suspension" >&2
+		return 1
+	fi
 	log "Gaming Mode OFF, restoring media stack..."
 	local i a plist
 	local reversed=()
@@ -95,7 +106,7 @@ show_status() {
 	local a state
 	for a in "${AGENTS[@]}"; do
 		if ! agent_in_domain "$a"; then
-			state="off (suspended)"
+			state="not loaded"
 		elif agent_running "$a"; then
 			state="RUNNING"
 		else
@@ -104,10 +115,10 @@ show_status() {
 		printf "   %-40s %s\n" "$a" "$state"
 	done
 	echo ""
-	if [ "$(current_state)" = "up" ]; then
-		echo "Overall: media stack is UP (gaming mode OFF)"
+	if [[ -d $SUSPENSION_DIR ]]; then
+		echo "Gaming Mode ON (media stack: $(current_state))"
 	else
-		echo "Overall: media stack is DOWN (gaming mode ON)"
+		echo "Gaming Mode OFF (media stack: $(current_state))"
 	fi
 }
 
@@ -117,7 +128,7 @@ main() {
 	off) start_stack ;;
 	status) show_status ;;
 	toggle)
-		if [ "$(current_state)" = "up" ]; then stop_stack; else start_stack; fi
+		if [[ -d $SUSPENSION_DIR || $(current_state) == "down" ]]; then start_stack; else stop_stack; fi
 		;;
 	*)
 		echo "Usage: gaming-mode [on|off|status]"

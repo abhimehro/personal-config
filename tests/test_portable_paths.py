@@ -1,0 +1,357 @@
+"""Regression tests for the path guard and LaunchAgent installation."""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECKER = ROOT / "scripts/check-personal-paths.sh"
+RENDERER = ROOT / "scripts/render_launchagent.py"
+SYNC = "media-streaming/scripts/sync-launchagents.sh"
+MEDIA_LABEL = "com.speedybee.media.renamer"
+SYNC_LABEL = "com.speedybee.sync-launchagents"
+MEDIA_TEMPLATE = Path(f"media-streaming/launchd/{MEDIA_LABEL}.plist")
+SYNC_TEMPLATE = Path(f"launch-agents/{SYNC_LABEL}.plist")
+MAC_HOME_PREFIX = "/" + "Users/"
+
+
+class PersonalPathGuardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.repo = Path(scratch.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+
+    def scan(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", str(CHECKER), *args],
+            cwd=cwd or self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_scans_index_not_unstaged_content_and_reports_only_location(self) -> None:
+        notes = self.repo / "notes\n2026.md"
+        notes.write_text(MAC_HOME_PREFIX + "sample-user/Library/Logs\n")
+        subprocess.run(["git", "add", "--", notes.name], cwd=self.repo, check=True)
+        notes.write_text("$HOME/Library/Logs\n")
+        self.assertEqual(self.scan().returncode, 0)
+        result = self.scan("--cached")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(r"notes\n2026.md", result.stderr)
+        self.assertIn(":1:", result.stderr)
+        self.assertNotIn("sample-user", result.stderr)
+
+    def test_bare_home_directory_is_rejected(self) -> None:
+        home = MAC_HOME_PREFIX + "sample-user"
+        (self.repo / "paths.json").write_text(f'{{"root": "{home}"}}\n')
+        (self.repo / "paths.txt").write_text(home + "\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        result = self.scan("--cached")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("paths.json:1:", result.stderr)
+        self.assertIn("paths.txt:1:", result.stderr)
+
+    def test_archive_has_no_blanket_exemption_and_scan_covers_whole_tree(self) -> None:
+        archive = self.repo / "archive"
+        archive.mkdir()
+        nested = self.repo / "other"
+        nested.mkdir()
+        (archive / "old.md").write_text(MAC_HOME_PREFIX + "sample_user/docs\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan("--cached", cwd=nested).returncode, 1)
+
+    def test_shared_directory_and_placeholders_are_not_personal_paths(self) -> None:
+        (self.repo / "paths").write_text(
+            "/Users/Shared/public\n$HOME/dev\n~/dev\n@HOME@/dev\n"
+            + MAC_HOME_PREFIX
+            + "$user/path\n"
+            + f'"{MAC_HOME_PREFIX}Shared"\n'
+        )
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan("--cached").returncode, 0)
+
+
+class LaunchAgentTests(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.workspace = Path(scratch.name)
+        self.home = self.workspace / "Test Home & <local>"
+        self.repo = self.workspace / "Checkout's & <dev>"
+        self.renderer = self.repo / RENDERER.relative_to(ROOT)
+        self.renderer.parent.mkdir(parents=True)
+        shutil.copyfile(RENDERER, self.renderer)
+        self.bin = self.workspace / "bin"
+        self.bin.mkdir()
+        self.actions = self.workspace / "actions"
+        self.env = {
+            **os.environ,
+            "HOME": str(self.home),
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "ACTIONS_LOG": str(self.actions),
+        }
+        self.env.pop("REPO_ROOT", None)
+
+    def mock(self, name: str, program: str) -> None:
+        path = self.bin / name
+        path.write_text(program)
+        path.chmod(0o755)
+
+    def render(self, template: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(self.renderer), str(template)],
+            capture_output=True,
+            env=self.env,
+            check=False,
+        )
+
+    def test_active_templates_render_paths_and_keep_launchd_argument_boundaries(
+        self,
+    ) -> None:
+        directories = (
+            "launch-agents",
+            "media-streaming/launchd",
+            "maintenance/launchd",
+            "macos",
+        )
+        for directory in directories:
+            for template in (ROOT / directory).glob("*.plist"):
+                with self.subTest(template=template.name):
+                    local_template = self.repo / template.relative_to(ROOT)
+                    local_template.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(template, local_template)
+                    result = self.render(local_template)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    plist = plistlib.loads(result.stdout)
+                    self.assertEqual(plist["Label"], template.stem)
+                    self.assertNotIn(b"@HOME@", result.stdout)
+                    self.assertNotIn(b"@REPO_ROOT@", result.stdout)
+                    self.assertTrue(
+                        plist["StandardOutPath"].startswith(str(self.home) + "/")
+                    )
+                    if directory == "maintenance/launchd":
+                        self.assertEqual(
+                            plist["EnvironmentVariables"]["HOME"], str(self.home)
+                        )
+                    if template.stem == MEDIA_LABEL:
+                        self.assertEqual(
+                            plist["ProgramArguments"],
+                            [
+                                "/bin/bash",
+                                str(
+                                    self.repo.resolve()
+                                    / "media-streaming/scripts/rename-media.sh"
+                                ),
+                                "--watch",
+                                "--auto-upload",
+                            ],
+                        )
+
+    def test_unknown_placeholder_fails_without_emitting_a_plist(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        template.write_bytes(
+            plistlib.dumps({"Label": template.stem, "Program": "@TYPO@/script"})
+        )
+        result = self.render(template)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"@TYPO@", result.stderr)
+
+    def test_renderer_rejects_templates_outside_the_checkout(self) -> None:
+        outside = self.workspace / "outside.plist"
+        outside.write_bytes(
+            plistlib.dumps({"Label": outside.stem, "Program": "/bin/id"})
+        )
+        link = self.repo / "launch-agents/outside.plist"
+        link.parent.mkdir()
+        link.symlink_to(outside)
+        linked_dir = self.repo / "macos"
+        linked_dir.symlink_to(self.workspace, target_is_directory=True)
+        traversal = link.parent / "../../outside.plist"
+        for path in (outside, traversal, link, linked_dir / outside.name):
+            with self.subTest(path=path):
+                result = self.render(path)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"active template directory", result.stderr)
+
+    def test_maintenance_renders_only_into_the_users_launchagents_directory(
+        self,
+    ) -> None:
+        maintenance = self.repo / "maintenance"
+        (maintenance / "bin").mkdir(parents=True)
+        (maintenance / "bin/health_check.sh").write_text("#!/bin/bash\nexit 0\n")
+        launchd = maintenance / "launchd"
+        launchd.mkdir()
+        templates = {}
+        for path in (ROOT / "maintenance/launchd").glob("*.plist"):
+            templates[path.name] = path.read_bytes()
+            (launchd / path.name).write_bytes(templates[path.name])
+        shutil.copyfile(ROOT / "maintenance/install.sh", maintenance / "install.sh")
+        self.mock("launchctl", "#!/bin/sh\nexit 0\n")
+
+        result = subprocess.run(
+            ["bash", str(maintenance / "install.sh")],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name, original in templates.items():
+            with self.subTest(template=name):
+                self.assertEqual((launchd / name).read_bytes(), original)
+                installed = self.home / "Library/LaunchAgents" / name
+                plist = plistlib.loads(installed.read_bytes())
+                self.assertEqual(plist["EnvironmentVariables"]["HOME"], str(self.home))
+                self.assertTrue(
+                    plist["ProgramArguments"][1].startswith(
+                        str(self.home) + "/Library/Maintenance/bin/"
+                    )
+                )
+
+    def prepare_sync(self, *templates: Path, loaded: str = "") -> None:
+        for path in (Path(SYNC), *templates):
+            destination = self.repo / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, destination)
+        (self.bin / "sync-launchagents").symlink_to(self.repo / SYNC)
+        self.env["MOCK_LOADED"] = loaded
+        self.mock("uname", "#!/bin/sh\necho Darwin\n")
+        self.mock("xattr", "#!/bin/sh\nexit 0\n")
+        self.mock(
+            "launchctl",
+            '#!/bin/sh\ncase "$1" in\n'
+            '  print) [ "${2##*/}" = "$MOCK_LOADED" ]; exit $?;;\n'
+            "  list) exit 0;;\n"
+            'esac\nprintf "%s %s %s\\n" "$1" "$2" "${3:-}" >> "$ACTIONS_LOG"\n',
+        )
+        self.mock(
+            "plutil",
+            f"#!{sys.executable}\n"
+            "import plistlib, sys\n"
+            "with open(sys.argv[-1], 'rb') as stream:\n"
+            "    plist = plistlib.load(stream)\n"
+            "if sys.argv[1] == '-extract':\n"
+            "    print(plist['Label'])\n",
+        )
+
+    def sync(self, *args: str, expected_rc: int = 0) -> subprocess.CompletedProcess:
+        result = subprocess.run(
+            ["bash", str(self.bin / "sync-launchagents"), *args],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, expected_rc, result.stderr)
+        return result
+
+    def installed_plist(self, template: Path) -> Path:
+        return self.home / "Library/LaunchAgents" / template.name
+
+    def gaming_mode(self, mode: str) -> None:
+        result = subprocess.run(
+            ["bash", str(ROOT / "media-streaming/scripts/gaming-mode.sh"), mode],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sync_dry_run_and_redeployment_from_symlinked_command(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE, loaded=MEDIA_LABEL)
+        self.sync("--dry-run", MEDIA_LABEL)
+        self.assertFalse(self.home.exists())
+        self.assertFalse(self.actions.exists())
+
+        installed = self.installed_plist(MEDIA_TEMPLATE)
+        installed.parent.mkdir(parents=True)
+        installed.symlink_to(self.repo / MEDIA_TEMPLATE)
+        self.sync(MEDIA_LABEL)
+        self.assertFalse(installed.is_symlink())
+        self.assertEqual(
+            installed.read_bytes(), self.render(self.repo / MEDIA_TEMPLATE).stdout
+        )
+        calls = self.actions.read_text()
+        self.assertIn("bootstrap ", calls)
+
+        result = self.sync(MEDIA_LABEL)
+        self.assertIn("unchanged", result.stdout)
+        self.assertEqual(self.actions.read_text(), calls)
+
+    def test_prune_does_not_replace_or_stop_the_login_agent(self) -> None:
+        self.prepare_sync(SYNC_TEMPLATE, MEDIA_TEMPLATE, loaded=SYNC_LABEL)
+        installed = self.installed_plist(SYNC_TEMPLATE)
+        installed.parent.mkdir(parents=True)
+        installed.write_text("old login plist\n")
+
+        self.sync("--prune")
+        self.assertEqual(installed.read_text(), "old login plist\n")
+        self.assertNotIn(SYNC_LABEL, self.actions.read_text())
+        self.assertTrue(self.installed_plist(MEDIA_TEMPLATE).is_file())
+        self.assertIn(f"{MEDIA_LABEL}.plist", self.actions.read_text())
+
+        (self.repo / SYNC_TEMPLATE).unlink()
+        self.sync("--prune")
+        self.assertTrue(installed.exists())
+        self.assertNotIn(SYNC_LABEL, self.actions.read_text())
+
+    def test_changed_media_plist_is_updated_without_resuming_suspended_stack(
+        self,
+    ) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        installed = self.installed_plist(MEDIA_TEMPLATE)
+        installed.parent.mkdir(parents=True)
+        installed.write_text("old media plist\n")
+        self.gaming_mode("on")
+
+        preview = self.sync("--dry-run", MEDIA_LABEL)
+        self.assertIn("without bootstrapping", preview.stdout)
+        self.assertEqual(installed.read_text(), "old media plist\n")
+
+        self.sync(MEDIA_LABEL)
+        self.assertEqual(
+            installed.read_bytes(), self.render(self.repo / MEDIA_TEMPLATE).stdout
+        )
+        self.assertFalse(self.actions.exists())
+
+        self.sync("--force", MEDIA_LABEL)
+        self.assertIn("bootstrap ", self.actions.read_text())
+        self.gaming_mode("off")
+        self.assertFalse(
+            (
+                self.home / ".local/state/sync-launchagents/gaming-mode.suspended"
+            ).exists()
+        )
+
+    def test_failed_first_bootstrap_can_be_retried_without_force(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        self.mock(
+            "launchctl",
+            '#!/bin/sh\ncase "$1" in\n'
+            "  print) exit 1;;\n"
+            "  list) exit 0;;\n"
+            'esac\nprintf "%s\\n" "$1" >> "$ACTIONS_LOG"\n'
+            '[ "${MOCK_FAIL:-0}" = "0" ]\n',
+        )
+        self.env["MOCK_FAIL"] = "1"
+        self.sync(MEDIA_LABEL, expected_rc=1)
+        self.assertTrue(self.installed_plist(MEDIA_TEMPLATE).exists())
+        first_calls = self.actions.read_text().count("bootstrap\n")
+        self.assertGreater(first_calls, 0)
+
+        self.env["MOCK_FAIL"] = "0"
+        self.sync(MEDIA_LABEL)
+        self.assertEqual(self.actions.read_text().count("bootstrap\n"), first_calls + 1)

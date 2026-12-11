@@ -7,7 +7,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/media-streaming/scripts/check-stale-mounts.sh</string>
+        <string>@REPO_ROOT@/media-streaming/scripts/check-stale-mounts.sh</string>
         <string>--fix</string>
     </array>
     <key>RunAtLoad</key>
@@ -15,8 +15,8 @@
     <key>StartInterval</key>
     <integer>3600</integer>
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/stale-mount-watchdog.log</string>
+    <string>@HOME@/Library/Logs/stale-mount-watchdog.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/stale-mount-watchdog-error.log</string>
+    <string>@HOME@/Library/Logs/stale-mount-watchdog-error.log</string>
 </dict>
 </plist>

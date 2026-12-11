@@ -31,14 +31,14 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/Library/Maintenance/bin/systemstats_purge.sh</string>
+        <string>@HOME@/Library/Maintenance/bin/systemstats_purge.sh</string>
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/systemstats_purge.out</string>
+    <string>@HOME@/Library/Logs/maintenance/systemstats_purge.out</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/systemstats_purge.err</string>
+    <string>@HOME@/Library/Logs/maintenance/systemstats_purge.err</string>
 
     <key>StartCalendarInterval</key>
     <dict>

@@ -122,7 +122,7 @@ swift run --package-path <PATH_TO_SKILL>/scripts/xcode_spm_setup xcode_spm_setup
 Adding Alamofire to a standard Xcode project. Notice there is no `--plist` flag.
 
 ```bash
-swift run --package-path /Users/foo/.agents/skills/xcode-project-setup/scripts/xcode_spm_setup xcode_spm_setup MyApp.xcodeproj https://github.com/Alamofire/Alamofire 5.8.1 Alamofire
+swift run --package-path ~/.agents/skills/xcode-project-setup/scripts/xcode_spm_setup xcode_spm_setup MyApp.xcodeproj https://github.com/Alamofire/Alamofire 5.8.1 Alamofire
 ```
 
 ### Example 2: Firebase (Requires Plist)
@@ -133,7 +133,7 @@ version from
 [the releases page](https://github.com/firebase/firebase-ios-sdk/releases)._
 
 ```bash
-swift run --package-path /Users/foo/.agents/skills/xcode-project-setup/scripts/xcode_spm_setup xcode_spm_setup MyApp.xcodeproj https://github.com/firebase/firebase-ios-sdk 11.0.0 --plist MyApp/GoogleService-Info.plist FirebaseCore FirebaseAuth FirebaseFirestore
+swift run --package-path ~/.agents/skills/xcode-project-setup/scripts/xcode_spm_setup xcode_spm_setup MyApp.xcodeproj https://github.com/firebase/firebase-ios-sdk 11.0.0 --plist MyApp/GoogleService-Info.plist FirebaseCore FirebaseAuth FirebaseFirestore
 ```
 
 _Note: The script is idempotent. It will automatically skip linking files or

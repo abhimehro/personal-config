@@ -39,21 +39,36 @@ sync-launchagents --prune
 ```
 
 The script is symlinked at `~/.local/bin/sync-launchagents` so it's on `$PATH`.
+It resolves the checkout through that symlink. After moving the checkout,
+update the symlink and run the sync manually once. `--media-only` restricts the
+sync to `media-streaming/launchd/` and cannot be combined with `--prune`.
+Because the login job itself uses `--prune`, prune runs leave its plist alone.
+To update it after changing the template, run
+`sync-launchagents com.speedybee.sync-launchagents` manually without `--prune`.
 
 ## What it does per plist
 
-1. `plutil -lint` validation, broken plists are skipped.
-2. SHA-256 checksum compare against the destination file.
+1. Render `@HOME@` and `@REPO_ROOT@` into concrete paths with Python 3, then
+   validate the result with `plutil -lint`. Invalid templates are skipped.
+2. Compare the rendered plist's SHA-256 checksum against the destination file.
 3. If different (or destination is a symlink/missing):
    - `launchctl bootout gui/$UID/<label>` then wait for the label to clear.
-   - `pkill -f` any lingering process whose `ProgramArguments` script path is
-     still alive (prevents EIO 5).
-   - `cp` from source to destination (atomic, mode 644).
+   - Copy the rendered plist to the destination (mode 644).
    - `launchctl bootstrap gui/$UID <plist>`, falls back to `launchctl load -w`
      if bootstrap fails.
    - `launchctl enable gui/$UID/<label>`.
 4. Writes a TSV manifest at `~/.local/state/sync-launchagents/manifest.tsv` for
    diff tracking.
+
+`gaming-mode on` records suspension so a normal sync can refresh the plist
+files without loading paused jobs. If the stack was paused with an older
+version of `gaming-mode`, run `gaming-mode on` again before syncing.
+`gaming-mode off` clears the marker and loads the refreshed files;
+`sync-launchagents --force` explicitly bypasses suspension for that sync.
+
+Edit the templates rather than installed copies. Use separate
+`ProgramArguments` entries for the executable and its arguments, so paths
+containing spaces are not interpreted as shell commands.
 
 ## Why not symlinks?
 

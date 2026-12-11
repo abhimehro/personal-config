@@ -2,7 +2,7 @@
 # ============================================================================
 # sync-launchagents.sh — stow-style installer for personal-config LaunchAgents
 # ----------------------------------------------------------------------------
-# Copies (not symlinks) LaunchAgent plists from the personal-config repo into
+# Renders LaunchAgent templates from the personal-config repo into
 # ~/Library/LaunchAgents, then unloads + reloads each one via launchctl.
 #
 # Why copy instead of symlink?
@@ -13,8 +13,8 @@
 #   - Real files survive `mo purge`, Time Machine restores, and macOS upgrades.
 #
 # Design:
-#   - Source of truth: ~/dev/personal-config/media-streaming/launchd/*.plist
-#   - Each plist is checksummed; only changed/new ones get redeployed.
+#   - Sources: media-streaming/launchd/ and launch-agents/ in this checkout
+#   - Each rendered plist is checksummed; only changed/new ones get redeployed.
 #   - Existing entries are bootout'd cleanly before the new copy is bootstrap'd.
 #   - Stale plists in ~/Library/LaunchAgents that match com.speedybee.* but no
 #     longer exist in the repo are reported (and removed with --prune).
@@ -26,22 +26,31 @@
 #   sync-launchagents.sh --force         # redeploy even if checksums match
 #   sync-launchagents.sh --verbose       # extra logging
 #   sync-launchagents.sh --status        # just print current state
+#   sync-launchagents.sh --media-only    # install only media agents (no pruning)
 #   sync-launchagents.sh com.speedybee.media.server  # sync a single label
 # ============================================================================
 
 set -euo pipefail
 
 # ── Config ─────────────────────────────────────────────────────────────────
-readonly REPO_ROOT="${REPO_ROOT:-$HOME/dev/personal-config}"
-readonly SRC_DIRS=(
-	"$REPO_ROOT/media-streaming/launchd"
-	"$REPO_ROOT/launch-agents"
-)
+# The command is also installed as a symlink in ~/.local/bin.
+script="${BASH_SOURCE[0]}"
+while [[ -L $script ]]; do
+	link="$(readlink "$script")"
+	case "$link" in
+	/*) script="$link" ;;
+	*) script="$(dirname "$script")/$link" ;;
+	esac
+done
+REPO_ROOT="$(cd "${REPO_ROOT:-$(dirname "$script")/../..}" && pwd -P)"
+readonly REPO_ROOT
 readonly DEST_DIR="$HOME/Library/LaunchAgents"
 readonly LOG_DIR="$HOME/Library/Logs"
 readonly STATE_DIR="$HOME/.local/state/sync-launchagents"
 readonly STATE_FILE="$STATE_DIR/manifest.tsv"
+readonly SUSPENSION_DIR="$STATE_DIR/gaming-mode.suspended" # written by gaming-mode.sh
 readonly LABEL_PREFIX_FILTER="com.speedybee." # for --prune scoping
+readonly SYNC_LABEL="com.speedybee.sync-launchagents"
 
 # ── Colors ─────────────────────────────────────────────────────────────────
 if [[ -t 1 ]]; then
@@ -61,10 +70,11 @@ PRUNE=false
 FORCE=false
 VERBOSE=false
 STATUS_ONLY=false
+MEDIA_ONLY=false
 ONLY_LABEL=""
 
 usage() {
-	sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
 	exit "${1:-0}"
 }
 
@@ -75,6 +85,7 @@ while [[ $# -gt 0 ]]; do
 	--force | -f) FORCE=true ;;
 	--verbose | -v) VERBOSE=true ;;
 	--status | -s) STATUS_ONLY=true ;;
+	--media-only) MEDIA_ONLY=true ;;
 	-h | --help) usage 0 ;;
 	com.*) ONLY_LABEL="$1" ;;
 	*)
@@ -112,13 +123,20 @@ command -v shasum >/dev/null || {
 	exit 1
 }
 
-mkdir -p "$DEST_DIR" "$LOG_DIR" "$STATE_DIR"
+if [[ $MEDIA_ONLY == "true" && $PRUNE == "true" ]]; then
+	err "--media-only cannot be combined with --prune."
+	exit 2
+fi
+SRC_DIRS=("$REPO_ROOT/media-streaming/launchd")
+if [[ $MEDIA_ONLY != "true" ]]; then
+	SRC_DIRS+=("$REPO_ROOT/launch-agents")
+fi
 
 UID_NUM="$(id -u)"
 DOMAIN="gui/$UID_NUM"
 
-# Gaming Mode intentionally boots these out. Do not re-bootstrap them
-# from the unchanged-but-unloaded path unless --force is set.
+# Gaming Mode intentionally boots these out. Refresh the installed plists,
+# but don't resume the jobs unless --force is set or the stack is already up.
 readonly GAMING_MODE_LABELS=(
 	com.speedybee.jellyfin
 	com.speedybee.media.renamer
@@ -133,16 +151,6 @@ is_gaming_mode_label() {
 		[[ $candidate == "$label" ]] && return 0
 	done
 	return 1
-}
-
-gaming_mode_active() {
-	local label
-	for label in "${GAMING_MODE_LABELS[@]}"; do
-		if is_loaded "$label"; then
-			return 1
-		fi
-	done
-	return 0
 }
 
 # ── Discover source plists ─────────────────────────────────────────────────
@@ -233,30 +241,6 @@ bootstrap_label() {
 	launchctl load -w "$plist" 2>/dev/null
 }
 
-kill_lingering_for_label() {
-	# Kill any process whose ProgramArguments include the plist's script path,
-	# which prevents bootstrap EIO 5 when launchd thinks the job is still alive.
-	# Pipes are tolerated to non-zero (grep finding nothing is fine).
-	local label="$1" plist="$2"
-	local prog_args=""
-	prog_args="$({
-		plutil -convert xml1 -o - "$plist" 2>/dev/null |
-			awk '/<key>ProgramArguments<\/key>/,/<\/array>/' |
-			sed -n 's@.*<string>\(.*\)</string>.*@\1@p' |
-			grep -E '\.(sh|py)( |$)'
-		true
-	} | head -3)"
-	[[ -z $prog_args ]] && return 0
-	while IFS= read -r script; do
-		[[ -n $script ]] || continue
-		if pgrep -fl -- "$script" >/dev/null 2>&1; then
-			dbg "killing lingering processes for $script"
-			pkill -f -- "$script" 2>/dev/null || true
-		fi
-	done <<<"$prog_args"
-	return 0
-}
-
 # ── Status mode ────────────────────────────────────────────────────────────
 print_status() {
 	printf '%s%-42s %-10s %-10s %-8s %s%s\n' \
@@ -281,26 +265,45 @@ if [[ $STATUS_ONLY == "true" ]]; then
 fi
 
 # ── Main sync loop ─────────────────────────────────────────────────────────
+command -v python3 >/dev/null || {
+	err "Python 3 is required to render LaunchAgents."
+	exit 1
+}
+if [[ $DRY_RUN != "true" ]]; then
+	mkdir -p "$DEST_DIR" "$LOG_DIR/maintenance" "$STATE_DIR"
+fi
 info "Syncing ${#SRC_PLISTS[@]} LaunchAgent(s) from personal-config → $DEST_DIR"
 [[ $DRY_RUN == "true" ]] && warn "Dry-run mode: no writes, no launchctl mutations."
 
 declare -i installed=0 updated=0 unchanged=0 failed=0
-tmp_manifest="$(mktemp)"
-trap 'rm -f "$tmp_manifest"' EXIT
+render_dir="$(mktemp -d 2>/dev/null || mktemp -d -t 'sync-launchagents')"
+rendered="$render_dir/rendered.plist"
+tmp_manifest="$render_dir/manifest.tsv"
+: >"$tmp_manifest"
+trap 'rm -f "$rendered" "$tmp_manifest"; rmdir "$render_dir"' EXIT
 
 for src in "${SRC_PLISTS[@]}"; do
 	label="$(plist_label "$src")"
 	fname="$(basename "$src")"
 	dst="$DEST_DIR/$fname"
 
-	# Lint first — never deploy a broken plist
-	if ! plutil -lint "$src" >/dev/null 2>&1; then
-		err "lint failed, skipping: $label ($src)"
+	# Both the legacy and current login agent invoke --prune. A bootout here
+	# would kill the sync before it can finish; use a manual sync to update it.
+	if [[ $PRUNE == "true" && $fname == "$SYNC_LABEL.plist" ]]; then
+		info "leaving $SYNC_LABEL unchanged during prune; sync it manually to update"
+		unchanged+=1
+		continue
+	fi
+
+	# Validate the rendered output before changing any jobs or installed plists.
+	if ! python3 "$REPO_ROOT/scripts/render_launchagent.py" "$src" >"$rendered" ||
+		! plutil -lint "$rendered" >/dev/null 2>&1; then
+		err "render/lint failed, skipping: $label ($src)"
 		failed+=1
 		continue
 	fi
 
-	src_sum="$(sum_file "$src")"
+	src_sum="$(sum_file "$rendered")"
 	dst_sum=""
 	dst_kind="absent"
 
@@ -330,18 +333,26 @@ for src in "${SRC_PLISTS[@]}"; do
 	else
 		action="unchanged"
 	fi
+	keep_unloaded=false
+	if [[ $FORCE != "true" && -d $SUSPENSION_DIR ]] &&
+		is_gaming_mode_label "$label" && ! is_loaded "$label"; then
+		keep_unloaded=true
+	fi
 
 	printf '%s%-32s%s [%s] %s\n' "$C_BOLD" "$label" "$C_RESET" "$dst_kind" "$action"
 	printf '  %s%s%s → %s%s%s\n' \
 		"$C_GRAY" "${src/#$HOME/~}" "$C_RESET" \
 		"$C_GRAY" "${dst/#$HOME/~}" "$C_RESET"
 
+	if ! "$needs_install" && [[ $keep_unloaded == "true" ]]; then
+		info "skip bootstrap-missing $label (gaming mode active; use --force to load)"
+		unchanged+=1
+		printf '%s\t%s\t%s\tskip-gaming-mode\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
+		continue
+	fi
 	if ! "$needs_install"; then
 		if [[ $DRY_RUN == "true" ]]; then
 			if is_loaded "$label"; then
-				unchanged+=1
-			elif is_gaming_mode_label "$label" && gaming_mode_active && [[ $FORCE != "true" ]]; then
-				info "would skip bootstrap-missing $label (gaming mode active)"
 				unchanged+=1
 			else
 				warn "would bootstrap unchanged-but-unloaded $label"
@@ -352,12 +363,6 @@ for src in "${SRC_PLISTS[@]}"; do
 		if is_loaded "$label"; then
 			unchanged+=1
 			printf '%s\t%s\t%s\tunchanged\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
-			continue
-		fi
-		if is_gaming_mode_label "$label" && gaming_mode_active && [[ $FORCE != "true" ]]; then
-			info "skip bootstrap-missing $label (gaming mode active; use --force to load)"
-			unchanged+=1
-			printf '%s\t%s\t%s\tskip-gaming-mode\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
 			continue
 		fi
 		info "file unchanged but not loaded; bootstrapping $label"
@@ -374,24 +379,36 @@ for src in "${SRC_PLISTS[@]}"; do
 	fi
 
 	if [[ $DRY_RUN == "true" ]]; then
-		dbg "would unload, replace, and bootstrap $label"
+		if [[ $keep_unloaded == "true" ]]; then
+			info "would replace $label without bootstrapping (gaming mode active)"
+		else
+			dbg "would unload, replace, and bootstrap $label"
+		fi
 		[[ $action == "install" ]] && installed+=1 || updated+=1
 		continue
 	fi
 
-	# 1. Unload current instance
-	unload_label "$label"
-	kill_lingering_for_label "$label" "$src"
+	# Stop only the specific launchd job, not processes matching a path regex.
+	if [[ $keep_unloaded != "true" ]]; then
+		unload_label "$label"
+	fi
 
 	# 2. Replace destination with a real file copy (overwriting symlink if any)
 	rm -f "$dst"
-	if ! cp -f "$src" "$dst"; then
+	if ! cp -f "$rendered" "$dst"; then
 		err "copy failed: $src → $dst"
 		failed+=1
 		continue
 	fi
 	chmod 644 "$dst"
 	xattr -d com.apple.quarantine "$dst" 2>/dev/null || true
+
+	if [[ $keep_unloaded == "true" ]]; then
+		ok "updated file for $label without bootstrapping (gaming mode active)"
+		[[ $action == "install" ]] && installed+=1 || updated+=1
+		printf '%s\t%s\t%s\t%s-suspended\n' "$label" "$src_sum" "$dst" "$action" >>"$tmp_manifest"
+		continue
+	fi
 
 	# 3. Bootstrap fresh
 	if bootstrap_label "$label" "$dst"; then
@@ -409,6 +426,7 @@ if [[ $PRUNE == "true" ]]; then
 	info "Pruning orphan ${LABEL_PREFIX_FILTER}*.plist entries in $DEST_DIR"
 	while IFS= read -r -d '' dst; do
 		fname="$(basename "$dst")"
+		[[ $fname == "$SYNC_LABEL.plist" ]] && continue
 		# Is there a source plist with the same name?
 		found=false
 		for d in "${SRC_DIRS[@]}"; do

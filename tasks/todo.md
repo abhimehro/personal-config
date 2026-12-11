@@ -1,3 +1,18 @@
+# #844 — Portable home paths and LaunchAgents
+
+T2+S — Keep machine-specific paths out of Git without changing launchd labels,
+schedules, cleanup protections, or shell/credential-hook behavior.
+
+- [x] Inventory tracked home paths and trace all LaunchAgent install entrypoints.
+- [x] Replace hardcoded paths with consumer-appropriate home or checkout paths.
+- [x] Render and validate portable plists before installation; never copy live plists back into Git.
+- [x] Scan tracked and staged content, with no blanket fixture/archive exclusions.
+- [x] Verify custom checkout/home paths, launchd arguments, installer idempotence, and rejection of staged regressions.
+- [x] Keep the login job alive during prune and preserve Gaming Mode across plist updates.
+- [x] Verify the CI scan with the historical comment match excluded by exact fingerprint only.
+- [x] Fix static-analysis findings; retest a failed bootstrap retry and full-home path values.
+- [x] Verify the renderer rejects paths and symlinks outside its own checkout.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
