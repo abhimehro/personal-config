@@ -81,16 +81,20 @@ LOCAL_ONLY_DENIAL = (
 
 
 class SessionPolicy(NamedTuple):
-    is_proactive: bool
+    """Restrictions established for the current tool call's conversation."""
+
+    proactive: bool
     lens: str | None
     can_publish_drafts: bool
 
 
 def reports_dir() -> Path:
+    """Return the directory used for local digests and guard state."""
     return home_dir() / ".gemini" / "antigravity" / "proactive-reports"
 
 
 def worktrees_dir() -> Path:
+    """Return the default root for isolated sweep worktrees."""
     return home_dir() / ".gemini" / "antigravity" / "worktrees"
 
 
@@ -114,6 +118,7 @@ def load_json_dict(path: Path) -> dict[str, Any]:
 
 
 def is_under_root(path: Path, root: Path) -> bool:
+    """Test containment for paths normalized by the caller."""
     return path == root or root in path.parents
 
 
@@ -130,9 +135,7 @@ def _has_valid_sentinel_lease(target_path: Path | None) -> bool:
     repo_name = lease.get("repo_name")
     if not isinstance(repo_name, str) or not REPO_NAME_RE.fullmatch(repo_name):
         return False
-    if type(expires_at) not in (int, float) or not time.time() < expires_at < float(
-        "inf"
-    ):
+    if not _lease_is_current(expires_at):
         return False
     dev = _dev_root().resolve()
     repo = dev / repo_name
@@ -145,6 +148,12 @@ def _has_valid_sentinel_lease(target_path: Path | None) -> bool:
     return resolved == (repo / SENTINEL_PATH).resolve()
 
 
+def _lease_is_current(expires_at: object) -> bool:
+    if not isinstance(expires_at, (int, float)) or isinstance(expires_at, bool):
+        return False
+    return time.time() < expires_at < float("inf")
+
+
 def _is_under_dev_root(path: Path) -> bool:
     # Block writes via either a symlink into ~/dev or an entry in ~/dev whose
     # final component might be replaced rather than followed by the command.
@@ -155,6 +164,7 @@ def _is_under_dev_root(path: Path) -> bool:
 
 
 def check_file_target(value: str, is_proactive: bool, cwd: Path | None) -> str | None:
+    """Check a literal write target against the lease and checkout boundaries."""
     path = as_path(value, cwd)
     if _needs_sentinel_lease(value, path):
         return SENTINEL_DENIAL
@@ -240,8 +250,8 @@ def _is_plus_refspec(token: str) -> bool:
     return token.startswith("+") and len(token) > 1
 
 
-def _is_protected_refspec(token: str) -> bool:
-    return token == ":" or PROTECTED_BRANCH_RE.search(token) is not None
+def _is_protected_refspec(refspec: str) -> bool:
+    return refspec == ":" or PROTECTED_BRANCH_RE.search(refspec) is not None
 
 
 def _is_force_push_to_protected(git_args: list[str]) -> bool:
@@ -280,11 +290,8 @@ def _is_read_only(argv: list[str], name: str) -> bool:
     if name in SHELL_WRAPPERS:
         return find_shell_command_arg(argv) is not None  # Inspected separately.
     if name == "gh":
-        # Publishing is checked independently; PR checkout is a local write.
-        return argv[1:2] in (["pr"], ["issue"], ["api"]) and argv[1:3] != [
-            "pr",
-            "checkout",
-        ]
+        # A draft request is a remote operation evaluated by publishing policy.
+        return argv[1:3] == ["pr", "create"] or _is_read_only_gh_command(argv[1:])
     return _is_worktree_helper(argv)
 
 
@@ -390,18 +397,18 @@ def _is_draft_pr(args: list[str]) -> bool:
     idx = 0
     draft = False
     while idx < len(args):
-        token = args[idx]
-        if token == "--":
+        arg = args[idx]
+        if arg == "--":
             break
-        opt, value = option_pair(token, frozenset(value_options))
+        opt, value = option_pair(arg, frozenset(value_options))
         if opt in {"-d", "--draft"}:
             draft = value in {"", "true"}
-        idx += 2 if opt in value_options and not value and "=" not in token else 1
+        idx += 2 if opt in value_options and not value and "=" not in arg else 1
     return draft
 
 
 def _evaluate_gh_command(args: list[str], policy: SessionPolicy) -> str | None:
-    if not policy.is_proactive:
+    if not policy.proactive:
         return None
     verb = args[:2]
     if verb == ["pr", "merge"]:
@@ -417,14 +424,17 @@ def _is_read_only_gh_command(args: list[str]) -> bool:
     if args[:1] == ["api"]:
         return _is_gh_api_read_only(args[1:])
     if len(args) < 2:
-        return args == ["--version"] or args == ["--help"]
+        return args in (["--version"], ["--help"])
     group, verb = args[:2]
     return verb in GH_READ_COMMANDS.get(group, ())
 
 
 def _evaluate_pr_create(args: list[str], policy: SessionPolicy) -> str | None:
     if policy.lens == "sentinel":
-        return "Blocked public PR creation for the Sentinel lens; keep findings local or use a private advisory."
+        return (
+            "Blocked public PR creation for the Sentinel lens; "
+            "keep findings local or use a private advisory."
+        )
     if not policy.can_publish_drafts:
         return LOCAL_ONLY_DENIAL
     if not _is_draft_pr(args):
@@ -446,7 +456,7 @@ def _first_denial(reasons: Iterator[str | None]) -> str | None:
 
 
 def _command_denial(command: ShellCommand, policy: SessionPolicy) -> str | None:
-    if reason := _shell_target_denial(command, policy.is_proactive):
+    if reason := _shell_target_denial(command, policy.proactive):
         return reason
     if not command.argv:
         return None
@@ -464,17 +474,19 @@ def _evaluate_git_command(args: list[str], policy: SessionPolicy) -> str | None:
 
 
 def _is_local_only(policy: SessionPolicy) -> bool:
-    return policy.is_proactive and not policy.can_publish_drafts
+    return policy.proactive and not policy.can_publish_drafts
 
 
 GIT_AND_GH_EVALUATORS = {"git": _evaluate_git_command, "gh": _evaluate_gh_command}
 
 
 def reject_json_constant(_: str) -> Any:
+    """Reject the non-standard constants accepted by Python's JSON decoder."""
     raise ValueError("not a JSON value")
 
 
 def unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys instead of silently choosing a value."""
     obj: dict[str, Any] = {}
     for key, value in pairs:
         if key in obj:

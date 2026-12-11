@@ -91,9 +91,9 @@ class GuardBoundaries(unittest.TestCase):
         registry = guard.policy.reports_dir() / ".sweep-conversations.json"
         registry.parent.mkdir(parents=True)
         registry.write_text(json.dumps({"fresh": 13_601, "expired": 13_600}))
-        self.assertTrue(self.session(conversationId="fresh").is_proactive)
-        self.assertFalse(self.session(conversationId="expired").is_proactive)
-        self.assertFalse(self.session(conversationId="unknown").is_proactive)
+        self.assertTrue(self.session(conversationId="fresh").proactive)
+        self.assertFalse(self.session(conversationId="expired").proactive)
+        self.assertFalse(self.session(conversationId="unknown").proactive)
 
     def test_read_first_turn_is_tracked_for_later_guarded_calls(self) -> None:
         hooks = json.loads(GUARD.parent.parent.joinpath("hooks.json").read_text())
@@ -124,7 +124,7 @@ class GuardBoundaries(unittest.TestCase):
         ]:
             with self.subTest(workspace=workspace):
                 self.assertEqual(
-                    self.session(workspacePaths=[f"file://{workspace}"]).is_proactive,
+                    self.session(workspacePaths=[f"file://{workspace}"]).proactive,
                     expected,
                 )
 
@@ -256,6 +256,21 @@ class GuardBoundaries(unittest.TestCase):
                         guard.policy.evaluate_run_command(command, session),
                         guard.policy.LOCAL_ONLY_DENIAL,
                     )
+
+    def test_primary_checkout_allows_github_reads_without_allowing_checkout(
+        self,
+    ) -> None:
+        primary = self.home / "dev/example"
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in ("gh auth status", "gh repo view", "gh pr view 12"):
+            with self.subTest(command=command):
+                self.assertIsNone(run(command, session, primary))
+        draft = guard.policy.SessionPolicy(True, "bolt", True)
+        self.assertIsNone(run("gh pr create --draft --title Review", draft, primary))
+        self.assertEqual(
+            run("gh pr checkout 12", draft, primary), guard.policy.PRIMARY_DENIAL
+        )
 
     def test_substitutions_are_checked_but_quoted_literals_are_not(self) -> None:
         local = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
@@ -428,6 +443,23 @@ class GuardBoundaries(unittest.TestCase):
                     guard.policy.evaluate_run_command(command, local, worktree)
                 )
         self.assertIsNone(guard.policy.evaluate_run_command("cat file", local, primary))
+
+    def test_primary_checkout_allows_read_only_control_flow(self) -> None:
+        primary = self.home / "dev/example"
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in (
+            "if git status --short; then echo done; fi",
+            "while false; do echo done; done",
+            "{ git status --short; }",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(run(command, session, primary))
+        for command in ('"fi"', "if true; then touch file; fi"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    run(command, session, primary), guard.policy.PRIMARY_DENIAL
+                )
 
     def test_pretool_uses_runner_cwd_for_file_and_shell_targets(self) -> None:
         for name, args in (

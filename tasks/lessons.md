@@ -10,6 +10,10 @@
   grow a list of known remote mutations.
 - Test the exact scheduled helper invocations and a read-first conversation:
   discovering the sweep must not depend on the first tool mutating state.
+- Run read-only command tests from the protected checkout too. Filesystem
+  and publishing checks should agree on which operations are read-only.
+- Fail closed if hook imports fail without leaving optional module globals;
+  type-check the hook entrypoint and its deployed modules together.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

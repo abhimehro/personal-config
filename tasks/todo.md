@@ -14,6 +14,9 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Cover the scheduled throttle invocation and read-first session tracking.
 - [x] Flatten the remaining CodeScene findings and separate CLI deploy tests
   from guard policy tests.
+- [x] Preserve GitHub reads and shell closing syntax in the primary checkout.
+- [x] Resolve the Codacy type, documentation, and false-positive literal
+  findings without changing the configured quality gates.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

@@ -17,7 +17,18 @@ try:
     from proactive_shell import as_path
 except (ImportError, SyntaxError):
     # A missing deployment asset must not cause Antigravity to ignore the hook.
-    policy = None
+    if __name__ != "__main__":
+        raise
+    sys.stdout.write(
+        json.dumps(
+            {
+                "decision": "deny",
+                "reason": "Proactive guard runtime is incomplete; redeploy the hook.",
+            }
+        )
+        + "\n"
+    )
+    raise SystemExit(0) from None
 
 PROACTIVE_PREFIX = "[PROACTIVE-SWEEP]"
 ONE_DAY_SECONDS = 86400
@@ -254,7 +265,7 @@ def handle_tool_call(
         target = _extract_arg_str(args, FILE_PATH_KEYS)
         if not target.strip():
             raise ValueError("missing file target")
-        return policy.check_file_target(target, session.is_proactive, cwd)
+        return policy.check_file_target(target, session.proactive, cwd)
     if tool_name == "run_command":
         return _handle_run_command(args, session, cwd)
     return None
@@ -279,17 +290,13 @@ def _handle_run_command(
     bypass = args.get("BypassSandbox", False)
     if not isinstance(bypass, bool):
         raise TypeError("BypassSandbox must be a boolean")
-    if session.is_proactive and bypass:
+    if session.proactive and bypass:
         return "The sandbox must remain enabled for proactive shell commands."
     return policy.evaluate_run_command(cmd, session, cwd)
 
 
 def main() -> int:
     """Read PreToolUse stdin and emit a decision Antigravity will honor."""
-    if policy is None:
-        return _emit(
-            "deny", "Proactive guard runtime is incomplete; redeploy the hook."
-        )
     try:
         payload = _read_hook_payload()
         tool_name, args = verify_tool_payload(payload)

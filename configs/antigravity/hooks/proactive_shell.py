@@ -26,15 +26,19 @@ SHELL_C_OPTION = re.compile(r"-[^-]*c[^-]*")
 SHELL_COMMAND_PREFIXES = frozenset(
     {"if", "elif", "then", "while", "until", "do", "else", "{", "!"}
 )
+SHELL_CLOSERS = frozenset({"fi", "done", "esac", "}"})
 
 
 class ShellCommand(NamedTuple):
+    """A command or its redirects, evaluated from a possible cwd."""
+
     argv: list[str]
     cwd: Path | None
     outputs: list[str]
 
 
 def home_dir() -> Path:
+    """Return the host's configured home path."""
     return Path(os.environ.get("HOME") or str(Path.home()))
 
 
@@ -50,6 +54,7 @@ def as_path(value: str, cwd: Path | None = None) -> Path | None:
 
 
 def option_pair(token: str, value_options: frozenset[str]) -> tuple[str, str]:
+    """Split an option from an attached short or equals-delimited value."""
     option, _, value = token.partition("=")
     if len(option) > 2 and option[:2] in value_options:
         return option[:2], token[2:]
@@ -59,6 +64,7 @@ def option_pair(token: str, value_options: frozenset[str]) -> tuple[str, str]:
 def consume_option(
     argv: list[str], idx: int, value_options: frozenset[str]
 ) -> tuple[int, str, str]:
+    """Read an option and its value, advancing past any separate operand."""
     token = argv[idx]
     if token in value_options and idx + 1 < len(argv):
         return idx + 2, token, argv[idx + 1]
@@ -85,10 +91,10 @@ def _unwrap_prefix(
     opts = frozenset(PREFIX_VALUE_OPTIONS[wrapper].split())
     idx = 0
     while idx < len(argv) and argv[idx].startswith("-"):
-        token = argv[idx]
-        if token == "--":
+        arg = argv[idx]
+        if arg == "--":
             return argv[idx + 1 :], cwd
-        if wrapper == "command" and token in {"-v", "-V"}:
+        if wrapper == "command" and arg in {"-v", "-V"}:
             return [], cwd  # Command lookup, not invocation.
         idx, opt, value = consume_option(argv, idx, opts)
         if opt in PREFIX_DIRECTORY_OPTIONS.get(wrapper, ()):
@@ -108,8 +114,8 @@ def find_shell_command_arg(argv: list[str]) -> str | None:
     return None
 
 
-def _is_shell_flag(token: str) -> bool:
-    return token.startswith("-") and token != "--"
+def _is_shell_flag(flag: str) -> bool:
+    return flag.startswith("-") and flag != "--"
 
 
 # Keep shell operators distinct from their quoted equivalents. Word scanning
@@ -127,6 +133,8 @@ HEREDOC_EXPANSION = re.compile(r"\\.|\$\(|`", re.DOTALL)
 
 
 class Token(NamedTuple):
+    """A lexical item with its expansions and quoting information."""
+
     kind: str
     text: str
     scripts: list[str]
@@ -134,16 +142,27 @@ class Token(NamedTuple):
 
 
 class Segment(NamedTuple):
+    """A command's words, redirects, expansions, and trailing delimiter."""
+
     argv: list[str]
     outputs: list[str]
     scripts: list[str]
     separator: str
 
 
+class SegmentDraft(NamedTuple):
+    """Keep lexical token types until a command segment is complete."""
+
+    words: list[Token]
+    outputs: list[str]
+    scripts: list[str]
+
+
 class ShellLexer:
     """Scan supported shell words and capture their executable substitutions."""
 
     def __init__(self, source: str) -> None:
+        """Start the scanner at the beginning of a shell fragment."""
         self.source = source
         self.pos = 0
 
@@ -174,7 +193,7 @@ class ShellLexer:
         if chunk := pattern.match(self.source, self.pos):
             self.pos = chunk.end()
             return chunk[0], []
-        if script := self._substitution():
+        if script := self.take_substitution():
             return "$SUBSTITUTION", [script]
         if not quoted and self.source.startswith('"', self.pos):
             return self._double_quote()
@@ -188,7 +207,8 @@ class ShellLexer:
         self.pos += 1
         return f'"{word}"', scripts
 
-    def _substitution(self) -> str | None:
+    def take_substitution(self) -> str | None:
+        """Consume a substitution starting at the scanner's current position."""
         if self.source.startswith("$(", self.pos):
             return self._dollar_parens()
         if self.source.startswith("`", self.pos):
@@ -207,11 +227,12 @@ class ShellLexer:
             if token.kind != "separator":
                 continue
             depth += int(token.text == "(") - int(token.text == ")")
-            if depth == 0:
+            if not depth:
                 return self.source[start : self.pos - 1] or " "
         raise ValueError("unterminated command substitution")
 
     def tokens(self) -> Iterator[Token]:
+        """Yield tokens, attaching scripts from expanding heredoc bodies."""
         pending: list[tuple[str, bool, bool]] = []
         redirect = ""
         while self.pos < len(self.source):
@@ -257,7 +278,7 @@ def _heredoc_substitutions(body: str) -> list[str]:
     scripts: list[str] = []
     while match := HEREDOC_EXPANSION.search(body, lexer.pos):
         lexer.pos = match.start()
-        if script := lexer._substitution():
+        if script := lexer.take_substitution():
             scripts.append(script)
         else:
             lexer.pos = match.end()  # Escaped syntax: not a substitution.
@@ -271,24 +292,36 @@ def _writes_redirect(redirect: str, value: str) -> bool:
 
 
 def _shell_segments(cmd: str) -> Iterator[Segment]:
-    segment = Segment([], [], [], "")
+    draft = SegmentDraft([], [], [])
     redirect = ""
     for token in ShellLexer(cmd).tokens():
         if token.kind == "separator":
-            yield Segment(segment.argv, segment.outputs, segment.scripts, token.text)
-            segment, redirect = Segment([], [], [], ""), ""
+            yield _finish_segment(draft, token.text)
+            draft, redirect = SegmentDraft([], [], []), ""
             continue
-        redirect = _add_segment_token(segment, token, redirect)
-    yield segment
+        redirect = _add_segment_token(draft, token, redirect)
+    yield _finish_segment(draft, "")
 
 
-def _add_segment_token(segment: Segment, token: Token, redirect: str) -> str:
-    segment.scripts.extend(token.scripts)
+def _finish_segment(draft: SegmentDraft, delimiter: str) -> Segment:
+    if len(draft.words) == 1 and _is_shell_closer(draft.words[0]):
+        words: list[str] = []
+    else:
+        words = [word.text for word in draft.words]
+    return Segment(words, draft.outputs, draft.scripts, delimiter)
+
+
+def _is_shell_closer(word: Token) -> bool:
+    return word.kind == "word" and not word.quoted and word.text in SHELL_CLOSERS
+
+
+def _add_segment_token(draft: SegmentDraft, token: Token, redirect: str) -> str:
+    draft.scripts.extend(token.scripts)
     if token.kind == "redirect":
         return token.text
     if redirect and token.kind == "word":
-        return _record_redirect(segment.outputs, redirect, token.text)
-    segment.argv.append(token.text)
+        return _record_redirect(draft.outputs, redirect, token.text)
+    draft.words.append(token)
     return redirect
 
 
