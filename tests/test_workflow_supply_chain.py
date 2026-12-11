@@ -1,8 +1,11 @@
 """Supply-chain contracts for checked-in Actions workflows and installers."""
 
+import hashlib
+import io
 import os
 import re
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from collections.abc import Iterator
@@ -13,6 +16,8 @@ import yaml
 
 GITHUB = Path(__file__).resolve().parents[1] / ".github"
 ARCHIVE = GITHUB / "aw" / "archive"
+FIXTURE_PROGRAM = b"#!/bin/bash\necho verified-fixture\n"
+MOCK_UNAME = 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac'
 
 
 def _installer(tool: str) -> str:
@@ -36,6 +41,69 @@ def _artifact_upload_steps(path: Path) -> Iterator[dict[str, Any]]:
             for step in job.get("steps", [])
             if step.get("uses", "").startswith("actions/upload-artifact@")
         )
+
+
+def _write_archive(path: Path, member: str) -> str:
+    compression = path.suffix.removeprefix(".")
+    with tarfile.open(path, f"w:{compression}") as archive:
+        entry = tarfile.TarInfo(member)
+        entry.size = len(FIXTURE_PROGRAM)
+        entry.mode = 0o755
+        archive.addfile(entry, io.BytesIO(FIXTURE_PROGRAM))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _mock_tools(home: Path, scripts: dict[str, str]) -> Path:
+    bin_dir = home / "bin"
+    bin_dir.mkdir()
+    for name, script in scripts.items():
+        command = bin_dir / name
+        command.write_text(f"#!/bin/bash\nset -euo pipefail\n{script}\n", encoding="utf-8")
+        command.chmod(0o755)
+    return bin_dir
+
+
+def _run_recovery_smoke(tool: str, member: str, url: str, extension: str) -> str:
+    with tempfile.TemporaryDirectory() as temp_dir:
+        home = Path(temp_dir)
+        cached = home / ".cache" / "ci-downloads" / f"{tool}.tar.{extension}"
+        cached.parent.mkdir(parents=True)
+        cached.write_bytes(b"tampered")
+        asset = home / f"valid.tar.{extension}"
+        digest = _write_archive(asset, member)
+        script = re.sub(
+            r'(Linux-x86_64\)[^\n]*digest=")[a-f0-9]{64}"',
+            rf'\g<1>{digest}"',
+            _installer(tool),
+        )
+        # Check the resolved release URL without hitting a remote service in unit tests.
+        mock_bin = _mock_tools(
+            home,
+            {
+                "uname": MOCK_UNAME,
+                "curl": '[[ "${@: -3:1}" == "$FIXTURE_URL" ]]\n'
+                'cp "$FIXTURE_ASSET" "${@: -1}"',
+            },
+        )
+        result = subprocess.run(
+            ["bash", "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+            env={
+                "PATH": f"{mock_bin}{os.pathsep}{os.defpath}",
+                "HOME": str(home),
+                "GITHUB_PATH": str(home / "github-path"),
+                "CACHE_ARCHIVE": "true",
+                "SHELLCHECK_VERSION": "v0.11.0",
+                "FIXTURE_URL": url,
+                "FIXTURE_ASSET": str(asset),
+            },
+        )
+        if cached.read_bytes() != asset.read_bytes():
+            raise AssertionError("Verified download did not replace the corrupt archive")
+        return result.stdout
 
 
 class TestWorkflowSupplyChain(unittest.TestCase):
@@ -80,6 +148,25 @@ class TestWorkflowSupplyChain(unittest.TestCase):
                     self.assertEqual(commands, "curl\n")
                     self.assertFalse(path_updated)
 
+    def test_shellcheck_installs_verified_replacement(self) -> None:
+        output = _run_recovery_smoke(
+            "shellcheck",
+            "shellcheck-v0.11.0/shellcheck",
+            "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/"
+            "shellcheck-v0.11.0.linux.x86_64.tar.xz",
+            "xz",
+        )
+        self.assertIn("verified-fixture", output)
+
+    def test_trunk_installs_verified_replacement(self) -> None:
+        output = _run_recovery_smoke(
+            "trunk",
+            "./trunk",
+            "https://trunk.io/releases/1.29.0/trunk-1.29.0-linux-x86_64.tar.gz",
+            "gz",
+        )
+        self.assertIn("verified-fixture", output)
+
     def test_shellcheck_rejects_versions_without_a_pin(self) -> None:
         for version in ("v0.10.0", "latest", "../elsewhere", "v0.11.0; echo nope"):
             with self.subTest(version=version):
@@ -97,17 +184,15 @@ class TestWorkflowSupplyChain(unittest.TestCase):
     ) -> tuple[subprocess.CompletedProcess[str], str, bool]:
         with tempfile.TemporaryDirectory() as temp_dir:
             home = Path(temp_dir)
-            mock_bin = home / "bin"
-            mock_bin.mkdir()
-            for name, body in {
-                "uname": 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac',
-                "curl": 'echo curl >> "$CALLS"; printf tampered > "${@: -1}"',
-                "tar": 'echo tar >> "$CALLS"; exit 91',
-                "install": 'echo install >> "$CALLS"; exit 92',
-            }.items():
-                command = mock_bin / name
-                command.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
-                command.chmod(0o755)
+            mock_bin = _mock_tools(
+                home,
+                {
+                    "uname": MOCK_UNAME,
+                    "curl": 'echo curl >> "$CALLS"; printf tampered > "${@: -1}"',
+                    "tar": 'echo tar >> "$CALLS"; exit 91',
+                    "install": 'echo install >> "$CALLS"; exit 92',
+                },
+            )
             calls = home / "calls"
             calls.touch()
             github_path = home / "github-path"

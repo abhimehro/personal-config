@@ -42,7 +42,7 @@ Prefer this table over hunting through the directory.
 | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repository-automation-daily.yml`  | Daily cron + dispatch                            | Workflow updater, perf, QA, backlog, status report                                                                                                                                                                                    |
 | `repository-automation-weekly.yml` | Weekly cron + dispatch                           | Weekly retrospective (writes gated by input)                                                                                                                                                                                          |
-| `agentics-maintenance.yml`         | `workflow_dispatch`                              | gh-aw maintenance (disable/enable/update/upgrade)                                                                                                                                                                                     |
+| `gh-aw-maintenance.yml`            | `workflow_dispatch`                              | gh-aw maintenance (disable/enable/update/upgrade)                                                                                                                                                                                     |
 | `jules.yml`                        | `workflow_dispatch`                              | Manual Google Jules task dispatcher; user enters a task and Jules opens a PR                                                                                                                                                          |
 | `jules-pr-review.yml`              | PR opened/synchronized/reopened/ready-for-review | Automated Jules PR review with line-level comments, high-severity check failure, no auto-approval                                                                                                                                     |
 | `jules-daily-qa.yml`               | `workflow_dispatch` only (UI disabled)           | **Disabled by design.** Jules only replies on Jules-initiated PRs; Actions-created Daily QA issues get no bot engagement. Daily Jules QA runs via Jules product scheduled tasks instead. Cron removed so re-enable cannot spam repos. |
@@ -63,10 +63,16 @@ Prefer this table over hunting through the directory.
   Cache the verified release archives, not installed executables or runtimes.
   A corrupt cached archive triggers a fresh download with the same digest check.
   Update the version and hashes together for every supported runner platform.
+  Verify the published archives and their member names on version updates.
+  The Workflow Integrity and ShellCheck Security Scan jobs exercise the real
+  Trunk and ShellCheck installers on Linux; changing a pin invalidates the cache.
 - Give uploads explicit retention. Daily and weekly automation reports use
   14 days to cover the weekly review window; audit and security reports use 30.
 - Do not hand-edit generated gh-aw lockfiles if they reappear; edit sources and
   recompile with `gh aw compile`.
+- Use the maintained `gh-aw-maintenance.yml`. The differently named
+  `agentics-maintenance.yml` is compiler output and is not safe to activate:
+  it does not preserve the checked-in CLI checksum.
 - `.github/aw/archive/` is inactive, including its generated artifact settings.
   Its Markdown sources pin GitHub MCP by OCI digest. To regenerate the
   snapshots with gh-aw v0.55.0, use

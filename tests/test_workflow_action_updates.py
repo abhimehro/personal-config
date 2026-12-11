@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AGENTICS = REPO_ROOT / ".github/workflows/agentics-maintenance.yml"
+AGENTICS = REPO_ROOT / ".github/workflows/gh-aw-maintenance.yml"
 SECURITY = REPO_ROOT / ".github/workflows/security-scan.yml"
 PIN_VALIDATOR = REPO_ROOT / ".github/scripts/validate_workflow_pins.py"
 
@@ -52,6 +52,12 @@ class TestWorkflowActionUpdates(unittest.TestCase):
 
     def _assert_line(self, step: str, line: str) -> None:
         self.assertIn(line, step.splitlines())
+
+    def test_generated_maintenance_workflow_stays_inactive(self) -> None:
+        self.assertFalse(
+            AGENTICS.with_name("agentics-maintenance.yml").exists(),
+            "Use the locally maintained gh-aw-maintenance.yml with checksum verification",
+        )
 
     def test_gh_aw_setup_and_cli_are_pinned(self) -> None:
         setup_jobs = ("close-expired-entities", "run_operation")

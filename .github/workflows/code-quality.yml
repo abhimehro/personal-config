@@ -17,6 +17,7 @@ on:
       - ".github/workflows/code-quality.yml"
       # Pin-contract tests read these workflows. A pin-only PR must still run this gate.
       - ".github/workflows/agentics-maintenance.yml"
+      - ".github/workflows/gh-aw-maintenance.yml"
       - ".github/workflows/security-scan.yml"
   push:
     branches:
