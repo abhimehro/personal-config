@@ -2,9 +2,9 @@
 """
 AdGuard List Consolidation Script.
 
-This script consolidates various ad-blocking lists into two comprehensive sets:
-1. Denylist - All tracker blocking rules
-2. Allowlist - Essential bypass rules and legitimate TLDs
+This script consolidates literal domains from selected exports:
+1. Denylist - Tracker domains
+2. Allowlist - Selected bypass rules and permitted domains
 
 Usage: python3 consolidate_adblock_lists.py --input-dir <input_dir> --output-dir <output_dir>
 """
@@ -43,7 +43,7 @@ def process_tracker_files(base_dir: Path, tracker_files: list[str]) -> set[str]:
         if filepath.exists():
             print(f"  Processing: {filename}")
             rules = rules_from_data(load_json_file(filepath), filepath)
-            domains = extract_domains_from_rules(rules)
+            domains = extract_domains_from_rules(rules, source=filepath)
             denylist_domains.update(domains)
             print(f"    Added {len(domains)} domains")
         else:
@@ -60,7 +60,7 @@ def extract_allowlist_from_file(filepath: Path, description: str) -> set[str]:
 
     print(f"  Processing: {filepath.name}")
     rules = rules_from_data(load_json_file(filepath), filepath)
-    domains = set(extract_domains_from_rules(rules, action_filter=1))
+    domains = set(extract_domains_from_rules(rules, action_filter=1, source=filepath))
     print(f"    Added {len(domains)} {description}")
     return domains
 
@@ -159,11 +159,13 @@ def print_summary(
     print(f"\n📁 Files created in {output_dir}:")
     print("  • Consolidated-Denylist.json (JSON format)")
     print("  • Consolidated-Allowlist.json (JSON format)")
-    print("  • Consolidated-Denylist.txt (Text format)")
+    print("  • Consolidated-Denylist.txt (Legacy plain domains, not a Custom Filter)")
     print("  • Consolidated-Allowlist.txt (Legacy @@ format, not a domain allowlist)")
 
     print("\n🚀 Next steps:")
-    print("  1. Import Consolidated-Denylist.txt into AdGuard as your denylist")
+    print(
+        "  1. Use create_consolidated_lists.py to generate the anchored Custom Filter"
+    )
     print("  2. Use fix-allowlist-format.py on the source JSON directory and import")
     print("     Consolidated-Allowlist-Fixed.txt as your allowlist")
     print("  3. Test your configuration to ensure proper functionality")

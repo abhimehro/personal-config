@@ -5,7 +5,7 @@
 ### 🎯 **Pre-Import Checklist**
 
 - [ ] AdGuard for macOS is installed and running
-- [ ] Your consolidated files are [generated and verified](README-Consolidation.md#for-complete-consolidation)
+- [ ] Your literal-domain import files are [generated and verified](README-Consolidation.md#generate-and-verify-the-import-files)
 - [ ] You have administrator access on your Mac
 - [ ] Backup any existing AdGuard settings (optional but recommended)
 
@@ -27,11 +27,11 @@
 
 - Click **"+ Add custom filter"** or **"Add custom filter"**
 - In the dialog box that appears:
-  - **Name**: `Comprehensive Tracker Denylist`
+  - **Name**: `Tracker Denylist`
   - **URL**: Leave blank (we'll import from file)
   - Click **"Choose File"** or **"Browse"**
   - Navigate to the output directory (`ADGUARD_LISTS_DIR`)
-  - Select `Consolidated-Denylist.txt`
+  - Select `Consolidated-Denylist-Filter.txt`, not the legacy plain-domain export.
   - Click **"Open"**
 
 ### 1.4 Enable the Filter
@@ -136,7 +136,8 @@
 
 **Solution:**
 
-- Verify file format (one domain per line)
+- Verify file format (one `||domain^` rule per Custom Filter line, or one plain
+  domain per allowlist line)
 - Check for special characters
 - Ensure no empty lines at file end
 
@@ -148,7 +149,7 @@
 
 - **Blocked Requests**: Should see significant increase in blocked tracking
   requests
-- **Coverage**: Comprehensive protection against all specified trackers
+- **Coverage**: The literal-domain subset, not the original Control D DNS policy
 - **Performance**: Minimal impact on browsing speed
 
 ### Allowlist Performance:
@@ -197,5 +198,5 @@ If you encounter issues:
 
 ---
 
-**🎉 Congratulations!** You've successfully migrated from Control D DNS profiles
-to AdGuard with comprehensive tracking protection!
+The import adds filtering for the domains in the generated files. Review
+skipped rules separately before retiring an existing Control D policy.

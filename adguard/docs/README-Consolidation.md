@@ -1,18 +1,21 @@
 # AdGuard List Consolidation
 
-This directory contains consolidated ad-blocking lists for AdGuard macOS,
-combining multiple tracker lists into two comprehensive files.
+These scripts generate AdGuard for Mac import files from the literal-domain
+subset of selected Control D exports. They do not convert the full DNS policy.
 
 ## Files Created
 
-### 1. Consolidated-Denylist.txt
+### 1. Consolidated-Denylist-Filter.txt
 
-- **Purpose**: Contains all domains that should be blocked
+- **Purpose**: Blocks requests to selected tracker domains and their subdomains
 - **Source Lists**: All tracker lists (Microsoft, No SafeSearch, OPPO/Realme,
   Roku, Samsung, TikTok, Vivo, Xiaomi, Amazon, Apple, Badware Hoster, LG webOS,
   Huawei)
-- **Format**: One domain per line
-- **Usage**: Import as denylist in AdGuard macOS
+- **Format**: One [domain-anchored rule](https://adguard.com/kb/general/ad-filtering/create-own-filters/#special-characters)
+  per line, such as `||tracker.example^`. This matches the target domain, not
+  the same text appearing in an unrelated URL's path.
+- **Usage**: Import as a Custom Filter in AdGuard for Mac.
+  `Consolidated-Denylist.txt` is a legacy plain-domain export, not a Custom Filter.
 
 ### 2. Consolidated-Allowlist-Fixed.txt
 
@@ -29,7 +32,7 @@ combining multiple tracker lists into two comprehensive files.
 
 ### 4. Python Scripts
 
-- **create_consolidated_lists.py**: Complete consolidation script
+- **create_consolidated_lists.py**: Generates the anchored Custom Filter and reference lists
 - **extract_domains.py**: Simple domain extraction utility
 - **consolidate_adblock_lists.py**: Alternative consolidation approach
 - **fix-allowlist-format.py**: Plain-domain macOS allowlist generator
@@ -38,16 +41,16 @@ combining multiple tracker lists into two comprehensive files.
 
 ### For AdGuard macOS:
 
-Generate the files first using the commands under **For Complete
-Consolidation** below.
+Generate the files first using the commands under **Generate and Verify the
+Import Files** below.
 
 1. **Import Denylist**:
    - Open AdGuard for macOS
    - Go to Preferences > Filters
    - Click "Custom Filters" tab
    - Click "Add filter" → "Add a custom filter"
-   - Name: "Comprehensive Tracker Denylist"
-   - Import `Consolidated-Denylist.txt`
+   - Name: "Tracker Denylist"
+   - Import `Consolidated-Denylist-Filter.txt`.
 
 2. **Import Allowlist**:
    - In [AdGuard for Mac's settings](https://adguard.com/en/support/adguard_for_mac/settings_and_configuration/add_website_to_exclusions.html),
@@ -55,7 +58,7 @@ Consolidation** below.
    - Import `Consolidated-Allowlist-Fixed.txt`. Do not import
      `Consolidated-Allowlist.txt` into the domain allowlist.
 
-### For Complete Consolidation:
+### Generate and Verify the Import Files
 
 From the repository root, copy the bundled Control D snapshots into a fresh
 temporary directory. Generate and verify the import files there so the
@@ -76,7 +79,8 @@ already contains them and run the three Python commands.
 
 This will create:
 
-- `Consolidated-Denylist.txt` (complete)
+- `Consolidated-Denylist-Filter.txt` (anchored Custom Filter)
+- `Consolidated-Denylist.txt` (legacy plain domains, not a Custom Filter)
 - `Consolidated-Allowlist-Fixed.txt` (plain domains for macOS allowlist import)
 - `Consolidated-Allowlist.txt` (legacy `@@` format, not a domain allowlist)
 - `Consolidated-Denylist.json` (JSON reference)
@@ -93,8 +97,17 @@ Where a script filters by action, it requires an integer `action.do` of
 The tracker-only paths in `consolidate_adblock_lists.py` and `extract_domains.py`
 continue to accept valid domains without checking their action.
 
-Check the output counts and warnings before importing. If source files are
-missing or malformed, the generated lists may be incomplete or empty.
+The generators report skipped-rule counts by source file, including malformed
+entries, non-literal patterns, and entries outside a selected action. In the
+bundled snapshots, 436 block entries from Most Abused TLDs are excluded because
+that file only supplies the allowlist. Control D Bypass also has 64 wildcard
+entries that cannot be represented as plain domains. Those rules are not
+translated or replaced.
+
+Check warnings and output counts before replacing an existing configuration.
+Missing or malformed sources can produce a smaller subset or an empty list.
+The verifier checks file format and nonemptiness, not equivalence to the
+original Control D policy.
 
 ## Important Notes
 
@@ -128,8 +141,8 @@ tracker lists or add additional filtering criteria.
 
 ### Allowlist Sources:
 
-- CD-Control-D-Bypass.json (all entries with `"do": 1`)
-- CD-Most-Abused-TLDs.json (entries with `"do": 1`)
+- CD-Control-D-Bypass.json (valid literal domains with `"do": 1`)
+- CD-Most-Abused-TLDs.json (valid literal domains with `"do": 1`)
 
 ### Attribution and license assumptions
 
@@ -154,7 +167,8 @@ transformation used to generate it.
 
 ```
 $ADGUARD_LISTS_DIR/
-├── Consolidated-Denylist.txt          # Main denylist for AdGuard
+├── Consolidated-Denylist-Filter.txt   # Anchored Custom Filter for AdGuard
+├── Consolidated-Denylist.txt          # Legacy plain-domain export
 ├── Consolidated-Allowlist-Fixed.txt   # Plain-domain allowlist for AdGuard
 ├── Consolidated-Allowlist.txt         # Legacy @@ output
 └── [Original tracker files]           # Source JSON files

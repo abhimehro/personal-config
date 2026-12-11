@@ -14,7 +14,7 @@ def _read_domains(path: Path) -> list[str]:
     return [
         line
         for line in path.read_text(encoding="utf-8").splitlines()
-        if line and not line.startswith("#")
+        if line and not line.startswith(("#", "! "))
     ]
 
 
@@ -92,6 +92,7 @@ class TestConsolidationCommands(unittest.TestCase):
         tracker = mixed + [{"PK": "tracker.example", "action": {"do": 0}}] * 2
         bypass = mixed + [
             {"PK": "wrong-action.example", "action": {"do": 0}},
+            {"PK": "*.wildcard.example", "action": {"do": 1}},
             {"PK": "bool.example", "action": {"do": True}},
             {"PK": "float.example", "action": {"do": 1.0}},
             {"PK": "string.example", "action": {"do": "1"}},
@@ -127,6 +128,7 @@ class TestConsolidationCommands(unittest.TestCase):
             "CD-Most-Abused-TLDs.json: expected a JSON object with a rules array",
             result.stderr,
         )
+        self.assertIn("CD-Control-D-Bypass.json: skipped 17 of 18 rules", result.stderr)
         return directory
 
     def _assert_text_lists(self, directory: Path) -> None:
@@ -160,6 +162,11 @@ class TestConsolidationCommands(unittest.TestCase):
     def test_text_extractor_keeps_valid_rules(self) -> None:
         directory = self._run_generator("extract_domains.py")
         self._assert_text_lists(directory)
+
+    def test_primary_generator_writes_anchored_filter(self) -> None:
+        directory = self._run_generator("create_consolidated_lists.py")
+        path = directory / "Consolidated-Denylist-Filter.txt"
+        self.assertEqual(_read_domains(path), ["||tracker.example^"])
 
     def test_allowlist_fixer_keeps_valid_plain_domains(self) -> None:
         directory = self._run_generator("fix-allowlist-format.py")

@@ -6,7 +6,7 @@
 
 #### File Check:
 
-- [ ] `Consolidated-Denylist.txt` exists in the output directory
+- [ ] `Consolidated-Denylist-Filter.txt` exists in the output directory
 - [ ] `Consolidated-Allowlist-Fixed.txt` exists in the output directory
 - [ ] Files are readable (not corrupted)
 - [ ] Files contain expected content (not empty)
@@ -29,9 +29,9 @@
 3. [ ] Click "Filters" tab
 4. [ ] Scroll to "Custom" section
 5. [ ] Click "+ Add custom filter"
-6. [ ] Name: `Comprehensive Tracker Denylist`
+6. [ ] Name: `Tracker Denylist`
 7. [ ] Click "Choose File"
-8. [ ] Select `Consolidated-Denylist.txt`
+8. [ ] Select `Consolidated-Denylist-Filter.txt`
 9. [ ] Click "Open"
 10. [ ] Ensure filter is checked/enabled
 
@@ -56,9 +56,8 @@
 
 #### Denylist Format Check:
 
-- [ ] File starts with comment lines (#)
-- [ ] Contains domain names (one per line)
-- [ ] No @@ prefix on domains
+- [ ] File starts with comment lines (`! `)
+- [ ] Contains one anchored rule (`||domain^`) per line, not bare domains
 - [ ] No empty lines at end
 
 #### Allowlist Format Check:
@@ -118,12 +117,12 @@
 
 Your migration is successful when:
 
-- [ ] All tracker lists are consolidated into two files
+- [ ] The literal-domain subset is generated and skipped-rule warnings are reviewed
 - [ ] Both files import without errors
 - [ ] AdGuard blocks tracking requests
 - [ ] Essential services remain functional
 - [ ] System performance is maintained
-- [ ] You have comprehensive tracking protection
+- [ ] Skipped rules and differences from the original policy are accounted for
 
 ---
 

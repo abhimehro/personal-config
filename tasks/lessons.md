@@ -16,6 +16,9 @@ filename and syntax against the target import UI. AdGuard for Mac's domain
 allowlist needs the plain-domain output, not the legacy `@@` output.
 Run the documented commands from a fresh staging directory and make the
 verifier check the exact files the walkthrough imports.
+For Custom Filters, use domain-anchored rules rather than bare URL patterns.
+Report input exclusions separately from format verification; neither a valid
+file nor an accurate count guarantees policy equivalence.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

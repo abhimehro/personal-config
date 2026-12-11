@@ -14,23 +14,36 @@ import os
 from pathlib import Path
 
 if __package__:
-    from .controld_rules import is_plain_domain
+    from .controld_rules import CUSTOM_FILTER_FILENAME, is_plain_domain
 else:
-    from controld_rules import is_plain_domain
+    from controld_rules import CUSTOM_FILTER_FILENAME, is_plain_domain
+
+
+def _is_comment(line: str, file_type: str) -> bool:
+    # Accept plain comments, not AdGuard filter preprocessor directives.
+    prefix = "! " if file_type == "denylist" else "#"
+    return line.startswith(prefix)
+
+
+def _is_anchored_filter_rule(line: str) -> bool:
+    return line.startswith("||") and line.endswith("^") and is_plain_domain(line[2:-1])
 
 
 def validate_line(line: str, line_num: int, file_type: str) -> tuple[bool, str | None]:
-    """Validate plain domains in either import file, ignoring blank lines and comments."""
+    """Check anchored denylist rules or plain allowlist domains."""
     line = line.rstrip("\r\n")
     stripped = line.strip()
-    if not stripped or stripped.startswith("#"):
+    if not stripped or _is_comment(stripped, file_type):
         return True, None
-    if file_type not in {"denylist", "allowlist"}:
+    if file_type == "denylist":
+        valid = _is_anchored_filter_rule(line)
+    elif file_type == "allowlist":
+        valid = is_plain_domain(line)
+    else:
         return False, f"Line {line_num}: Unknown format - {line!r}"
-    if is_plain_domain(line):
+    if valid:
         return True, None
-    label = "domain" if file_type == "denylist" else "allowlist"
-    return False, f"Line {line_num}: Invalid {label} format - {line!r}"
+    return False, f"Line {line_num}: Invalid {file_type} format - {line!r}"
 
 
 def count_line_types(lines, file_type):
@@ -44,7 +57,7 @@ def count_line_types(lines, file_type):
 
         if not stripped:
             stats["empty"] += 1
-        elif stripped.startswith("#"):
+        elif _is_comment(stripped, file_type):
             stats["comments"] += 1
         else:
             is_valid, issue_msg = validate_line(line, i, file_type)
@@ -103,7 +116,7 @@ def main() -> int:
     print("🔍 AdGuard Import Verification")
     print("=" * 50)
 
-    denylist_path = base_dir / "Consolidated-Denylist.txt"
+    denylist_path = base_dir / CUSTOM_FILTER_FILENAME
     allowlist_path = base_dir / "Consolidated-Allowlist-Fixed.txt"
     denylist_ready = verify_file_format(denylist_path, "denylist")
     allowlist_ready = verify_file_format(allowlist_path, "allowlist")
@@ -119,6 +132,9 @@ def main() -> int:
         return 1
 
     print("🎉 ALL FILES READY FOR IMPORT!")
+    print(
+        "Format check only: review the generators' skipped-rule warnings before importing."
+    )
     print(f"  1. Import {denylist_path.name} as a custom filter")
     print(f"  2. Import {allowlist_path.name} in General → Edit Allowlist")
     print("  3. Test your configuration")

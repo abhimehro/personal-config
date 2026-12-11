@@ -24,22 +24,22 @@ class TestValidateLine(unittest.TestCase):
             # (line, line_num, file_type, expected_valid, expected_msg)
             ("", 1, "denylist", True, None),
             ("   \n", 2, "allowlist", True, None),
-            ("# This is a comment", 1, "denylist", True, None),
+            ("! This is a comment", 1, "denylist", True, None),
             ("  # Indented comment", 2, "allowlist", True, None),
-            ("example.com", 1, "denylist", True, None),
+            ("||example.com^", 1, "denylist", True, None),
             (
-                "example",
+                "example.com",
                 1,
                 "denylist",
                 False,
-                "Line 1: Invalid domain format - 'example'",
+                "Line 1: Invalid denylist format - 'example.com'",
             ),
             (
                 "@@example.com",
                 2,
                 "denylist",
                 False,
-                "Line 2: Invalid domain format - '@@example.com'",
+                "Line 2: Invalid denylist format - '@@example.com'",
             ),
             ("example.com", 1, "allowlist", True, None),
             (
@@ -75,51 +75,26 @@ class TestValidateLine(unittest.TestCase):
 
 
 class TestCountLineTypes(unittest.TestCase):
-
-    def _assert_stats_and_issues(self, stats, issues, expected_issues):
-        self.assertEqual(stats["total"], 6)
-        self.assertEqual(stats["comments"], 1)
-        self.assertEqual(stats["empty"], 1)
-        self.assertEqual(stats["valid"], 2)
-        self.assertEqual(stats["invalid"], 2)
-
-        self.assertEqual(len(issues), len(expected_issues))
-        for i, expected_issue in enumerate(expected_issues):
-            self.assertEqual(issues[i], expected_issue)
-
-    def test_denylist_counts(self):
-        lines = [
-            "# Header comment",
-            "",
-            "example.com",
-            "test.com",
-            "invalid_domain",
-            "@@not-allowed.com",
+    def test_counts_by_format(self) -> None:
+        cases = [
+            ("denylist", "! Header", ("||example.com^", "||test.com^")),
+            ("allowlist", "# Header", ("example.com", "test.com")),
         ]
-        stats, issues = test_adguard_import.count_line_types(lines, "denylist")
-
-        expected_issues = [
-            "Line 5: Invalid domain format - 'invalid_domain'",
-            "Line 6: Invalid domain format - '@@not-allowed.com'",
-        ]
-        self._assert_stats_and_issues(stats, issues, expected_issues)
-
-    def test_allowlist_counts(self):
-        lines = [
-            "# Allowlist header",
-            "   \n",
-            "example.com",
-            "test.com",
-            "@@example.com",
-            "@@invalid",
-        ]
-        stats, issues = test_adguard_import.count_line_types(lines, "allowlist")
-
-        expected_issues = [
-            "Line 5: Invalid allowlist format - '@@example.com'",
-            "Line 6: Invalid allowlist format - '@@invalid'",
-        ]
-        self._assert_stats_and_issues(stats, issues, expected_issues)
+        for file_type, comment, rules in cases:
+            with self.subTest(file_type=file_type):
+                lines = [comment, " \n", *rules, "invalid_domain", "@@not-allowed.com"]
+                stats, issues = test_adguard_import.count_line_types(lines, file_type)
+                self.assertEqual(
+                    stats,
+                    {"total": 6, "comments": 1, "empty": 1, "valid": 2, "invalid": 2},
+                )
+                self.assertEqual(
+                    issues,
+                    [
+                        f"Line 5: Invalid {file_type} format - 'invalid_domain'",
+                        f"Line 6: Invalid {file_type} format - '@@not-allowed.com'",
+                    ],
+                )
 
     def test_empty_list(self):
         lines = []
@@ -139,6 +114,9 @@ class TestImportReadiness(unittest.TestCase):
         self.addCleanup(temp_dir.cleanup)
         self.directory = Path(temp_dir.name)
         self.fixed = self.directory / "Consolidated-Allowlist-Fixed.txt"
+        self.filter = self.directory / "Consolidated-Denylist-Filter.txt"
+        self.fixed.write_text("# Source list\nallowed.example\n", encoding="utf-8")
+        self.filter.write_text("! Source list\n||tracker.example^\n", encoding="utf-8")
         (self.directory / "Consolidated-Denylist.txt").write_text(
             "tracker.example\n", encoding="utf-8"
         )
@@ -157,37 +135,53 @@ class TestImportReadiness(unittest.TestCase):
             check=False,
         )
 
-    def _assert_not_ready(self) -> None:
+    def _assert_readiness(self, ready: bool) -> None:
         result = self._run_verifier()
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertNotIn("ALL FILES READY FOR IMPORT", result.stdout)
+        self.assertEqual(result.returncode, 0 if ready else 1, result.stdout)
+        self.assertEqual("ALL FILES READY FOR IMPORT" in result.stdout, ready)
+        self.assertEqual(f"Import {self.fixed.name}" in result.stdout, ready)
+        self.assertEqual(f"Import {self.filter.name}" in result.stdout, ready)
         self.assertIn(self.fixed.name, result.stdout)
+        self.assertIn(self.filter.name, result.stdout)
 
     def test_missing_fixed_allowlist_is_not_ready(self) -> None:
-        self._assert_not_ready()
+        self.fixed.unlink()
+        self._assert_readiness(False)
+
+    def test_legacy_denylist_does_not_replace_missing_filter(self) -> None:
+        self.filter.unlink()
+        self._assert_readiness(False)
+
+    def _assert_invalid_contents(self, path: Path, cases: tuple[bytes, ...]) -> None:
+        for content in cases:
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                self._assert_readiness(False)
 
     def test_invalid_or_empty_fixed_allowlist_is_not_ready(self) -> None:
-        for content in (
-            b"@@legacy.example\n",
-            b"https://invalid.example\n",
-            b"# Empty\n",
-            b"\xff",
-        ):
-            with self.subTest(content=content):
-                self.fixed.write_bytes(content)
-                self._assert_not_ready()
+        self._assert_invalid_contents(
+            self.fixed,
+            (
+                b"@@legacy.example\n",
+                b"https://invalid.example\n",
+                b"# Empty\n",
+                b"\xff",
+            ),
+        )
 
-    def test_plain_domain_allowlist_is_ready(self) -> None:
-        self.fixed.write_text("# Source list\nallowed.example\n", encoding="utf-8")
-        result = self._run_verifier()
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("ALL FILES READY FOR IMPORT", result.stdout)
-        self.assertIn(f"Import {self.fixed.name}", result.stdout)
+    def test_anchored_filter_and_plain_allowlist_are_ready(self) -> None:
+        self._assert_readiness(True)
 
-    def test_empty_denylist_is_not_ready(self) -> None:
-        self.fixed.write_text("allowed.example\n", encoding="utf-8")
-        (self.directory / "Consolidated-Denylist.txt").write_text("", encoding="utf-8")
-        self._assert_not_ready()
+    def test_unanchored_or_empty_filter_is_not_ready(self) -> None:
+        self._assert_invalid_contents(
+            self.filter,
+            (
+                b"",
+                b"tracker.example\n",
+                b"||tracker.example\n",
+                b"||tracker.example^\n!#include https://invalid.example/other.txt\n",
+            ),
+        )
 
 
 if __name__ == "__main__":

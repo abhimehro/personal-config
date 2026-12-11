@@ -10,6 +10,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 READ_FAILED = object()
+CUSTOM_FILTER_FILENAME = "Consolidated-Denylist-Filter.txt"
 
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _DOMAIN = re.compile(rf"(?:{_LABEL}\.)+{_LABEL}")
@@ -56,20 +57,40 @@ def _matches_action(action: object, expected: int) -> bool:
     return type(code) is int and code == expected
 
 
+def _domain_for_rule(rule: object, action_filter: int | None) -> str | None:
+    if not isinstance(rule, dict):
+        return None
+    domain = rule.get("PK")
+    # SECURITY: Only literal domains may reach the writers, never rule syntax.
+    if not isinstance(domain, str) or not is_plain_domain(domain):
+        return None
+    if action_filter is not None and not _matches_action(
+        rule.get("action"), action_filter
+    ):
+        return None
+    return domain
+
+
 def extract_domains_from_rules(
-    rules: list[object], action_filter: int | None = None
+    rules: list[object],
+    action_filter: int | None = None,
+    *,
+    source: str | Path | None = None,
 ) -> list[str]:
-    """Keep valid domains in order, filtering by action when requested."""
-    domains = []
-    for rule in rules:
-        if not isinstance(rule, dict):
-            continue
-        domain = rule.get("PK")
-        # SECURITY: Only literal domains may reach the writers, never rule syntax.
-        if not isinstance(domain, str) or not is_plain_domain(domain):
-            continue
-        if action_filter is None or _matches_action(rule.get("action"), action_filter):
-            domains.append(domain)
+    """Keep valid domains in order and report how many rules were skipped."""
+    domains = [
+        domain
+        for rule in rules
+        if (domain := _domain_for_rule(rule, action_filter)) is not None
+    ]
+    skipped = len(rules) - len(domains)
+    if source is not None and skipped:
+        logger.warning(
+            "%s: skipped %d of %d rules (malformed, non-literal, or outside the selected action)",
+            source,
+            skipped,
+            len(rules),
+        )
     return domains
 
 
@@ -78,4 +99,4 @@ def extract_domains_from_file(
 ) -> list[str]:
     """Read the domains from one file, ignoring malformed input."""
     rules = rules_from_data(load_json_file(filepath), filepath)
-    return extract_domains_from_rules(rules, action_filter)
+    return extract_domains_from_rules(rules, action_filter, source=filepath)

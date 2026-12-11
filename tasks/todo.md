@@ -19,6 +19,14 @@ used to generate rules without changing the output formats or vendored snapshots
       and verify the actual pair of import files from the command line.
       GitNexus flagged high impact on the shared domain predicate; reuse it in
       the verifier without changing its validation policy.
+- [x] Remove duplicated verifier test checks reported by CodeScene without
+      dropping any count or CLI readiness cases.
+- [x] Generate and verify an anchored Custom Filter separately from the legacy
+      plain denylist. Retain the plain-domain allowlist and test the two formats
+      independently.
+- [x] Report skipped-rule counts by source and document the literal-domain
+      subset, including the bundled wildcard and action exclusions. GitNexus
+      flagged high impact on shared extraction; check every generator.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

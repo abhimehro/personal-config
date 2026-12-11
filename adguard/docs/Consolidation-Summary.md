@@ -2,12 +2,12 @@
 
 ## ✅ Task Completed
 
-I have successfully consolidated your various ad-blocking lists into two
-comprehensive sets for AdGuard macOS:
+The scripts generate two files for AdGuard macOS from the literal-domain subset
+of selected Control D exports. They do not reproduce the full DNS policy.
 
-### 📋 **Denylist** (`Consolidated-Denylist.txt`)
+### 📋 **Denylist** (`Consolidated-Denylist-Filter.txt`)
 
-- **Contains**: All tracker blocking rules (do: 0)
+- **Contains**: Selected tracker domains with block action (do: 0)
 - **Source Lists**:
   - Microsoft Tracker
   - No SafeSearch Support
@@ -22,23 +22,21 @@ comprehensive sets for AdGuard macOS:
   - Badware Hoster
   - LG webOS Tracker
   - Huawei Tracker
-- **Format**: One domain per line
-- **Expected Size**: ~25,000+ domains
+- **Format**: One anchored rule (`||domain^`) per line
 
 ### 📋 **Allowlist** (`Consolidated-Allowlist-Fixed.txt`)
 
 - **Contains**: Essential bypass rules and legitimate TLDs (do: 1)
 - **Source Lists**:
-  - CD-Control-D-Bypass (all entries)
-  - CD-Most-Abused-TLDs (legitimate entries only)
+  - CD-Control-D-Bypass (literal domains with allow action)
+  - CD-Most-Abused-TLDs (literal domains with allow action only)
 - **Format**: One plain domain per line (`domain.com`)
-- **Expected Size**: ~5,000+ domains
 
 ## 🛠️ **Files Created**
 
-1. **`Consolidated-Denylist.txt`** - Main denylist for AdGuard import
+1. **`Consolidated-Denylist-Filter.txt`** - Anchored Custom Filter for AdGuard import
 2. **`Consolidated-Allowlist-Fixed.txt`** - Plain-domain allowlist for macOS import
-3. **`create_consolidated_lists.py`** - Complete consolidation script
+3. **`create_consolidated_lists.py`** - Anchored Custom Filter and reference generator
 4. **`extract_domains.py`** - Simple domain extraction utility
 5. **`consolidate_adblock_lists.py`** - Alternative consolidation approach
 6. **`README-Consolidation.md`** - Detailed instructions and documentation
@@ -48,31 +46,27 @@ comprehensive sets for AdGuard macOS:
 
 ### For Immediate Use:
 
-1. Import `Consolidated-Denylist.txt` into AdGuard as your denylist
+1. Import `Consolidated-Denylist-Filter.txt` as a Custom Filter
 2. Import `Consolidated-Allowlist-Fixed.txt` into AdGuard as your allowlist
 3. Test your configuration
 
-### For Complete Consolidation:
+### To Generate Import Files:
 
-Follow the [consolidation walkthrough](README-Consolidation.md#for-complete-consolidation)
+Follow the [consolidation walkthrough](README-Consolidation.md#generate-and-verify-the-import-files)
 to generate and verify both import files.
 
 ## ⚠️ **Important Notes**
 
 - **AdGuard Limitation**: macOS app only supports one denylist and one allowlist
 - **File Format**: All files use UTF-8 encoding for compatibility
-- **Sample Files**: The current files contain samples; run the Python script for
-  complete lists
+- **Scope**: Review the per-source skip counts; wildcard and unselected-action
+  rules are not carried over.
 - **Backup**: Keep backups before importing new lists
 
 ## 📊 **Expected Results**
 
-After full consolidation:
-
-- **Denylist**: 25,000+ tracking domains blocked
-- **Allowlist**: 5,000+ legitimate domains allowed
-- **Coverage**: Comprehensive protection against all specified trackers
-- **Performance**: Optimized for AdGuard macOS compatibility
+Counts vary with the inputs. See the [consolidation README](README-Consolidation.md)
+for counts from the bundled snapshots and the known exclusions.
 
 ## 🔧 **Customization Options**
 
