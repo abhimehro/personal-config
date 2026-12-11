@@ -5,7 +5,7 @@
 ### 🎯 **Pre-Import Checklist**
 
 - [ ] AdGuard for macOS is installed and running
-- [ ] Your consolidated files are ready in `$HOME/Downloads/`
+- [ ] Your consolidated files are [generated and verified](README-Consolidation.md#for-complete-consolidation)
 - [ ] You have administrator access on your Mac
 - [ ] Backup any existing AdGuard settings (optional but recommended)
 
@@ -30,7 +30,7 @@
   - **Name**: `Comprehensive Tracker Denylist`
   - **URL**: Leave blank (we'll import from file)
   - Click **"Choose File"** or **"Browse"**
-  - Navigate to `$HOME/Downloads/`
+  - Navigate to the output directory (`ADGUARD_LISTS_DIR`)
   - Select `Consolidated-Denylist.txt`
   - Click **"Open"**
 
@@ -45,19 +45,18 @@
 
 ### 2.1 Navigate to Allowlist
 
-- In AdGuard Preferences, click the **"Allowlist"** tab
-- This is separate from the Filters section
+- In AdGuard settings, go to **General → Edit Allowlist**.
 
 ### 2.2 Import Allowlist File
 
 - Click the **"Import"** button (usually near the top)
-- Navigate to `$HOME/Downloads/`
-- Select `Consolidated-Allowlist.txt`
+- Navigate to the output directory (`ADGUARD_LISTS_DIR`)
+- Select `Consolidated-Allowlist-Fixed.txt`
 - Click **"Open"**
 
 ### 2.3 Verify Import
 
-- You should see all the domains with `@@` prefix in your allowlist
+- You should see plain domain names without a `@@` prefix.
 - The count should match your consolidated allowlist
 
 ---

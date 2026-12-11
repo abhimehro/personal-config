@@ -167,7 +167,7 @@ def write_json_files(base_dir, sorted_denylist, sorted_allowlist):
     print(f"✅ Created: {allowlist_json_path}")
 
 
-def print_summary(num_denylist, num_allowlist):
+def print_summary(num_denylist: int, num_allowlist: int) -> None:
     """Print the final summary output."""
     print("\n" + "=" * 50)
     print("🎉 CONSOLIDATION COMPLETE!")
@@ -178,13 +178,15 @@ def print_summary(num_denylist, num_allowlist):
 
     print("\n📁 Files created:")
     print("  • Consolidated-Denylist.txt (Text format for AdGuard import)")
-    print("  • Consolidated-Allowlist.txt (Text format for AdGuard import)")
+    print("  • Consolidated-Allowlist.txt (Legacy @@ format, not a domain allowlist)")
     print("  • Consolidated-Denylist.json (JSON reference)")
     print("  • Consolidated-Allowlist.json (JSON reference)")
 
     print("\n🚀 Next steps:")
     print("  1. Import Consolidated-Denylist.txt into AdGuard as your denylist")
-    print("  2. Import Consolidated-Allowlist.txt into AdGuard as your allowlist")
+    print(
+        "  2. Run fix-allowlist-format.py and import Consolidated-Allowlist-Fixed.txt"
+    )
     print("  3. Test your configuration to ensure proper functionality")
     print("\n📝 Note: AdGuard macOS only supports one denylist and one allowlist.")
     print("    Importing additional lists will override existing ones.")

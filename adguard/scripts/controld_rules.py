@@ -39,7 +39,7 @@ def rules_from_data(data: object, filepath: str | Path) -> list[object]:
     return []
 
 
-def _is_plain_domain(domain: str) -> bool:
+def is_plain_domain(domain: str) -> bool:
     """Accept dotted ASCII hostnames (including IDN A-labels), not IP literals."""
     return (
         len(domain) <= 253
@@ -66,7 +66,7 @@ def extract_domains_from_rules(
             continue
         domain = rule.get("PK")
         # SECURITY: Only literal domains may reach the writers, never rule syntax.
-        if not isinstance(domain, str) or not _is_plain_domain(domain):
+        if not isinstance(domain, str) or not is_plain_domain(domain):
             continue
         if action_filter is None or _matches_action(rule.get("action"), action_filter):
             domains.append(domain)

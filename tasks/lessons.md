@@ -14,6 +14,8 @@ without nested format branches.
 **Import format:** When updating a generator walkthrough, verify the documented
 filename and syntax against the target import UI. AdGuard for Mac's domain
 allowlist needs the plain-domain output, not the legacy `@@` output.
+Run the documented commands from a fresh staging directory and make the
+verifier check the exact files the walkthrough imports.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

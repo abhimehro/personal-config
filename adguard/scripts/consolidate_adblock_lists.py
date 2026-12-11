@@ -143,7 +143,9 @@ def write_text_files(output_dir, denylist_domains, allowlist_domains):
     return denylist_txt_path, allowlist_txt_path
 
 
-def print_summary(denylist_domains, allowlist_domains, output_dir):
+def print_summary(
+    denylist_domains: set[str], allowlist_domains: set[str], output_dir: Path
+) -> None:
     """Print consolidation summary."""
     print("\n" + "=" * 50)
     print("🎉 CONSOLIDATION COMPLETE!")
@@ -154,15 +156,16 @@ def print_summary(denylist_domains, allowlist_domains, output_dir):
         f"📊 Total processed: {len(denylist_domains) + len(allowlist_domains):,} domains"
     )
 
-    print("\n📁 Files created in {}:".format(output_dir))
+    print(f"\n📁 Files created in {output_dir}:")
     print("  • Consolidated-Denylist.json (JSON format)")
     print("  • Consolidated-Allowlist.json (JSON format)")
     print("  • Consolidated-Denylist.txt (Text format)")
-    print("  • Consolidated-Allowlist.txt (Text format)")
+    print("  • Consolidated-Allowlist.txt (Legacy @@ format, not a domain allowlist)")
 
     print("\n🚀 Next steps:")
     print("  1. Import Consolidated-Denylist.txt into AdGuard as your denylist")
-    print("  2. Import Consolidated-Allowlist.txt into AdGuard as your allowlist")
+    print("  2. Use fix-allowlist-format.py on the source JSON directory and import")
+    print("     Consolidated-Allowlist-Fixed.txt as your allowlist")
     print("  3. Test your configuration to ensure proper functionality")
 
 

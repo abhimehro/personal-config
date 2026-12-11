@@ -1,5 +1,7 @@
 import importlib.util
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,9 +9,11 @@ from pathlib import Path
 project_root = Path(__file__).resolve().parent.parent
 script_path = project_root / "adguard" / "scripts" / "test-adguard-import.py"
 
-spec = importlib.util.spec_from_file_location("adguard_script_test", script_path)
+spec = importlib.util.spec_from_file_location(
+    "adguard.scripts.adguard_script_test", script_path
+)
 test_adguard_import = importlib.util.module_from_spec(spec)
-sys.modules["adguard_script_test"] = test_adguard_import
+sys.modules[spec.name] = test_adguard_import
 spec.loader.exec_module(test_adguard_import)
 
 
@@ -37,13 +41,13 @@ class TestValidateLine(unittest.TestCase):
                 False,
                 "Line 2: Invalid domain format - '@@example.com'",
             ),
-            ("@@example.com", 1, "allowlist", True, None),
+            ("example.com", 1, "allowlist", True, None),
             (
-                "example.com",
+                "@@example.com",
                 1,
                 "allowlist",
                 False,
-                "Line 1: Invalid allowlist format - 'example.com'",
+                "Line 1: Invalid allowlist format - '@@example.com'",
             ),
             (
                 "@@example",
@@ -104,15 +108,15 @@ class TestCountLineTypes(unittest.TestCase):
         lines = [
             "# Allowlist header",
             "   \n",
-            "@@example.com",
-            "@@test.com",
             "example.com",
+            "test.com",
+            "@@example.com",
             "@@invalid",
         ]
         stats, issues = test_adguard_import.count_line_types(lines, "allowlist")
 
         expected_issues = [
-            "Line 5: Invalid allowlist format - 'example.com'",
+            "Line 5: Invalid allowlist format - '@@example.com'",
             "Line 6: Invalid allowlist format - '@@invalid'",
         ]
         self._assert_stats_and_issues(stats, issues, expected_issues)
@@ -127,6 +131,63 @@ class TestCountLineTypes(unittest.TestCase):
         self.assertEqual(stats["valid"], 0)
         self.assertEqual(stats["invalid"], 0)
         self.assertEqual(len(issues), 0)
+
+
+class TestImportReadiness(unittest.TestCase):
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.directory = Path(temp_dir.name)
+        self.fixed = self.directory / "Consolidated-Allowlist-Fixed.txt"
+        (self.directory / "Consolidated-Denylist.txt").write_text(
+            "tracker.example\n", encoding="utf-8"
+        )
+        (self.directory / "Consolidated-Allowlist.txt").write_text(
+            "@@legacy.example\n", encoding="utf-8"
+        )
+
+    def _run_verifier(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(script_path)],
+            cwd=self.directory,
+            env={"ADGUARD_LISTS_DIR": str(self.directory), "PYTHONUTF8": "1"},
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+
+    def _assert_not_ready(self) -> None:
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertNotIn("ALL FILES READY FOR IMPORT", result.stdout)
+        self.assertIn(self.fixed.name, result.stdout)
+
+    def test_missing_fixed_allowlist_is_not_ready(self) -> None:
+        self._assert_not_ready()
+
+    def test_invalid_or_empty_fixed_allowlist_is_not_ready(self) -> None:
+        for content in (
+            b"@@legacy.example\n",
+            b"https://invalid.example\n",
+            b"# Empty\n",
+            b"\xff",
+        ):
+            with self.subTest(content=content):
+                self.fixed.write_bytes(content)
+                self._assert_not_ready()
+
+    def test_plain_domain_allowlist_is_ready(self) -> None:
+        self.fixed.write_text("# Source list\nallowed.example\n", encoding="utf-8")
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("ALL FILES READY FOR IMPORT", result.stdout)
+        self.assertIn(f"Import {self.fixed.name}", result.stdout)
+
+    def test_empty_denylist_is_not_ready(self) -> None:
+        self.fixed.write_text("allowed.example\n", encoding="utf-8")
+        (self.directory / "Consolidated-Denylist.txt").write_text("", encoding="utf-8")
+        self._assert_not_ready()
 
 
 if __name__ == "__main__":

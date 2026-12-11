@@ -57,13 +57,22 @@ Consolidation** below.
 
 ### For Complete Consolidation:
 
-From the repository root, run both Python scripts to generate lists in
-`$HOME/Downloads` (or set `ADGUARD_LISTS_DIR` to another input/output directory):
+From the repository root, copy the bundled Control D snapshots into a fresh
+temporary directory. Generate and verify the import files there so the
+checked-in lists are not overwritten:
 
 ```bash
-python3 adguard/scripts/create_consolidated_lists.py
-python3 adguard/scripts/fix-allowlist-format.py
+ADGUARD_LISTS_DIR="$(mktemp -d)" &&
+  export ADGUARD_LISTS_DIR &&
+  cp adguard/adblocking/CD-*.json "$ADGUARD_LISTS_DIR/" &&
+  python3 adguard/scripts/create_consolidated_lists.py &&
+  python3 adguard/scripts/fix-allowlist-format.py &&
+  python3 adguard/scripts/test-adguard-import.py &&
+  printf 'Lists are in %s\n' "$ADGUARD_LISTS_DIR"
 ```
+
+To use your own exports instead, set `ADGUARD_LISTS_DIR` to a directory that
+already contains them and run the three Python commands.
 
 This will create:
 
@@ -144,7 +153,7 @@ transformation used to generate it.
 ## File Structure
 
 ```
-$HOME/Downloads/
+$ADGUARD_LISTS_DIR/
 ├── Consolidated-Denylist.txt          # Main denylist for AdGuard
 ├── Consolidated-Allowlist-Fixed.txt   # Plain-domain allowlist for AdGuard
 ├── Consolidated-Allowlist.txt         # Legacy @@ output

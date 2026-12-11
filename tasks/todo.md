@@ -15,6 +15,10 @@ used to generate rules without changing the output formats or vendored snapshots
       reran the loader tests.
 - [x] Correct the macOS walkthrough to generate and import the plain-domain
       allowlist; verified both documented output formats.
+- [x] Stage the bundled exports in a temporary directory in the walkthrough,
+      and verify the actual pair of import files from the command line.
+      GitNexus flagged high impact on the shared domain predicate; reuse it in
+      the verifier without changing its validation policy.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

@@ -6,8 +6,8 @@
 
 #### File Check:
 
-- [ ] `Consolidated-Denylist.txt` exists in Downloads folder
-- [ ] `Consolidated-Allowlist.txt` exists in Downloads folder
+- [ ] `Consolidated-Denylist.txt` exists in the output directory
+- [ ] `Consolidated-Allowlist-Fixed.txt` exists in the output directory
 - [ ] Files are readable (not corrupted)
 - [ ] Files contain expected content (not empty)
 
@@ -37,9 +37,9 @@
 
 #### Step 2: Import Allowlist (2 minutes)
 
-1. [ ] In Preferences, click "Allowlist" tab
+1. [ ] In AdGuard settings, go to General → Edit Allowlist
 2. [ ] Click "Import" button
-3. [ ] Select `Consolidated-Allowlist.txt`
+3. [ ] Select `Consolidated-Allowlist-Fixed.txt`
 4. [ ] Click "Open"
 5. [ ] Verify domains appear in allowlist
 
@@ -64,7 +64,7 @@
 #### Allowlist Format Check:
 
 - [ ] File starts with comment lines (#)
-- [ ] All domains have @@ prefix
+- [ ] No `@@` prefix on domains
 - [ ] One domain per line
 - [ ] No empty lines at end
 
@@ -130,7 +130,8 @@ Your migration is successful when:
 ### 📞 **If You Need Help**
 
 1. **Check the detailed guide**: `AdGuard-Import-Guide.md`
-2. **Run verification script**: `python3 test-adguard-import.py`
+2. **Run verification**: `python3 adguard/scripts/test-adguard-import.py` from
+   the repository root with `ADGUARD_LISTS_DIR` set to the output directory
 3. **Review troubleshooting section** in the main guide
 4. **Check AdGuard logs**: Help → Show Logs
 5. **Contact AdGuard support** if needed

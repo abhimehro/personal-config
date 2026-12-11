@@ -25,19 +25,19 @@ comprehensive sets for AdGuard macOS:
 - **Format**: One domain per line
 - **Expected Size**: ~25,000+ domains
 
-### 📋 **Allowlist** (`Consolidated-Allowlist.txt`)
+### 📋 **Allowlist** (`Consolidated-Allowlist-Fixed.txt`)
 
 - **Contains**: Essential bypass rules and legitimate TLDs (do: 1)
 - **Source Lists**:
   - CD-Control-D-Bypass (all entries)
   - CD-Most-Abused-TLDs (legitimate entries only)
-- **Format**: AdGuard allowlist syntax (`@@domain.com`)
+- **Format**: One plain domain per line (`domain.com`)
 - **Expected Size**: ~5,000+ domains
 
 ## 🛠️ **Files Created**
 
 1. **`Consolidated-Denylist.txt`** - Main denylist for AdGuard import
-2. **`Consolidated-Allowlist.txt`** - Main allowlist for AdGuard import
+2. **`Consolidated-Allowlist-Fixed.txt`** - Plain-domain allowlist for macOS import
 3. **`create_consolidated_lists.py`** - Complete consolidation script
 4. **`extract_domains.py`** - Simple domain extraction utility
 5. **`consolidate_adblock_lists.py`** - Alternative consolidation approach
@@ -49,16 +49,13 @@ comprehensive sets for AdGuard macOS:
 ### For Immediate Use:
 
 1. Import `Consolidated-Denylist.txt` into AdGuard as your denylist
-2. Import `Consolidated-Allowlist.txt` into AdGuard as your allowlist
+2. Import `Consolidated-Allowlist-Fixed.txt` into AdGuard as your allowlist
 3. Test your configuration
 
 ### For Complete Consolidation:
 
-Run the Python script to generate the full consolidated lists:
-
-```bash
-python3 create_consolidated_lists.py
-```
+Follow the [consolidation walkthrough](README-Consolidation.md#for-complete-consolidation)
+to generate and verify both import files.
 
 ## ⚠️ **Important Notes**
 
