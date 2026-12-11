@@ -87,6 +87,9 @@ class LaunchAgentTests(unittest.TestCase):
         self.workspace = Path(scratch.name)
         self.home = self.workspace / "Test Home & <local>"
         self.repo = self.workspace / "Checkout's & <dev>"
+        self.renderer = self.repo / RENDERER.relative_to(ROOT)
+        self.renderer.parent.mkdir(parents=True)
+        shutil.copyfile(RENDERER, self.renderer)
         self.bin = self.workspace / "bin"
         self.bin.mkdir()
         self.actions = self.workspace / "actions"
@@ -105,7 +108,7 @@ class LaunchAgentTests(unittest.TestCase):
 
     def render(self, template: Path) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, str(RENDERER), str(template), str(self.repo)],
+            [sys.executable, str(self.renderer), str(template)],
             capture_output=True,
             env=self.env,
             check=False,
@@ -123,7 +126,10 @@ class LaunchAgentTests(unittest.TestCase):
         for directory in directories:
             for template in (ROOT / directory).glob("*.plist"):
                 with self.subTest(template=template.name):
-                    result = self.render(template)
+                    local_template = self.repo / template.relative_to(ROOT)
+                    local_template.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(template, local_template)
+                    result = self.render(local_template)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     plist = plistlib.loads(result.stdout)
                     self.assertEqual(plist["Label"], template.stem)
@@ -142,7 +148,7 @@ class LaunchAgentTests(unittest.TestCase):
                             [
                                 "/bin/bash",
                                 str(
-                                    self.repo
+                                    self.repo.resolve()
                                     / "media-streaming/scripts/rename-media.sh"
                                 ),
                                 "--watch",
@@ -151,13 +157,31 @@ class LaunchAgentTests(unittest.TestCase):
                         )
 
     def test_unknown_placeholder_fails_without_emitting_a_plist(self) -> None:
-        template = self.workspace / "example.plist"
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
         template.write_bytes(
             plistlib.dumps({"Label": template.stem, "Program": "@TYPO@/script"})
         )
         result = self.render(template)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, b"")
+        self.assertIn(b"@TYPO@", result.stderr)
+
+    def test_renderer_rejects_templates_outside_the_checkout(self) -> None:
+        outside = self.workspace / "outside.plist"
+        outside.write_bytes(
+            plistlib.dumps({"Label": outside.stem, "Program": "/bin/id"})
+        )
+        link = self.repo / "launch-agents/outside.plist"
+        link.parent.mkdir()
+        link.symlink_to(outside)
+        traversal = link.parent / "../../outside.plist"
+        for path in (outside, traversal, link):
+            with self.subTest(path=path):
+                result = self.render(path)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"active template directory", result.stderr)
 
     def test_maintenance_renders_only_into_the_users_launchagents_directory(
         self,
@@ -172,8 +196,6 @@ class LaunchAgentTests(unittest.TestCase):
             templates[path.name] = path.read_bytes()
             (launchd / path.name).write_bytes(templates[path.name])
         shutil.copyfile(ROOT / "maintenance/install.sh", maintenance / "install.sh")
-        (self.repo / "scripts").mkdir()
-        shutil.copyfile(RENDERER, self.repo / "scripts" / RENDERER.name)
         self.mock("launchctl", "#!/bin/sh\nexit 0\n")
 
         result = subprocess.run(
@@ -197,7 +219,7 @@ class LaunchAgentTests(unittest.TestCase):
                 )
 
     def prepare_sync(self, *templates: Path, loaded: str = "") -> None:
-        for path in [Path(SYNC), *templates, RENDERER.relative_to(ROOT)]:
+        for path in (Path(SYNC), *templates):
             destination = self.repo / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, destination)

@@ -9,6 +9,13 @@ from pyexpat import ExpatError
 from typing import Any
 
 TOKEN = re.compile(r"@[A-Z][A-Z_]*@")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE_DIRS = (
+    "launch-agents",
+    "maintenance/launchd",
+    "media-streaming/launchd",
+    "macos",
+)
 
 
 def expand(value: Any, paths: dict[str, str]) -> Any:
@@ -22,15 +29,34 @@ def expand(value: Any, paths: dict[str, str]) -> Any:
     return value
 
 
-def render(template: Path, repo_root: Path, home: Path) -> bytes:
+def select_template(requested: Path) -> Path:
+    """Use the CLI path only to select a real template from this checkout."""
+    target = requested.resolve()
+    for template_dir in TEMPLATE_DIRS:
+        directory = REPO_ROOT / template_dir
+        if target.parent == directory:
+            for candidate in directory.glob("*.plist"):
+                if (
+                    candidate == target
+                    and not candidate.is_symlink()
+                    and candidate.is_file()
+                ):
+                    return candidate
+    raise ValueError(
+        "choose a plist from an active template directory in this checkout"
+    )
+
+
+def render(requested: Path, home: Path) -> bytes:
     """Validate the template label and return the plist for this checkout."""
-    if not repo_root.is_absolute() or not home.is_absolute():
-        raise ValueError("home and repo root must be absolute")
+    if not home.is_absolute():
+        raise ValueError("home must be absolute")
+    template = select_template(requested)
     with template.open("rb") as source:
         plist = plistlib.load(source)
     if not isinstance(plist, dict) or plist.get("Label") != template.stem:
         raise ValueError("Label must match the template filename")
-    paths = {"@HOME@": str(home), "@REPO_ROOT@": str(repo_root)}
+    paths = {"@HOME@": str(home), "@REPO_ROOT@": str(REPO_ROOT)}
     return plistlib.dumps(expand(plist, paths), sort_keys=False)
 
 
@@ -38,12 +64,11 @@ def main() -> int:
     """Render the template to stdout for the calling installer."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("template", type=Path)
-    parser.add_argument("repo_root", type=Path)
     args = parser.parse_args()
     try:
-        rendered = render(args.template, args.repo_root, Path.home())
+        rendered = render(args.template, Path.home())
     except (OSError, ValueError, RuntimeError, KeyError, ExpatError) as error:
-        print(f"Cannot render {args.template.name}: {error}", file=sys.stderr)
+        print(f"Cannot render {args.template.name!r}: {error}", file=sys.stderr)
         return 1
     sys.stdout.buffer.write(rendered)
     return 0

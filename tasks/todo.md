@@ -11,6 +11,7 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Keep the login job alive during prune and preserve Gaming Mode across plist updates.
 - [x] Verify the CI scan with the historical comment match excluded by exact fingerprint only.
 - [x] Fix static-analysis findings; retest a failed bootstrap retry and full-home path values.
+- [x] Verify the renderer rejects paths and symlinks outside its own checkout.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

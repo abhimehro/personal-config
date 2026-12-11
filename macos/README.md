@@ -65,7 +65,7 @@ opt in, render the optional template from the checkout root and review the
 result before installing and loading it under `~/Library/LaunchAgents/`:
 
 ```bash
-python3 scripts/render_launchagent.py macos/com.abhimehrotra.protondrive-backup.plist "$PWD"
+python3 scripts/render_launchagent.py macos/com.abhimehrotra.protondrive-backup.plist
 ```
 
 ## Quick Links

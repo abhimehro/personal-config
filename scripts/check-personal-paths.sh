@@ -36,9 +36,11 @@ while IFS= read -r -d '' filename; do
 	case "$match" in
 	# Shared is a macOS system directory, not an account.
 	/Users/Shared | /Users/Shared[![:alnum:]_.@-]) continue ;;
+	*)
+		printf '%q:%s: personal home path\n' "$filename" "$line_number" >&2
+		failed=1
+		;;
 	esac
-	printf '%q:%s: personal home path\n' "$filename" "$line_number" >&2
-	failed=1
 done <"$matches"
 
 if [[ $failed -ne 0 ]]; then

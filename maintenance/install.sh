@@ -24,7 +24,7 @@ cleanup_render_dir() {
 trap cleanup_render_dir EXIT
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 for template in "$SCRIPT_DIR"/launchd/com.abhimehrotra.maint.*.plist; do
-	python3 "$REPO_ROOT/scripts/render_launchagent.py" "$template" "$REPO_ROOT" >"$render_dir/${template##*/}"
+	python3 "$REPO_ROOT/scripts/render_launchagent.py" "$template" >"$render_dir/${template##*/}"
 done
 
 # Create directories

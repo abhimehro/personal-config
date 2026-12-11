@@ -296,7 +296,7 @@ for src in "${SRC_PLISTS[@]}"; do
 	fi
 
 	# Validate the rendered output before changing any jobs or installed plists.
-	if ! python3 "$REPO_ROOT/scripts/render_launchagent.py" "$src" "$REPO_ROOT" >"$rendered" ||
+	if ! python3 "$REPO_ROOT/scripts/render_launchagent.py" "$src" >"$rendered" ||
 		! plutil -lint "$rendered" >/dev/null 2>&1; then
 		err "render/lint failed, skipping: $label ($src)"
 		failed+=1
