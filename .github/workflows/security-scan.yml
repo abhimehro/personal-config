@@ -116,7 +116,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup ShellCheck (cached)
+      - name: Setup ShellCheck
         uses: ./.github/actions/setup-shellcheck
 
       - name: Run ShellCheck on all scripts

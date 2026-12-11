@@ -59,13 +59,13 @@ Prefer this table over hunting through the directory.
   gates; do not remove without an explicit replacement.
 - Pin remote actions to full commit SHAs (keep the release tag in a comment).
   Direct tool downloads must have a checked-in publisher SHA-256 and fail before
-  extraction or execution if it doesn't match, including after a cache restore.
-  Cache the verified release archives, not installed executables or runtimes.
-  A corrupt cached archive triggers a fresh download with the same digest check.
+  extraction or execution if it doesn't match. The ShellCheck and Trunk
+  installers avoid Actions caches, which unpack before the installer can verify
+  the release archive.
   Update the version and hashes together for every supported runner platform.
   Verify the published archives and their member names on version updates.
   The Workflow Integrity and ShellCheck Security Scan jobs exercise the real
-  Trunk and ShellCheck installers on Linux; changing a pin invalidates the cache.
+  Trunk and ShellCheck installers on Linux.
 - Give uploads explicit retention. Daily and weekly automation reports use
   14 days to cover the weekly review window; audit and security reports use 30.
 - Do not hand-edit generated gh-aw lockfiles if they reappear; edit sources and

@@ -20,16 +20,18 @@ FIXTURE_PROGRAM = b"#!/bin/bash\necho verified-fixture\n"
 MOCK_UNAME = 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac'
 
 
-def _installer(tool: str) -> str:
+def _install_steps(tool: str) -> list[dict[str, Any]]:
     action = yaml.safe_load(
         (GITHUB / "actions" / f"setup-{tool}" / "action.yml").read_text(
             encoding="utf-8"
         )
     )
+    return action["runs"]["steps"]
+
+
+def _installer(tool: str) -> str:
     return next(
-        step["run"]
-        for step in action["runs"]["steps"]
-        if step["name"].startswith("Install ")
+        step["run"] for step in _install_steps(tool) if step["name"].startswith("Install ")
     )
 
 
@@ -63,12 +65,9 @@ def _mock_tools(home: Path, scripts: dict[str, str]) -> Path:
     return bin_dir
 
 
-def _run_recovery_smoke(tool: str, member: str, url: str, extension: str) -> str:
+def _run_release_smoke(tool: str, member: str, url: str, extension: str) -> str:
     with tempfile.TemporaryDirectory() as temp_dir:
         home = Path(temp_dir)
-        cached = home / ".cache" / "ci-downloads" / f"{tool}.tar.{extension}"
-        cached.parent.mkdir(parents=True)
-        cached.write_bytes(b"tampered")
         asset = home / f"valid.tar.{extension}"
         digest = _write_archive(asset, member)
         script = re.sub(
@@ -95,14 +94,11 @@ def _run_recovery_smoke(tool: str, member: str, url: str, extension: str) -> str
                 "PATH": f"{mock_bin}{os.pathsep}{os.defpath}",
                 "HOME": str(home),
                 "GITHUB_PATH": str(home / "github-path"),
-                "CACHE_ARCHIVE": "true",
                 "SHELLCHECK_VERSION": "v0.11.0",
                 "FIXTURE_URL": url,
                 "FIXTURE_ASSET": str(asset),
             },
         )
-        if cached.read_bytes() != asset.read_bytes():
-            raise AssertionError("Verified download did not replace the corrupt archive")
         return result.stdout
 
 
@@ -136,20 +132,26 @@ class TestWorkflowSupplyChain(unittest.TestCase):
         self.assertIn(f'version="{trunk_config["cli"]["version"]}"', _installer("trunk"))
 
     def test_installers_reject_corruption_before_extracting(self) -> None:
-        for tool, extension in (("shellcheck", "xz"), ("trunk", "gz")):
-            for restored in (False, True):
-                with self.subTest(tool=tool, restored=restored):
-                    result, commands, path_updated = self._run_installer(
-                        tool, extension, restored, "v0.11.0"
-                    )
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("FAILED", result.stdout)
-                    # Corrupt cache entries trigger a fresh, still-verified download.
-                    self.assertEqual(commands, "curl\n")
-                    self.assertFalse(path_updated)
+        for tool in ("shellcheck", "trunk"):
+            with self.subTest(tool=tool):
+                result, commands, path_updated = self._run_installer(tool, "v0.11.0")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("FAILED", result.stdout)
+                self.assertEqual(commands, "curl\n")
+                self.assertFalse(path_updated)
 
-    def test_shellcheck_installs_verified_replacement(self) -> None:
-        output = _run_recovery_smoke(
+    def test_installers_do_not_unpack_actions_caches(self) -> None:
+        for tool in ("shellcheck", "trunk"):
+            with self.subTest(tool=tool):
+                self.assertFalse(
+                    any(
+                        step.get("uses", "").startswith(("actions/cache@", "actions/cache/"))
+                        for step in _install_steps(tool)
+                    )
+                )
+
+    def test_shellcheck_installs_verified_download(self) -> None:
+        output = _run_release_smoke(
             "shellcheck",
             "shellcheck-v0.11.0/shellcheck",
             "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/"
@@ -158,8 +160,8 @@ class TestWorkflowSupplyChain(unittest.TestCase):
         )
         self.assertIn("verified-fixture", output)
 
-    def test_trunk_installs_verified_replacement(self) -> None:
-        output = _run_recovery_smoke(
+    def test_trunk_installs_verified_download(self) -> None:
+        output = _run_release_smoke(
             "trunk",
             "./trunk",
             "https://trunk.io/releases/1.29.0/trunk-1.29.0-linux-x86_64.tar.gz",
@@ -170,9 +172,7 @@ class TestWorkflowSupplyChain(unittest.TestCase):
     def test_shellcheck_rejects_versions_without_a_pin(self) -> None:
         for version in ("v0.10.0", "latest", "../elsewhere", "v0.11.0; echo nope"):
             with self.subTest(version=version):
-                result, commands, path_updated = self._run_installer(
-                    "shellcheck", "xz", False, version
-                )
+                result, commands, path_updated = self._run_installer("shellcheck", version)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("no SHA-256 pin", result.stdout)
                 self.assertEqual(commands, "")
@@ -180,7 +180,7 @@ class TestWorkflowSupplyChain(unittest.TestCase):
 
     @staticmethod
     def _run_installer(
-        tool: str, extension: str, restored: bool, version: str
+        tool: str, version: str
     ) -> tuple[subprocess.CompletedProcess[str], str, bool]:
         with tempfile.TemporaryDirectory() as temp_dir:
             home = Path(temp_dir)
@@ -196,10 +196,6 @@ class TestWorkflowSupplyChain(unittest.TestCase):
             calls = home / "calls"
             calls.touch()
             github_path = home / "github-path"
-            if restored:
-                cached = home / ".cache" / "ci-downloads" / f"{tool}.tar.{extension}"
-                cached.parent.mkdir(parents=True)
-                cached.write_bytes(b"tampered")
             result = subprocess.run(
                 ["bash", "-c", _installer(tool)],
                 capture_output=True,
@@ -212,7 +208,6 @@ class TestWorkflowSupplyChain(unittest.TestCase):
                     "LC_ALL": "C",
                     "CALLS": str(calls),
                     "GITHUB_PATH": str(github_path),
-                    "CACHE_ARCHIVE": "true",
                     "SHELLCHECK_VERSION": version,
                 },
             )

@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup ShellCheck (cached)
+      - name: Setup ShellCheck
         uses: ./.github/actions/setup-shellcheck
 
       - name: ShellCheck correctness gate (SC2155/SC2145)

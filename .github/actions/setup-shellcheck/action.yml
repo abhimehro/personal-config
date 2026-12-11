@@ -1,5 +1,5 @@
 name: Setup ShellCheck
-description: Install a checksum-verified ShellCheck release, caching only its archive
+description: Install a checksum-verified ShellCheck release
 
 inputs:
   version:
@@ -8,21 +8,9 @@ inputs:
     # NOTE: Keep in sync with .trunk/trunk.yaml lint.shellcheck.
     default: "v0.11.0"
 
-outputs:
-  cache-hit:
-    description: Whether the ShellCheck archive was restored (before verification)
-    value: ${{ steps.cache.outputs.cache-hit }}
-
 runs:
   using: composite
   steps:
-    - name: Cache ShellCheck release archive
-      id: cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cache/ci-downloads/shellcheck.tar.xz
-        key: shellcheck-archive-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}-${{ hashFiles('.github/actions/setup-shellcheck/action.yml') }}
-
     - name: Install ShellCheck
       shell: bash
       env:
@@ -49,24 +37,14 @@ runs:
             ;;
         esac
 
-        cache="${HOME}/.cache/ci-downloads/shellcheck.tar.xz"
         tmpdir="$(mktemp -d)"
         trap 'rm -rf "$tmpdir"' EXIT
         archive="$tmpdir/shellcheck.tar.xz"
-        if [[ -f "$cache" ]]; then
-          cp "$cache" "$archive"
-        fi
-
-        # SECURITY: Recheck restored bytes; recover from bad caches only with a
-        # fresh download that matches the same checked-in digest.
-        if [[ ! -f "$archive" ]] || ! printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -; then
-          asset="shellcheck-${SHELLCHECK_VERSION}.${platform}.tar.xz"
-          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${asset}" -o "$archive"
-          printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
-          mkdir -p "${cache%/*}"
-          install -m 0644 "$archive" "$cache"
-        fi
+        asset="shellcheck-${SHELLCHECK_VERSION}.${platform}.tar.xz"
+        # SECURITY: Do not restore an Actions cache: it extracts before we can verify it.
+        curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+          "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${asset}" -o "$archive"
+        printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
         tar -xJf "$archive" -C "$tmpdir" "shellcheck-${SHELLCHECK_VERSION}/shellcheck"
         mkdir -p "${HOME}/.local/bin"
         install -m 0755 "$tmpdir/shellcheck-${SHELLCHECK_VERSION}/shellcheck" "${HOME}/.local/bin/shellcheck"

@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup ShellCheck (cached)
+      - name: Setup ShellCheck
         uses: ./.github/actions/setup-shellcheck
       - name: Lint scripts
         run: shellcheck mac-audit/audit.sh mac-audit/lib/*.sh

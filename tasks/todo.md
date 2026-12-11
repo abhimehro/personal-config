@@ -1,7 +1,7 @@
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
-- [x] Verify and harden release downloads and cached installers.
+- [x] Verify release downloads before extraction and remove installer cache restores.
 - [x] Pin GitHub MCP images in source and regenerate archived workflow locks.
 - [x] Set bounded retention for remaining automation uploads.
 - [x] Run actionlint, the pin gate, and installer regression tests.
