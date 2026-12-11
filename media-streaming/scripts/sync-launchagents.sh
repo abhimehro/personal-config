@@ -49,6 +49,7 @@ readonly LOG_DIR="$HOME/Library/Logs"
 readonly STATE_DIR="$HOME/.local/state/sync-launchagents"
 readonly STATE_FILE="$STATE_DIR/manifest.tsv"
 readonly LABEL_PREFIX_FILTER="com.speedybee." # for --prune scoping
+readonly SYNC_LABEL="com.speedybee.sync-launchagents"
 
 # ── Colors ─────────────────────────────────────────────────────────────────
 if [[ -t 1 ]]; then
@@ -133,8 +134,8 @@ fi
 UID_NUM="$(id -u)"
 DOMAIN="gui/$UID_NUM"
 
-# Gaming Mode intentionally boots these out. Do not re-bootstrap them
-# from the unchanged-but-unloaded path unless --force is set.
+# Gaming Mode intentionally boots these out. Refresh the installed plists,
+# but don't resume the jobs unless --force is set or the stack is already up.
 readonly GAMING_MODE_LABELS=(
 	com.speedybee.jellyfin
 	com.speedybee.media.renamer
@@ -152,13 +153,17 @@ is_gaming_mode_label() {
 }
 
 gaming_mode_active() {
-	local label
+	local label installed=false
 	for label in "${GAMING_MODE_LABELS[@]}"; do
 		if is_loaded "$label"; then
 			return 1
 		fi
+		if [[ -f "$DEST_DIR/$label.plist" || -L "$DEST_DIR/$label.plist" ]]; then
+			installed=true
+		fi
 	done
-	return 0
+	# No installed agents also means no loaded jobs on a fresh setup.
+	"$installed"
 }
 
 # ── Discover source plists ─────────────────────────────────────────────────
@@ -290,10 +295,23 @@ tmp_manifest="$render_dir/manifest.tsv"
 : >"$tmp_manifest"
 trap 'rm -f "$rendered" "$tmp_manifest"; rmdir "$render_dir"' EXIT
 
+preserve_suspension=false
+if [[ $FORCE != "true" ]] && gaming_mode_active; then
+	preserve_suspension=true
+fi
+
 for src in "${SRC_PLISTS[@]}"; do
 	label="$(plist_label "$src")"
 	fname="$(basename "$src")"
 	dst="$DEST_DIR/$fname"
+
+	# Both the legacy and current login agent invoke --prune. A bootout here
+	# would kill the sync before it can finish; use a manual sync to update it.
+	if [[ $PRUNE == "true" && $fname == "$SYNC_LABEL.plist" ]]; then
+		info "leaving $SYNC_LABEL unchanged during prune; sync it manually to update"
+		unchanged+=1
+		continue
+	fi
 
 	# Validate the rendered output before changing any jobs or installed plists.
 	if ! python3 "$REPO_ROOT/scripts/render-launchagent.py" "$src" "$REPO_ROOT" >"$rendered" ||
@@ -333,18 +351,25 @@ for src in "${SRC_PLISTS[@]}"; do
 	else
 		action="unchanged"
 	fi
+	keep_unloaded=false
+	if [[ $preserve_suspension == "true" ]] && is_gaming_mode_label "$label"; then
+		keep_unloaded=true
+	fi
 
 	printf '%s%-32s%s [%s] %s\n' "$C_BOLD" "$label" "$C_RESET" "$dst_kind" "$action"
 	printf '  %s%s%s → %s%s%s\n' \
 		"$C_GRAY" "${src/#$HOME/~}" "$C_RESET" \
 		"$C_GRAY" "${dst/#$HOME/~}" "$C_RESET"
 
+	if ! "$needs_install" && [[ $keep_unloaded == "true" ]]; then
+		info "skip bootstrap-missing $label (gaming mode active; use --force to load)"
+		unchanged+=1
+		printf '%s\t%s\t%s\tskip-gaming-mode\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
+		continue
+	fi
 	if ! "$needs_install"; then
 		if [[ $DRY_RUN == "true" ]]; then
 			if is_loaded "$label"; then
-				unchanged+=1
-			elif is_gaming_mode_label "$label" && gaming_mode_active && [[ $FORCE != "true" ]]; then
-				info "would skip bootstrap-missing $label (gaming mode active)"
 				unchanged+=1
 			else
 				warn "would bootstrap unchanged-but-unloaded $label"
@@ -355,12 +380,6 @@ for src in "${SRC_PLISTS[@]}"; do
 		if is_loaded "$label"; then
 			unchanged+=1
 			printf '%s\t%s\t%s\tunchanged\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
-			continue
-		fi
-		if is_gaming_mode_label "$label" && gaming_mode_active && [[ $FORCE != "true" ]]; then
-			info "skip bootstrap-missing $label (gaming mode active; use --force to load)"
-			unchanged+=1
-			printf '%s\t%s\t%s\tskip-gaming-mode\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
 			continue
 		fi
 		info "file unchanged but not loaded; bootstrapping $label"
@@ -377,13 +396,19 @@ for src in "${SRC_PLISTS[@]}"; do
 	fi
 
 	if [[ $DRY_RUN == "true" ]]; then
-		dbg "would unload, replace, and bootstrap $label"
+		if [[ $keep_unloaded == "true" ]]; then
+			info "would replace $label without bootstrapping (gaming mode active)"
+		else
+			dbg "would unload, replace, and bootstrap $label"
+		fi
 		[[ $action == "install" ]] && installed+=1 || updated+=1
 		continue
 	fi
 
 	# Stop only the specific launchd job, not processes matching a path regex.
-	unload_label "$label"
+	if [[ $keep_unloaded != "true" ]]; then
+		unload_label "$label"
+	fi
 
 	# 2. Replace destination with a real file copy (overwriting symlink if any)
 	rm -f "$dst"
@@ -394,6 +419,13 @@ for src in "${SRC_PLISTS[@]}"; do
 	fi
 	chmod 644 "$dst"
 	xattr -d com.apple.quarantine "$dst" 2>/dev/null || true
+
+	if [[ $keep_unloaded == "true" ]]; then
+		ok "updated file for $label without bootstrapping (gaming mode active)"
+		[[ $action == "install" ]] && installed+=1 || updated+=1
+		printf '%s\t%s\t%s\t%s-suspended\n' "$label" "$src_sum" "$dst" "$action" >>"$tmp_manifest"
+		continue
+	fi
 
 	# 3. Bootstrap fresh
 	if bootstrap_label "$label" "$dst"; then
@@ -411,6 +443,7 @@ if [[ $PRUNE == "true" ]]; then
 	info "Pruning orphan ${LABEL_PREFIX_FILTER}*.plist entries in $DEST_DIR"
 	while IFS= read -r -d '' dst; do
 		fname="$(basename "$dst")"
+		[[ $fname == "$SYNC_LABEL.plist" ]] && continue
 		# Is there a source plist with the same name?
 		found=false
 		for d in "${SRC_DIRS[@]}"; do

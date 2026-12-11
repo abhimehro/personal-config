@@ -42,6 +42,9 @@ The script is symlinked at `~/.local/bin/sync-launchagents` so it's on `$PATH`.
 It resolves the checkout through that symlink. After moving the checkout,
 update the symlink and run the sync manually once. `--media-only` restricts the
 sync to `media-streaming/launchd/` and cannot be combined with `--prune`.
+Because the login job itself uses `--prune`, prune runs leave its plist alone.
+To update it after changing the template, run
+`sync-launchagents com.speedybee.sync-launchagents` manually without `--prune`.
 
 ## What it does per plist
 
@@ -56,6 +59,10 @@ sync to `media-streaming/launchd/` and cannot be combined with `--prune`.
    - `launchctl enable gui/$UID/<label>`.
 4. Writes a TSV manifest at `~/.local/state/sync-launchagents/manifest.tsv` for
    diff tracking.
+
+If the installed gaming-mode stack is suspended, a normal sync can update its
+plist files without loading them. `gaming-mode off` loads the refreshed files;
+`sync-launchagents --force` explicitly bypasses suspension.
 
 Edit the templates rather than installed copies. Use separate
 `ProgramArguments` entries for the executable and its arguments, so paths

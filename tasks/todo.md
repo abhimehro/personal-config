@@ -8,6 +8,8 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Render and validate portable plists before installation; never copy live plists back into Git.
 - [x] Scan tracked and staged content, with no blanket fixture/archive exclusions.
 - [x] Verify custom checkout/home paths, launchd arguments, installer idempotence, and rejection of staged regressions.
+- [x] Keep the login job alive during prune and preserve Gaming Mode across plist updates.
+- [x] Verify the CI scan with the historical comment match excluded by exact fingerprint only.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

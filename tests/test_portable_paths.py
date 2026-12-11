@@ -16,6 +16,9 @@ CHECKER = ROOT / "scripts/check-personal-paths.py"
 RENDERER = ROOT / "scripts/render-launchagent.py"
 SYNC = "media-streaming/scripts/sync-launchagents.sh"
 MEDIA_LABEL = "com.speedybee.media.renamer"
+SYNC_LABEL = "com.speedybee.sync-launchagents"
+MEDIA_TEMPLATE = Path(f"media-streaming/launchd/{MEDIA_LABEL}.plist")
+SYNC_TEMPLATE = Path(f"launch-agents/{SYNC_LABEL}.plist")
 MAC_HOME_PREFIX = "/" + "Users/"
 
 
@@ -181,20 +184,21 @@ class LaunchAgentTests(unittest.TestCase):
                     )
                 )
 
-    def test_sync_dry_run_and_redeployment_from_symlinked_command(self) -> None:
-        template = Path(f"media-streaming/launchd/{MEDIA_LABEL}.plist")
-        for path in [Path(SYNC), template, Path("scripts/render-launchagent.py")]:
+    def prepare_sync(self, *templates: Path, loaded: str = "") -> None:
+        for path in [Path(SYNC), *templates, Path("scripts/render-launchagent.py")]:
             destination = self.repo / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, destination)
-        command = self.bin / "sync-launchagents"
-        command.symlink_to(self.repo / SYNC)
+        (self.bin / "sync-launchagents").symlink_to(self.repo / SYNC)
+        self.env["MOCK_LOADED"] = loaded
         self.mock("uname", "#!/bin/sh\necho Darwin\n")
         self.mock("xattr", "#!/bin/sh\nexit 0\n")
         self.mock(
             "launchctl",
-            '#!/bin/sh\ncase "$1" in print|list) exit 0;; esac\n'
-            'printf "%s\\n" "$1" >> "$ACTIONS_LOG"\n',
+            '#!/bin/sh\ncase "$1" in\n'
+            '  print) [ "${2##*/}" = "$MOCK_LOADED" ]; exit $?;;\n'
+            "  list) exit 0;;\n"
+            'esac\nprintf "%s %s %s\\n" "$1" "$2" "${3:-}" >> "$ACTIONS_LOG"\n',
         )
         self.mock(
             "plutil",
@@ -206,33 +210,75 @@ class LaunchAgentTests(unittest.TestCase):
             "    print(plist['Label'])\n",
         )
 
-        def sync(*args: str) -> subprocess.CompletedProcess:
-            return subprocess.run(
-                ["bash", str(command), *args, MEDIA_LABEL],
-                capture_output=True,
-                env=self.env,
-                text=True,
-                check=False,
-            )
-
-        result = sync("--dry-run")
+    def sync(self, *args: str) -> subprocess.CompletedProcess:
+        result = subprocess.run(
+            ["bash", str(self.bin / "sync-launchagents"), *args],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def installed_plist(self, template: Path) -> Path:
+        return self.home / "Library/LaunchAgents" / template.name
+
+    def test_sync_dry_run_and_redeployment_from_symlinked_command(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE, loaded=MEDIA_LABEL)
+        self.sync("--dry-run", MEDIA_LABEL)
         self.assertFalse(self.home.exists())
         self.assertFalse(self.actions.exists())
 
-        installed = self.home / "Library/LaunchAgents" / template.name
+        installed = self.installed_plist(MEDIA_TEMPLATE)
         installed.parent.mkdir(parents=True)
-        installed.symlink_to(self.repo / template)
-        result = sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
+        installed.symlink_to(self.repo / MEDIA_TEMPLATE)
+        self.sync(MEDIA_LABEL)
         self.assertFalse(installed.is_symlink())
         self.assertEqual(
-            installed.read_bytes(), self.render(self.repo / template).stdout
+            installed.read_bytes(), self.render(self.repo / MEDIA_TEMPLATE).stdout
         )
         calls = self.actions.read_text()
-        self.assertIn("bootstrap\n", calls)
+        self.assertIn("bootstrap ", calls)
 
-        result = sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.sync(MEDIA_LABEL)
         self.assertIn("unchanged", result.stdout)
         self.assertEqual(self.actions.read_text(), calls)
+
+    def test_prune_does_not_replace_or_stop_the_login_agent(self) -> None:
+        self.prepare_sync(SYNC_TEMPLATE, MEDIA_TEMPLATE, loaded=SYNC_LABEL)
+        installed = self.installed_plist(SYNC_TEMPLATE)
+        installed.parent.mkdir(parents=True)
+        installed.write_text("old login plist\n")
+
+        self.sync("--prune")
+        self.assertEqual(installed.read_text(), "old login plist\n")
+        self.assertNotIn(SYNC_LABEL, self.actions.read_text())
+        self.assertTrue(self.installed_plist(MEDIA_TEMPLATE).is_file())
+        self.assertIn(f"{MEDIA_LABEL}.plist", self.actions.read_text())
+
+        (self.repo / SYNC_TEMPLATE).unlink()
+        self.sync("--prune")
+        self.assertTrue(installed.exists())
+        self.assertNotIn(SYNC_LABEL, self.actions.read_text())
+
+    def test_changed_media_plist_is_updated_without_resuming_suspended_stack(
+        self,
+    ) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        installed = self.installed_plist(MEDIA_TEMPLATE)
+        installed.parent.mkdir(parents=True)
+        installed.write_text("old media plist\n")
+
+        preview = self.sync("--dry-run", MEDIA_LABEL)
+        self.assertIn("without bootstrapping", preview.stdout)
+        self.assertEqual(installed.read_text(), "old media plist\n")
+
+        self.sync(MEDIA_LABEL)
+        self.assertEqual(
+            installed.read_bytes(), self.render(self.repo / MEDIA_TEMPLATE).stdout
+        )
+        self.assertFalse(self.actions.exists())
+
+        self.sync("--force", MEDIA_LABEL)
+        self.assertIn("bootstrap ", self.actions.read_text())

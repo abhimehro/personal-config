@@ -1,5 +1,15 @@
 # Lessons Learned
 
+## LaunchAgent migrations must preserve job state (#844)
+
+**Pattern:** A change to installed plist bytes can make a sync restart a job
+even when its label and schedule are unchanged. That can terminate the installer
+itself or resume jobs the operator intentionally suspended.
+
+**Rule:** Test migrations with already-installed plists, not just a fresh home.
+Check that a login-triggered sync cannot unload itself and a suspended job stays
+unloaded even if its on-disk plist changes.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno
