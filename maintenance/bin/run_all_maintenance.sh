@@ -108,8 +108,44 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 		exit 1
 	fi
 fi
-# Cleanup trap
-trap 'rmdir -- "$LOCK_DIR" 2>/dev/null || true; rm -f -- "$LOG_DIR"/status_*_"$TIMESTAMP".log "$PARALLEL_RESULTS_LOG" 2>/dev/null || true' EXIT
+# Job control gives each async job its own group (Bash on macOS and Linux).
+# Only enable it for launch: children must not create groups of their own.
+start_maintenance_job() {
+	set -m
+	(
+		set +m
+		"$@"
+	) </dev/null &
+	set +m
+}
+
+cleanup_run() {
+	# Ignore repeated signals while shutting down and holding the lock.
+	trap '' INT TERM
+	local job_pids pid attempt running
+	job_pids=$(jobs -p)
+	for pid in $job_pids; do
+		kill -TERM -- "-$pid" 2>/dev/null || true
+	done
+	# Give jobs time to handle TERM before stopping uncooperative descendants.
+	for ((attempt = 0; attempt < 20; attempt++)); do
+		running=0
+		for pid in $job_pids; do
+			if kill -0 -- "-$pid" 2>/dev/null; then
+				running=1
+			fi
+		done
+		((running)) || break
+		sleep 0.1
+	done
+	for pid in $job_pids; do
+		kill -KILL -- "-$pid" 2>/dev/null || true
+		wait "$pid" 2>/dev/null || true
+	done
+	rm -f -- "$LOG_DIR"/status_*_"$TIMESTAMP".log "$PARALLEL_RESULTS_LOG" 2>/dev/null || true
+	rmdir -- "$LOCK_DIR" 2>/dev/null || true
+}
+trap cleanup_run EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -131,120 +167,50 @@ log_status() {
 	fi
 }
 
-# Progress spinner for long-running tasks
-# Usage: spinner PID [Label]
+# Launched as its own async job so the parent can use a signal-interruptible
+# wait even when it is displaying progress in a terminal.
 spinner() {
-	local pid=$1
-	local label="${2:-Running...}"
-	local delay=0.1
-	local i=0
-	local num_chars=${#SPIN_CHARS[@]}
-
-	# Only show spinner if running interactively (TTY) and not redirecting to file only
-	# Also disable in CI environments to prevent log clutter
-	if [ -t 1 ] && [ -z "${CI-}" ]; then
-		(
-			# Keep cursor handlers local so the parent retains its lock cleanup traps.
-			trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
-			trap 'exit 130' INT
-			trap 'exit 143' TERM
-			tput civis 2>/dev/null || true
-
-			local start_time
-			start_time=$(date +%s)
-			local elapsed=0
-			local update_counter=0
-			while kill -0 "$pid" 2>/dev/null; do
-				# Update elapsed time only every 10 iterations (every second)
-				if ((update_counter % 10 == 0)); then
-					local current_time
-					current_time=$(date +%s)
-					elapsed=$((current_time - start_time))
-				fi
-
-				# Print spinner and elapsed time
-				# \r moves to start, \033[K (optional) or spaces to clear
-				printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$label" "$elapsed"
-
-				i=$(((i + 1) % num_chars))
-				update_counter=$((update_counter + 1))
-				sleep $delay
-			done
-
-		)
-	else
-		# If not interactive or in CI, do nothing (caller handles wait)
-		:
-	fi
+	local pids_list="$1" label="$2"
+	local i=0 num_chars=${#SPIN_CHARS[@]} pid running
+	local start_time elapsed=0 update_counter=0
+	trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	tput civis 2>/dev/null || true
+	start_time=$(date +%s)
+	while true; do
+		running=0
+		for pid in $pids_list; do
+			if kill -0 "$pid" 2>/dev/null; then
+				running=$((running + 1))
+			fi
+		done
+		((running)) || break
+		if ((update_counter % 10 == 0)); then
+			elapsed=$(($(date +%s) - start_time))
+		fi
+		printf "\r %s  %s (%ds, %d active)   " "${SPIN_CHARS[i]}" "$label" "$elapsed" "$running"
+		i=$(((i + 1) % num_chars))
+		update_counter=$((update_counter + 1))
+		sleep 0.1
+	done
 }
 
-# Wait for multiple PIDs with spinner
-# Usage: wait_for_pids "pid1 pid2 ..." [Label]
+# Wait in the parent, which owns the jobs. Return a failure if one failed.
 wait_for_pids() {
-	local pids_list="$1"
-	local label="${2:-Running parallel tasks...}"
-	local delay=0.1
-	local i=0
-	local num_chars=${#SPIN_CHARS[@]}
-
-	if [ -t 1 ] && [ -z "${CI-}" ]; then
-		(
-			# Keep cursor handlers local so the parent retains its lock cleanup traps.
-			trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
-			trap 'exit 130' INT
-			trap 'exit 143' TERM
-			tput civis 2>/dev/null || true
-
-			local start_time
-			start_time=$(date +%s)
-			local elapsed=0
-			local update_counter=0
-
-			while true; do
-				local running_count=0
-				local any_running=false
-
-				for pid in $pids_list; do
-					if kill -0 "$pid" 2>/dev/null; then
-						any_running=true
-						running_count=$((running_count + 1))
-					fi
-				done
-
-				if [[ $any_running == "false" ]]; then
-					break
-				fi
-
-				if ((update_counter % 10 == 0)); then
-					local current_time
-					current_time=$(date +%s)
-					elapsed=$((current_time - start_time))
-				fi
-
-				# Update label with count if multiple tasks were running
-				local status_label="$label"
-				if [[ $running_count -gt 1 ]]; then
-					status_label="$label ($running_count active)"
-				fi
-
-				printf "\r %s  %s (%ds)   " "${SPIN_CHARS[i]}" "$status_label" "$elapsed"
-
-				i=$(((i + 1) % num_chars))
-				update_counter=$((update_counter + 1))
-				sleep $delay
-			done
-
-		)
-
-		# Ensure we reap exit codes, though we don't use them here directly
-		for pid in $pids_list; do
-			wait "$pid" 2>/dev/null || true
-		done
-	else
-		for pid in $pids_list; do
-			wait "$pid" || true
-		done
+	local pids_list="$1" label="$2"
+	local pid spinner_pid="" status=0
+	if [[ -t 1 && -z ${CI-} ]]; then
+		start_maintenance_job spinner "$pids_list" "$label"
+		spinner_pid=$!
 	fi
+	for pid in $pids_list; do
+		wait "$pid" || status=$?
+	done
+	if [[ -n $spinner_pid ]]; then
+		wait "$spinner_pid" || true
+	fi
+	return "$status"
 }
 
 # Add result to summary (handles writing to file if in subshell)
@@ -263,6 +229,17 @@ register_result() {
 	fi
 }
 
+run_task() {
+	local script_path="$1" task_type="$2" log_target="$3" log_file="$4"
+	shift 4
+	local smart_scheduler="$SCRIPT_DIR/smart_scheduler.sh"
+	local clean_name="${script_path##*/}"
+	if [[ -x $smart_scheduler ]]; then
+		"$smart_scheduler" delay "${clean_name%.sh}" "$task_type" 2>&1 | tee -a "$log_target" || true
+	fi
+	"$script_path" "$@" >"$log_file" 2>&1
+}
+
 # Wrapper to run a script
 # Usage: run_script script_name task_type [log_target] [is_parallel]
 run_script() {
@@ -274,7 +251,6 @@ run_script() {
 
 	local script_path="$SCRIPT_DIR/$script_name"
 	local log_file="$LOG_DIR/${script_name%.sh}_$TIMESTAMP.log"
-	local smart_scheduler="$SCRIPT_DIR/smart_scheduler.sh"
 	local clean_name="${script_name%.sh}"
 
 	local start_time
@@ -285,17 +261,12 @@ run_script() {
 	if [[ -f $script_path && -x $script_path ]]; then
 		log_status "Running $script_name..." "$log_target"
 
-		# Apply smart delay if scheduler is available
-		if [[ -f $smart_scheduler && -x $smart_scheduler ]]; then
-			"$smart_scheduler" delay "$clean_name" "$task_type" 2>&1 | tee -a "$log_target" || true
-		fi
-
 		start_time=$(date +%s)
 
 		# Execute script
 		if [[ $is_parallel == "true" ]]; then
 			# Run directly for parallel (background) tasks
-			if "$script_path" ${script_action:+"$script_action"} >"$log_file" 2>&1; then
+			if run_task "$script_path" "$task_type" "$log_target" "$log_file" ${script_action:+"$script_action"}; then
 				end_time=$(date +%s)
 				duration_sec=$((end_time - start_time))
 				duration_fmt="${duration_sec}s"
@@ -314,13 +285,9 @@ run_script() {
 			fi
 		else
 			# Run with spinner for serial tasks
-			"$script_path" ${script_action:+"$script_action"} >"$log_file" 2>&1 &
-			local pid=$!
-
-			spinner $pid "Running $clean_name..."
-
-			wait $pid
-			local exit_code=$?
+			start_maintenance_job run_task "$script_path" "$task_type" "$log_target" "$log_file" ${script_action:+"$script_action"}
+			local pid=$! exit_code=0
+			wait_for_pids "$pid" "Running $clean_name..." || exit_code=$?
 
 			end_time=$(date +%s)
 			duration_sec=$((end_time - start_time))
@@ -364,15 +331,15 @@ run_weekly_maintenance() {
 	local pids=""
 
 	# Note: Passed "true" as 4th arg to indicate parallel execution
-	(run_script "service_optimizer.sh" "optimization" "$service_status" "true") &
+	start_maintenance_job run_script "service_optimizer.sh" "optimization" "$service_status" "true"
 	pids="$pids $!"
 
 	# Pass the "optimize" action explicitly. Without it the script prints its usage
 	# text and exits 0, which the orchestrator reported as a 0-second "Success".
-	(run_script "performance_optimizer.sh" "optimization" "$perf_status" "true" "optimize") &
+	start_maintenance_job run_script "performance_optimizer.sh" "optimization" "$perf_status" "true" "optimize"
 	pids="$pids $!"
 
-	wait_for_pids "$pids" "Running optimization tasks..."
+	wait_for_pids "$pids" "Running optimization tasks..." || true
 
 	cat "$service_status" "$perf_status" >>"$MASTER_LOG" 2>/dev/null || true
 
@@ -397,13 +364,13 @@ run_monthly_maintenance() {
 
 	# Force system_cleanup to run even when the 1st of the month falls on a Monday,
 	# because the monthly LaunchAgent is the intended caller on the 1st.
-	(FORCE_RUN=1 run_script "system_cleanup.sh" "cleanup" "$system_cleanup_status" "true") &
+	FORCE_RUN=1 start_maintenance_job run_script "system_cleanup.sh" "cleanup" "$system_cleanup_status" "true"
 	pids="$pids $!"
 
-	(run_script "editor_cleanup.sh" "cleanup" "$editor_cleanup_status" "true") &
+	start_maintenance_job run_script "editor_cleanup.sh" "cleanup" "$editor_cleanup_status" "true"
 	pids="$pids $!"
 
-	wait_for_pids "$pids" "Running cleanup tasks..."
+	wait_for_pids "$pids" "Running cleanup tasks..." || true
 
 	cat "$system_cleanup_status" "$editor_cleanup_status" >>"$MASTER_LOG" 2>/dev/null || true
 

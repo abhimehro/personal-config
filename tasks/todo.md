@@ -14,6 +14,8 @@
 - [x] Preserve scheduled behavior; add read-only previews and path-level audit records.
 - [x] Reject untrusted shell config; keep privileged checks non-interactive and traps scoped.
 - [x] Verify with isolated fixtures, `make test`, and `make lint-errors` (56 passed, 3 skipped).
+- [x] Reap interrupted maintenance jobs before releasing the lock.
+- [x] Publish only completed backup archives; rerun the shell, Python, and lint gates.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

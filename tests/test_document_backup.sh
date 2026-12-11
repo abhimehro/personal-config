@@ -57,14 +57,15 @@ exit 0
 MOCK
 chmod +x "$MOCK_BIN/rsync"
 
-# Mock tar: record invocation and touch the archive file for cleanup-count tests.
-# -czf <archive> <src>: $1=-czf, $2=archive path (relative to cwd = $BACKUP_DIR)
+# Mock tar: write a fixture even when failing, like an interrupted tar stream.
+# -czf <archive> <src>: $1=-czf, $2=archive path (private staging file).
 cat >"$MOCK_BIN/tar" <<MOCK
 #!/usr/bin/env bash
 echo "TAR: \$*" >> "$TAR_LOG"
 if [[ "\$1" == "-czf" && -n "\${2:-}" ]]; then
-    touch "\$2" 2>/dev/null || true
+    printf 'fixture archive\n' >"\$2"
 fi
+[[ \${FAIL_TAR:-0} == 0 ]] || exit 1
 exit 0
 MOCK
 chmod +x "$MOCK_BIN/tar"
@@ -168,6 +169,35 @@ if [[ $remaining -le 5 ]]; then
 	check_pass "old backups pruned (≤5 archives after cleanup of 7+new)"
 else
 	check_fail "old backups pruned" "expected ≤5, got $remaining"
+fi
+
+# ---- Test 10: a failed tar leaves no partial archive eligible for pruning ----
+FAILED_HOME="$TEST_DIR/failed backup"
+mkdir -p "$FAILED_HOME/Backups"
+for day in 1 2 3 4 5; do
+	archive="$FAILED_HOME/Backups/documents_backup_2020010${day}_000000.tar.gz"
+	printf 'saved backup\n' >"$archive"
+done
+rc=0
+FAIL_TAR=1 PATH="$MOCK_BIN:$PATH" HOME="$FAILED_HOME" \
+	bash "$SCRIPT" >"$TEST_DIR/t10.log" 2>&1 || rc=$?
+if [[ $rc -eq 1 ]] && ! grep -Eq 'Latest:|Backup completed successfully' "$TEST_DIR/t10.log"; then
+	check_pass "failed archive returns failure without claiming success"
+else
+	check_fail "archive failure must not report success" "exit=$rc"
+fi
+check_output "failure reports uncompressed backup was retained" \
+	"keeping uncompressed backup" "$TEST_DIR/t10.log"
+archive_count=$(find "$FAILED_HOME/Backups" -maxdepth 1 -type f | wc -l)
+if ((archive_count == 5)) && [[ -f $FAILED_HOME/Backups/documents_backup_20200101_000000.tar.gz ]]; then
+	check_pass "a failed tar leaves old archives in place and no partial file"
+else
+	check_fail "failed tar changed the archive set" "file count=$archive_count"
+fi
+if [[ -d $(find "$FAILED_HOME/Backups" -type d -name shell -print -quit) ]]; then
+	check_pass "uncompressed backup is retained"
+else
+	check_fail "uncompressed backup is missing"
 fi
 
 # ---- Summary ----

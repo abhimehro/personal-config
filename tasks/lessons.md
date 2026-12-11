@@ -1,5 +1,15 @@
 # Lessons Learned
 
+## Maintenance locks and archive publication (#846)
+
+**Pattern:** A parent-only termination released the maintenance lock while a
+child was still active. A failed compressor also left its partial output under
+the same name pattern that backup retention treats as a valid archive.
+
+**Rule:** Stop and reap active job groups before releasing their lock. Stage
+archives outside the retention glob, then publish only after compression
+succeeds. Test parent-only signals and compressors that write before failing.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

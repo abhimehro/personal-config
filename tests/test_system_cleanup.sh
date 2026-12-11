@@ -11,6 +11,8 @@ SCRIPT="$REPO_ROOT/maintenance/bin/system_cleanup.sh"
 
 TEST_DIR=$(mktemp -d 2>/dev/null || mktemp -d -t 'test-system-cleanup')
 trap 'rm -rf "$TEST_DIR"' EXIT
+export TMPDIR="$TEST_DIR/tmp"
+mkdir -p "$TMPDIR"
 
 PASS=0
 FAIL=0
