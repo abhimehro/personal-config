@@ -25,14 +25,14 @@ shells:
 
 ## Fix (env-gated; interactive UX preserved)
 
-| Change                    | Path                                                                        | Effect                                                                                                              |
-| ------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Gate `op` plugin aliases  | `~/.config/op/plugins.sh` + `personal-config/configs/op/plugins.sh`         | Skip aliases when `CURSOR_AGENT`/`CI`/non-TTY, or `OP_AGENT_SKIP=1`. `OP_AGENT_SKIP=0` forces aliases on.           |
-| Source plugins from zsh   | `~/.zshrc` + managed `.zshrc`                                               | Ensures gate is applied when zsh loads plugins.                                                                     |
-| Gate 1Password SSH sock   | `~/.config/fish/config.fish` (+ managed copy)                               | Agents/CI/non-interactive fish keep macOS `SSH_AUTH_SOCK`; interactive fish still uses 1Password agent.             |
-| Workspace configured mode | `~/dev/.1password/environments.toml` with `mount_paths = []` | Stops multi-repo workspace deny from stale/non-FIFO mounts. Per-project workspaces still validate their own mounts. |
-| Repair zprofile           | `~/.zprofile` → `~/dev/personal-config/configs/.zprofile`                   | Restores login profile after path move.                                                                             |
-| Fail-open user hook       | `~/.cursor/hooks.json` + `hooks/allow-shell.sh`                             | Explicit allow for Shell while validating (plugin hooks still merge).                                               |
+| Change                    | Path                                                                | Effect                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Gate `op` plugin aliases  | `~/.config/op/plugins.sh` + `personal-config/configs/op/plugins.sh` | Skip aliases when `CURSOR_AGENT`/`CI`/non-TTY, or `OP_AGENT_SKIP=1`. `OP_AGENT_SKIP=0` forces aliases on.           |
+| Source plugins from zsh   | `~/.zshrc` + managed `.zshrc`                                       | Ensures gate is applied when zsh loads plugins.                                                                     |
+| Gate 1Password SSH sock   | `~/.config/fish/config.fish` (+ managed copy)                       | Agents/CI/non-interactive fish keep macOS `SSH_AUTH_SOCK`; interactive fish still uses 1Password agent.             |
+| Workspace configured mode | `~/dev/.1password/environments.toml` with `mount_paths = []`        | Stops multi-repo workspace deny from stale/non-FIFO mounts. Per-project workspaces still validate their own mounts. |
+| Repair zprofile           | `~/.zprofile` → `~/dev/personal-config/configs/.zprofile`           | Restores login profile after path move.                                                                             |
+| Fail-open user hook       | `~/.cursor/hooks.json` + `hooks/allow-shell.sh`                     | Explicit allow for Shell while validating (plugin hooks still merge).                                               |
 
 ## Overrides
 

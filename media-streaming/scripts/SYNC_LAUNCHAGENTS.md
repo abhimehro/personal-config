@@ -60,9 +60,11 @@ To update it after changing the template, run
 4. Writes a TSV manifest at `~/.local/state/sync-launchagents/manifest.tsv` for
    diff tracking.
 
-If the installed gaming-mode stack is suspended, a normal sync can update its
-plist files without loading them. `gaming-mode off` loads the refreshed files;
-`sync-launchagents --force` explicitly bypasses suspension.
+`gaming-mode on` records suspension so a normal sync can refresh the plist
+files without loading paused jobs. If the stack was paused with an older
+version of `gaming-mode`, run `gaming-mode on` again before syncing.
+`gaming-mode off` clears the marker and loads the refreshed files;
+`sync-launchagents --force` explicitly bypasses suspension for that sync.
 
 Edit the templates rather than installed copies. Use separate
 `ProgramArguments` entries for the executable and its arguments, so paths

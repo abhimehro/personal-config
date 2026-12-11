@@ -194,7 +194,7 @@ echo ""
 echo "Test 7: No hardcoded home directory paths"
 echo "---"
 
-# Check for hardcoded paths like /Users/username
+# Check for hardcoded home-directory paths.
 if grep -E "/Users/[a-zA-Z0-9_-]+" "$SCRIPT" | grep -v "REPO_ROOT" | grep -v "#" >/dev/null 2>&1; then
 	echo "⚠️  WARNING: Found potential hardcoded user paths"
 	grep -E "/Users/[a-zA-Z0-9_-]+" "$SCRIPT" | grep -v "REPO_ROOT" | grep -v "#"

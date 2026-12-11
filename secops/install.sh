@@ -12,6 +12,7 @@
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && cd .. && pwd -P)"
+export REPO_ROOT
 LA_DIR="$HOME/Library/LaunchAgents"
 LABELS=(com.speedybee.secops.phase1 com.speedybee.secops.phase2 com.speedybee.secops.phase3)
 UID_NUM="$(id -u)"
@@ -27,7 +28,7 @@ uninstall() {
 
 install() {
 	for label in "${LABELS[@]}"; do
-		REPO_ROOT="$REPO_ROOT" bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"
+		bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"
 	done
 	echo
 	echo "Installed. Current status:"

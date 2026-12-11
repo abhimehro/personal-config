@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Render a launchd template as a plist, without evaluating shell expressions."""
 
 import argparse
@@ -6,8 +5,8 @@ import plistlib
 import re
 import sys
 from pathlib import Path
+from pyexpat import ExpatError
 from typing import Any
-from xml.parsers.expat import ExpatError
 
 TOKEN = re.compile(r"@[A-Z][A-Z_]*@")
 
@@ -24,6 +23,7 @@ def expand(value: Any, paths: dict[str, str]) -> Any:
 
 
 def render(template: Path, repo_root: Path, home: Path) -> bytes:
+    """Validate the template label and return the plist for this checkout."""
     if not repo_root.is_absolute() or not home.is_absolute():
         raise ValueError("home and repo root must be absolute")
     with template.open("rb") as source:
@@ -35,6 +35,7 @@ def render(template: Path, repo_root: Path, home: Path) -> bytes:
 
 
 def main() -> int:
+    """Render the template to stdout for the calling installer."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("template", type=Path)
     parser.add_argument("repo_root", type=Path)

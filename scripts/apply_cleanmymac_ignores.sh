@@ -63,7 +63,7 @@ while IFS= read -r line || [[ -n $line ]]; do
 	line="${line%"${line##*[![:space:]]}"}"
 	[[ -z $line || $line == \#* ]] && continue
 	# Expand only the leading home marker; never evaluate the file as shell code.
-	if [[ $line == "~/"* ]]; then
+	if [[ $line == \~/* ]]; then
 		line="$HOME/${line#\~/}"
 	fi
 	desired+=("$line")

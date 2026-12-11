@@ -27,7 +27,7 @@ configuration drift, and unvetted branch changes.
 | Detail                           | Rule / Path                                                                                                                                                    |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Repos Managed**                | `personal-config`, `ctrld-sync`, `email-security-pipeline`, `Seatek_Analysis`, `Hydrograph_Versus_Seatek_Sensors_Project`, `series_correction_project_updated` |
-| **Repos Root**                   | `~/dev/`                                                                                                                                        |
+| **Repos Root**                   | `~/dev/`                                                                                                                                                       |
 | **Append-Only History Logs**     | `~/.workflow-updater-history.log`, `~/.backlog-miner-history.log`, `~/.qa-health-history.log`                                                                  |
 | **LaunchAgents Dir**             | `~/Library/LaunchAgents/` (`com.speedybee.secops.phase1/2/3.plist`)                                                                                            |
 | **Diagnostic Inputs Temp Paths** | `/tmp/test_run_<repo>.log`, `/tmp/drift_audit.log`                                                                                                             |

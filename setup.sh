@@ -195,7 +195,7 @@ stage_media_scripts() {
 
 install_media_launchd() {
 	log_info "Installing media LaunchAgents..."
-	if ! REPO_ROOT="$REPO_ROOT" bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" --media-only; then
+	if ! bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" --media-only; then
 		log_warn "Some media LaunchAgents failed to install (see sync-launchagents output)."
 	fi
 }

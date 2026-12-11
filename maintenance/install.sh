@@ -14,10 +14,17 @@ echo "🔧 Installing maintenance scripts..."
 
 # Render every template before unloading or replacing any existing job.
 render_dir="$(mktemp -d 2>/dev/null || mktemp -d -t 'maintenance-launchagents')"
-trap 'for rendered in "$render_dir"/*.plist; do rm -f "$rendered"; done; rmdir "$render_dir"' EXIT
+cleanup_render_dir() {
+	local rendered
+	for rendered in "$render_dir"/*.plist; do
+		rm -f "$rendered"
+	done
+	rmdir "$render_dir"
+}
+trap cleanup_render_dir EXIT
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 for template in "$SCRIPT_DIR"/launchd/com.abhimehrotra.maint.*.plist; do
-	python3 "$REPO_ROOT/scripts/render-launchagent.py" "$template" "$REPO_ROOT" >"$render_dir/${template##*/}"
+	python3 "$REPO_ROOT/scripts/render_launchagent.py" "$template" "$REPO_ROOT" >"$render_dir/${template##*/}"
 done
 
 # Create directories

@@ -82,7 +82,7 @@ actions:
     - id: personal-path-scan
       display_name: Personal Path Scan
       description: Reject literal macOS account paths in the staged tree
-      run: python3 scripts/check-personal-paths.py --cached
+      run: bash scripts/check-personal-paths.sh --cached
       triggers:
         - git_hooks: [pre-commit]
   disabled:

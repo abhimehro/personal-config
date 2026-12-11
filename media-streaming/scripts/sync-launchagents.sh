@@ -48,6 +48,7 @@ readonly DEST_DIR="$HOME/Library/LaunchAgents"
 readonly LOG_DIR="$HOME/Library/Logs"
 readonly STATE_DIR="$HOME/.local/state/sync-launchagents"
 readonly STATE_FILE="$STATE_DIR/manifest.tsv"
+readonly SUSPENSION_DIR="$STATE_DIR/gaming-mode.suspended" # written by gaming-mode.sh
 readonly LABEL_PREFIX_FILTER="com.speedybee." # for --prune scoping
 readonly SYNC_LABEL="com.speedybee.sync-launchagents"
 
@@ -150,20 +151,6 @@ is_gaming_mode_label() {
 		[[ $candidate == "$label" ]] && return 0
 	done
 	return 1
-}
-
-gaming_mode_active() {
-	local label installed=false
-	for label in "${GAMING_MODE_LABELS[@]}"; do
-		if is_loaded "$label"; then
-			return 1
-		fi
-		if [[ -f "$DEST_DIR/$label.plist" || -L "$DEST_DIR/$label.plist" ]]; then
-			installed=true
-		fi
-	done
-	# No installed agents also means no loaded jobs on a fresh setup.
-	"$installed"
 }
 
 # ── Discover source plists ─────────────────────────────────────────────────
@@ -295,11 +282,6 @@ tmp_manifest="$render_dir/manifest.tsv"
 : >"$tmp_manifest"
 trap 'rm -f "$rendered" "$tmp_manifest"; rmdir "$render_dir"' EXIT
 
-preserve_suspension=false
-if [[ $FORCE != "true" ]] && gaming_mode_active; then
-	preserve_suspension=true
-fi
-
 for src in "${SRC_PLISTS[@]}"; do
 	label="$(plist_label "$src")"
 	fname="$(basename "$src")"
@@ -314,7 +296,7 @@ for src in "${SRC_PLISTS[@]}"; do
 	fi
 
 	# Validate the rendered output before changing any jobs or installed plists.
-	if ! python3 "$REPO_ROOT/scripts/render-launchagent.py" "$src" "$REPO_ROOT" >"$rendered" ||
+	if ! python3 "$REPO_ROOT/scripts/render_launchagent.py" "$src" "$REPO_ROOT" >"$rendered" ||
 		! plutil -lint "$rendered" >/dev/null 2>&1; then
 		err "render/lint failed, skipping: $label ($src)"
 		failed+=1
@@ -352,7 +334,8 @@ for src in "${SRC_PLISTS[@]}"; do
 		action="unchanged"
 	fi
 	keep_unloaded=false
-	if [[ $preserve_suspension == "true" ]] && is_gaming_mode_label "$label"; then
+	if [[ $FORCE != "true" && -d $SUSPENSION_DIR ]] &&
+		is_gaming_mode_label "$label" && ! is_loaded "$label"; then
 		keep_unloaded=true
 	fi
 

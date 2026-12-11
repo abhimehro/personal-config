@@ -22,7 +22,7 @@ echo "Installing Weekly Repo Health LaunchAgents"
 echo "=========================================="
 
 for label in "${LABELS[@]}"; do
-	REPO_ROOT="$REPO_ROOT" bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"
+	bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"
 done
 
 echo ""

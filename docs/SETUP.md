@@ -275,6 +275,6 @@ windows:
   `git maintenance register` from that checkout. The registration is local.
 - CI and the Trunk pre-commit hook scan tracked text for literal macOS account
   paths. To check the index manually, run
-  `python3 scripts/check-personal-paths.py --cached` at the repository root.
+  `bash scripts/check-personal-paths.sh --cached` at the repository root.
   There are no fixture or archive exemptions; macOS's shared directory is not
   a user home.

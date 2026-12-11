@@ -19,4 +19,4 @@ jobs:
           persist-credentials: false
 
       - name: Scan tracked files for personal paths
-        run: python3 scripts/check-personal-paths.py --cached
+        run: bash scripts/check-personal-paths.sh --cached

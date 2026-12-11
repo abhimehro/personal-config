@@ -8,7 +8,8 @@ itself or resume jobs the operator intentionally suspended.
 
 **Rule:** Test migrations with already-installed plists, not just a fresh home.
 Check that a login-triggered sync cannot unload itself and a suspended job stays
-unloaded even if its on-disk plist changes.
+unloaded even if its on-disk plist changes. Record the operator's suspension
+explicitly: a failed first bootstrap can leave the same on-disk state.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKER = ROOT / "scripts/check-personal-paths.py"
-RENDERER = ROOT / "scripts/render-launchagent.py"
+CHECKER = ROOT / "scripts/check-personal-paths.sh"
+RENDERER = ROOT / "scripts/render_launchagent.py"
 SYNC = "media-streaming/scripts/sync-launchagents.sh"
 MEDIA_LABEL = "com.speedybee.media.renamer"
 SYNC_LABEL = "com.speedybee.sync-launchagents"
@@ -31,7 +31,7 @@ class PersonalPathGuardTests(unittest.TestCase):
 
     def scan(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, str(CHECKER), *args],
+            ["bash", str(CHECKER), *args],
             cwd=cwd or self.repo,
             capture_output=True,
             text=True,
@@ -46,8 +46,19 @@ class PersonalPathGuardTests(unittest.TestCase):
         self.assertEqual(self.scan().returncode, 0)
         result = self.scan("--cached")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn(repr(notes.name) + ":1", result.stderr)
+        self.assertIn(r"notes\n2026.md", result.stderr)
+        self.assertIn(":1:", result.stderr)
         self.assertNotIn("sample-user", result.stderr)
+
+    def test_bare_home_directory_is_rejected(self) -> None:
+        home = MAC_HOME_PREFIX + "sample-user"
+        (self.repo / "paths.json").write_text(f'{{"root": "{home}"}}\n')
+        (self.repo / "paths.txt").write_text(home + "\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        result = self.scan("--cached")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("paths.json:1:", result.stderr)
+        self.assertIn("paths.txt:1:", result.stderr)
 
     def test_archive_has_no_blanket_exemption_and_scan_covers_whole_tree(self) -> None:
         archive = self.repo / "archive"
@@ -63,6 +74,7 @@ class PersonalPathGuardTests(unittest.TestCase):
             "/Users/Shared/public\n$HOME/dev\n~/dev\n@HOME@/dev\n"
             + MAC_HOME_PREFIX
             + "$user/path\n"
+            + f'"{MAC_HOME_PREFIX}Shared"\n'
         )
         subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
         self.assertEqual(self.scan("--cached").returncode, 0)
@@ -185,7 +197,7 @@ class LaunchAgentTests(unittest.TestCase):
                 )
 
     def prepare_sync(self, *templates: Path, loaded: str = "") -> None:
-        for path in [Path(SYNC), *templates, Path("scripts/render-launchagent.py")]:
+        for path in [Path(SYNC), *templates, RENDERER.relative_to(ROOT)]:
             destination = self.repo / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, destination)
@@ -210,7 +222,7 @@ class LaunchAgentTests(unittest.TestCase):
             "    print(plist['Label'])\n",
         )
 
-    def sync(self, *args: str) -> subprocess.CompletedProcess:
+    def sync(self, *args: str, expected_rc: int = 0) -> subprocess.CompletedProcess:
         result = subprocess.run(
             ["bash", str(self.bin / "sync-launchagents"), *args],
             capture_output=True,
@@ -218,11 +230,21 @@ class LaunchAgentTests(unittest.TestCase):
             text=True,
             check=False,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, expected_rc, result.stderr)
         return result
 
     def installed_plist(self, template: Path) -> Path:
         return self.home / "Library/LaunchAgents" / template.name
+
+    def gaming_mode(self, mode: str) -> None:
+        result = subprocess.run(
+            ["bash", str(ROOT / "media-streaming/scripts/gaming-mode.sh"), mode],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_sync_dry_run_and_redeployment_from_symlinked_command(self) -> None:
         self.prepare_sync(MEDIA_TEMPLATE, loaded=MEDIA_LABEL)
@@ -269,6 +291,7 @@ class LaunchAgentTests(unittest.TestCase):
         installed = self.installed_plist(MEDIA_TEMPLATE)
         installed.parent.mkdir(parents=True)
         installed.write_text("old media plist\n")
+        self.gaming_mode("on")
 
         preview = self.sync("--dry-run", MEDIA_LABEL)
         self.assertIn("without bootstrapping", preview.stdout)
@@ -282,3 +305,29 @@ class LaunchAgentTests(unittest.TestCase):
 
         self.sync("--force", MEDIA_LABEL)
         self.assertIn("bootstrap ", self.actions.read_text())
+        self.gaming_mode("off")
+        self.assertFalse(
+            (
+                self.home / ".local/state/sync-launchagents/gaming-mode.suspended"
+            ).exists()
+        )
+
+    def test_failed_first_bootstrap_can_be_retried_without_force(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        self.mock(
+            "launchctl",
+            '#!/bin/sh\ncase "$1" in\n'
+            "  print) exit 1;;\n"
+            "  list) exit 0;;\n"
+            'esac\nprintf "%s\\n" "$1" >> "$ACTIONS_LOG"\n'
+            '[ "${MOCK_FAIL:-0}" = "0" ]\n',
+        )
+        self.env["MOCK_FAIL"] = "1"
+        self.sync(MEDIA_LABEL, expected_rc=1)
+        self.assertTrue(self.installed_plist(MEDIA_TEMPLATE).exists())
+        first_calls = self.actions.read_text().count("bootstrap\n")
+        self.assertGreater(first_calls, 0)
+
+        self.env["MOCK_FAIL"] = "0"
+        self.sync(MEDIA_LABEL)
+        self.assertEqual(self.actions.read_text().count("bootstrap\n"), first_calls + 1)
