@@ -175,8 +175,10 @@ class LaunchAgentTests(unittest.TestCase):
         link = self.repo / "launch-agents/outside.plist"
         link.parent.mkdir()
         link.symlink_to(outside)
+        linked_dir = self.repo / "macos"
+        linked_dir.symlink_to(self.workspace, target_is_directory=True)
         traversal = link.parent / "../../outside.plist"
-        for path in (outside, traversal, link):
+        for path in (outside, traversal, link, linked_dir / outside.name):
             with self.subTest(path=path):
                 result = self.render(path)
                 self.assertEqual(result.returncode, 1)

@@ -4,6 +4,7 @@ import argparse
 import plistlib
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from pyexpat import ExpatError
 from typing import Any
@@ -29,19 +30,24 @@ def expand(value: Any, paths: dict[str, str]) -> Any:
     return value
 
 
+def checkout_templates() -> Iterator[Path]:
+    """Enumerate templates without following symlinked directories."""
+    for template_dir in TEMPLATE_DIRS:
+        directory = REPO_ROOT / template_dir
+        if directory.resolve() == directory:
+            yield from directory.glob("*.plist")
+
+
 def select_template(requested: Path) -> Path:
     """Use the CLI path only to select a real template from this checkout."""
     target = requested.resolve()
-    for template_dir in TEMPLATE_DIRS:
-        directory = REPO_ROOT / template_dir
-        if target.parent == directory:
-            for candidate in directory.glob("*.plist"):
-                if (
-                    candidate == target
-                    and not candidate.is_symlink()
-                    and candidate.is_file()
-                ):
-                    return candidate
+    for candidate in checkout_templates():
+        if candidate != target:
+            continue
+        if candidate.is_symlink():
+            break
+        if candidate.is_file():
+            return candidate
     raise ValueError(
         "choose a plist from an active template directory in this checkout"
     )
