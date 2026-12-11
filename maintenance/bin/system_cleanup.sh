@@ -5,7 +5,7 @@ export HOME="${HOME:-/Users/speedybee}"
 
 # Self-contained system cleanup script - DAILY VERSION
 #
-# SAFETY: Honors DRY_RUN=1 (env overrides config.env). Preview deletes without
+# SAFETY: --dry-run or DRY_RUN=1 overrides config.env. Preview deletes without
 # removing files. Live deletes are expected under launchd; there is no trash
 # recovery for aged caches/Downloads — restore from Time Machine / backups.
 # See docs/destructive-automation-safety.md.
@@ -13,14 +13,24 @@ set -euo pipefail
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
-mkdir -p "$LOG_DIR"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=maintenance/lib/destructive_ops.sh
-source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+source "$SCRIPT_DIR/../lib/destructive_ops.sh" || exit 1
+destructive_parse_preview_args "$@"
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
+# Load config
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
+
+destructive_restore_dry_run_override
+destructive_setup_logging "$LOG_DIR/system_cleanup.log" || exit 1
 
 # Skip on Mondays if automated, unless forced (e.g., called from the monthly matrix).
-if [[ ${FORCE_RUN:-0} != "1" ]] && [[ ${AUTOMATED_RUN:-0} == "1" ]] && [[ "$(date +%u)" -eq 1 ]]; then
+if destructive_is_live && [[ ${FORCE_RUN:-0} != "1" ]] && [[ ${AUTOMATED_RUN:-0} == "1" ]] && [[ "$(date +%u)" -eq 1 ]]; then
 	echo "$(date '+%Y-%m-%d %H:%M:%S') [INFO] [system_cleanup] Skipping execution on Monday (Weekly Maintenance handles cleanup today)." | tee -a "$LOG_DIR/system_cleanup.log"
 	exit 0
 fi
@@ -49,7 +59,7 @@ log_info() {
 	else
 		ts="$(get_timestamp)"
 	fi
-	echo "$ts [INFO] [system_cleanup] $*" | tee -a "$LOG_DIR/system_cleanup.log"
+	destructive_message "$ts [INFO] [system_cleanup] $*"
 }
 
 log_warn() {
@@ -59,19 +69,9 @@ log_warn() {
 	else
 		ts="$(get_timestamp)"
 	fi
-	echo "$ts [WARNING] [system_cleanup] $*" | tee -a "$LOG_DIR/system_cleanup.log"
+	destructive_message "$ts [WARNING] [system_cleanup] $*"
 }
 
-# Preserve environment DRY_RUN override before config.env may reset it.
-destructive_capture_dry_run_override
-
-# Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
-
-destructive_restore_dry_run_override
 if destructive_is_dry_run; then
 	log_info "DRY_RUN=1 — preview only; no files will be deleted"
 fi
@@ -137,12 +137,8 @@ if [[ -d ${CACHE_DIR} ]]; then
 		fi
 	done
 
-	# Remove empty directories
-	if destructive_is_dry_run; then
-		log_info "[DRY RUN] Would remove empty directories under ${CACHE_DIR}"
-	else
-		find "${CACHE_DIR}" -type d -empty -delete 2>/dev/null || true
-	fi
+	# Live cleanup can also remove directories emptied by file pruning above.
+	destructive_find_delete "$CACHE_DIR" -mindepth 1 -type d -empty >/dev/null
 fi
 
 # 2) Clean TMPDIR and /tmp files older than TMP_CLEAN_DAYS
@@ -166,19 +162,15 @@ done
 DDIR="${HOME}/Library/Developer/Xcode/DerivedData"
 if [[ -d ${DDIR} ]]; then
 	log_info "Pruning Xcode DerivedData older than ${XCODE_DERIVEDDATA_KEEP_DAYS:-30} days"
-	# Note: -delete implies -depth, but for directories we often need rm -rf if they are not empty.
-	# standard find -delete works on directories only if they are empty.
-	# So we keep the double find here for safety with rm -rf, or we can use -exec rm -rf {} +
-	# Let's keep it safe for directories unless we are sure they are empty.
-	# Actually, we can just list them and then xargs rm -rf.
-	# But let's stick to the double find for directories requiring recursive delete to avoid complexity and risks,
-	# focusing optimization on file deletion which is high volume.
-	XCODE_CLEANED=$(find "${DDIR}" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS:-30}" -print 2>/dev/null | wc -l | tr -d ' ')
+	XCODE_CLEANED=$(
+		{ find "$DDIR" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS}" -print0 2>/dev/null ||
+			log_warn "Could not scan all Xcode DerivedData" >&2; } |
+			destructive_remove_paths -rf | wc -l | tr -d ' '
+	)
 	if [[ $XCODE_CLEANED -gt 0 ]]; then
 		if destructive_is_dry_run; then
 			log_info "[DRY RUN] Would clean $XCODE_CLEANED Xcode DerivedData directories"
 		else
-			find "${DDIR}" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS:-30}" -print0 2>/dev/null | xargs -0 rm -rf 2>/dev/null || true
 			log_info "Cleaned $XCODE_CLEANED Xcode DerivedData directories"
 		fi
 		CLEANED_ITEMS=$((CLEANED_ITEMS + XCODE_CLEANED))
@@ -261,7 +253,7 @@ log_info "Cleaning system logs and temporary files"
 # Clean user logs older than 30 days
 USER_LOGS_DIR="${HOME}/Library/Logs"
 if [[ -d ${USER_LOGS_DIR} ]]; then
-	LOG_FILES_CLEANED=$(destructive_find_delete "${USER_LOGS_DIR}" -name "*.log" -mtime +30 | wc -l | tr -d ' ')
+	LOG_FILES_CLEANED=$(destructive_find_delete "${USER_LOGS_DIR}" -type f -name "*.log" -mtime +30 | wc -l | tr -d ' ')
 	if [[ $LOG_FILES_CLEANED -gt 0 ]]; then
 		if destructive_is_dry_run; then
 			log_info "[DRY RUN] Would clean $LOG_FILES_CLEANED old log files"
@@ -335,7 +327,10 @@ for browser_cache in \
 done
 
 # 9) Clean old maintenance logs
-MAINT_LOGS_CLEANED=$(destructive_find_delete "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" | wc -l | tr -d ' ')
+MAINT_LOGS_CLEANED=0
+if [[ -d $LOG_DIR ]]; then
+	MAINT_LOGS_CLEANED=$(destructive_find_delete "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" | wc -l | tr -d ' ')
+fi
 if [[ $MAINT_LOGS_CLEANED -gt 0 ]]; then
 	if destructive_is_dry_run; then
 		log_info "[DRY RUN] Would clean $MAINT_LOGS_CLEANED old maintenance logs"
@@ -358,9 +353,10 @@ LAUNCHD_LOG_DIRS=(
 LAUNCHD_LOGS_ROTATED=0
 for ldir in "${LAUNCHD_LOG_DIRS[@]}"; do
 	[[ -d $ldir ]] || continue
-	while IFS= read -r lfile; do
-		[[ -f $lfile ]] || continue
-		lsize_mb=$(( $(stat -f '%z' "$lfile" 2>/dev/null || echo 0) / 1048576 ))
+	while IFS= read -r -d '' lfile; do
+		[[ -f $lfile && ! -L $lfile ]] || continue
+		lsize=$(stat -c '%s' "$lfile" 2>/dev/null || stat -f '%z' "$lfile" 2>/dev/null) || continue
+		lsize_mb=$((lsize / 1048576))
 		if [[ $lsize_mb -ge $LAUNCHD_LOG_MAX_MB ]]; then
 			if destructive_is_dry_run; then
 				log_info "[DRY RUN] Would truncate ${lfile} (was ${lsize_mb}MB)"
@@ -370,7 +366,7 @@ for ldir in "${LAUNCHD_LOG_DIRS[@]}"; do
 			fi
 			LAUNCHD_LOGS_ROTATED=$((LAUNCHD_LOGS_ROTATED + 1))
 		fi
-	done < <(find "$ldir" -maxdepth 1 -type f \( -name "*.out" -o -name "*.err" \) 2>/dev/null)
+	done < <(find "$ldir" -maxdepth 1 -type f \( -name "*.out" -o -name "*.err" \) -print0 2>/dev/null)
 done
 if [[ $LAUNCHD_LOGS_ROTATED -gt 0 ]]; then
 	CLEANED_ITEMS=$((CLEANED_ITEMS + LAUNCHD_LOGS_ROTATED))
@@ -382,6 +378,10 @@ DISK_SAVED=$((DISK_BEFORE - DISK_AFTER))
 log_info "Disk usage after cleanup: ${DISK_AFTER}% (saved: ${DISK_SAVED}%)"
 
 # Final status
+if destructive_is_dry_run; then
+	log_info "Preview complete: ${CLEANED_ITEMS} items matched; no changes made"
+	exit 0
+fi
 STATUS_MSG="Cleaned ${CLEANED_ITEMS} items, saved ${DISK_SAVED}% disk space"
 
 # Notification

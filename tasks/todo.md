@@ -1,3 +1,10 @@
+# #846 — Maintenance safety guardrails
+
+- [x] Trace cleanup, config loading, launchd privilege, and trap callers.
+- [x] Preserve scheduled behavior; add read-only previews and path-level audit records.
+- [x] Reject untrusted shell config; keep privileged checks non-interactive and traps scoped.
+- [x] Verify with isolated fixtures, `make test`, and `make lint-errors` (56 passed, 3 skipped).
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

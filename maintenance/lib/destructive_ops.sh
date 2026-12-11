@@ -10,6 +10,41 @@
 # Then gate deletes with destructive_is_dry_run / destructive_rm_rf /
 # destructive_find_delete.
 
+# For cleanup jobs with no positional arguments. Parse before config or logging
+# so invalid invocations cannot start a live job and CLI preview wins over env.
+destructive_parse_preview_args() {
+	local arg
+	for arg in "$@"; do
+		case "$arg" in
+		--dry-run | -n) DRY_RUN=1 ;;
+		--help | -h)
+			printf 'Usage: %s [--dry-run|-n]\n' "${0##*/}"
+			exit 0
+			;;
+		*)
+			printf 'Error: unknown argument: %q\n' "$arg" >&2
+			exit 2
+			;;
+		esac
+	done
+}
+
+destructive_setup_logging() {
+	DELETION_LOG_FILE=""
+	if destructive_is_live; then
+		mkdir -p "${1%/*}" || return 1
+		DELETION_LOG_FILE="$1"
+	fi
+}
+
+destructive_message() {
+	if [[ -n ${DELETION_LOG_FILE:-} ]]; then
+		printf '%s\n' "$1" | tee -a "$DELETION_LOG_FILE"
+	else
+		printf '%s\n' "$1"
+	fi
+}
+
 # Capture DRY_RUN before config.env may reset it to 0.
 destructive_capture_dry_run_override() {
 	__DESTRUCTIVE_DRY_RUN_OVERRIDE="${DRY_RUN-}"
@@ -66,23 +101,66 @@ destructive_dry_run_log() {
 	fi
 }
 
-# Remove paths unless DRY_RUN=1. Returns 0 even if a path is missing.
-destructive_rm_rf() {
-	if destructive_is_dry_run; then
-		destructive_dry_run_log "Would remove: $*"
-		return 0
+# %q makes a path with spaces or control characters safe to log on one line.
+destructive_audit() {
+	local event="$1" path="$2"
+	if [[ -n ${DELETION_LOG_FILE:-} && ${DRY_RUN:-0} == 0 ]]; then
+		printf '[DELETE] %s: %q\n' "$event" "$path" >>"$DELETION_LOG_FILE" && return 0
 	fi
-	rm -rf "$@"
+	printf '[DELETE] %s: %q\n' "$event" "$path" >&2
 }
 
-# Run find with either -print (dry-run) or -print -delete (live).
-# All arguments are forwarded to find before the action predicate.
-# Prints matching paths to stdout (same as find -print) so callers can count.
-destructive_find_delete() {
+destructive_remove() {
+	local mode="$1" path="$2"
+	[[ -e $path || -L $path ]] || return 0
 	if destructive_is_dry_run; then
-		# SECURITY: dry-run must never delete; print matches for preview/count only.
-		find "$@" -print 2>/dev/null || true
+		destructive_audit 'Would remove' "$path"
+	elif rm "$mode" -- "$path" 2>/dev/null; then
+		destructive_audit 'Removed' "$path"
 	else
-		find "$@" -print -delete 2>/dev/null || true
+		destructive_audit 'Failed to remove' "$path"
+		return 1
+	fi
+}
+
+destructive_rm_rf() {
+	local path failed=0
+	for path in "$@"; do
+		destructive_remove -rf "$path" || failed=1
+	done
+	return "$failed"
+}
+
+# Consume an existing NUL-delimited selection from find/fd.
+destructive_remove_paths() {
+	local path
+	while IFS= read -r -d '' path; do
+		if destructive_remove "$1" "$path"; then
+			printf '1\n'
+		fi
+	done
+}
+
+# Callers provide only find paths/predicates (no actions). Emit one line per
+# candidate/removal for counts; keep audit messages out of that stream.
+destructive_find_delete() {
+	local path find_action=()
+	if destructive_is_dry_run; then
+		find_action=(-depth -print0)
+	else
+		find_action=(-delete -print0)
+	fi
+	if ! find "$@" "${find_action[@]}" 2>/dev/null | while IFS= read -r -d '' path; do
+		if [[ $DRY_RUN == 1 ]]; then
+			destructive_audit 'Would remove' "$path"
+		elif [[ -e $path || -L $path ]]; then
+			destructive_audit 'Failed to remove' "$path"
+			continue
+		else
+			destructive_audit 'Removed' "$path"
+		fi
+		printf '1\n'
+	done; then
+		destructive_audit 'Incomplete scan or deletion under' "$1"
 	fi
 }

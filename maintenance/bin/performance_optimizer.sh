@@ -13,6 +13,9 @@ METRICS_DIR="$LOG_DIR/metrics"
 CONFIG_DIR="$SCRIPT_DIR/../config"
 PERF_CONFIG="$CONFIG_DIR/performance_config.json"
 
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+
 # Load shared state-tracking library
 if [[ -f "$SCRIPT_DIR/../lib/state.sh" ]]; then
 	# shellcheck disable=SC1091
@@ -33,14 +36,11 @@ else
 	service_label_is_protected() { return 1; }
 fi
 
-# Ensure directories exist
-mkdir -p "$LOG_DIR" "$METRICS_DIR" "$CONFIG_DIR"
-
 # Logging functions
 log_message() {
 	local level="$1"
 	shift
-	echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*" | tee -a "$PERFORMANCE_LOG"
+	destructive_message "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*"
 }
 
 log_info() { log_message "INFO" "$@"; }
@@ -102,21 +102,18 @@ spinner_wait() {
 		iterations=$((duration * 10))
 		local c=0
 
-		# Hide cursor gracefully in TTY
-		[ -t 1 ] && [ -z "${CI-}" ] && tput civis 2>/dev/null || true
-
 		(
-			# Run in a subshell to avoid eval and trap restoration issues
-			trap '[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true; printf "\r\033[K"; trap - INT; kill -INT $BASHPID' INT
-			trap '[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true; printf "\r\033[K"; trap - TERM; kill -TERM $BASHPID' TERM
+			# A scoped EXIT handler restores the cursor even on Bash 3.2 (no BASHPID).
+			trap 'tput cnorm 2>/dev/null || true; printf "\r\033[K"' EXIT
+			trap 'exit 130' INT
+			trap 'exit 143' TERM
+			tput civis 2>/dev/null || true
 
 			while [[ $c -lt $iterations ]]; do
 				printf "\r\033[0;34m[%c]\033[0m %s..." "${sp:i++%${#sp}:1}" "$msg"
 				sleep 0.1
 				c=$((c + 1))
 			done
-			printf "\r\033[K" # Clear line
-			[ -t 1 ] && [ -z "${CI-}" ] && tput cnorm 2>/dev/null || true
 		)
 	else
 		# Fallback for non-TTY environments (CI, screen readers)
@@ -269,7 +266,7 @@ optimize_memory_usage() {
 		log_info "Skipping memory purge (safety override)"
 
 		# Clear various caches
-		sudo dscacheutil -flushcache >/dev/null 2>&1 || true
+		sudo -n dscacheutil -flushcache >/dev/null 2>&1 || log_warn "Skipping DNS cache flush (non-interactive sudo unavailable or command failed)"
 		log_info "Cleared DNS cache"
 
 		# Identify memory-heavy processes for diagnostics only.
@@ -330,11 +327,9 @@ optimize_disk_usage() {
 					local cache_size_before
 					cache_size_before=$(du -sm "$cache_dir" 2>/dev/null | awk '{print $1}' || echo "0")
 
-					# Clean old cache files (older than 7 days)
-					if [[ ${DRY_RUN:-0} == "1" ]]; then
-						log_info "[DRY RUN] Would clean files in $cache_dir older than 7 days"
-					else
-						find "$cache_dir" -type f -mtime +7 -delete 2>/dev/null || true
+					destructive_find_delete "$cache_dir" -type f -mtime +7 >/dev/null
+					if destructive_is_dry_run; then
+						continue
 					fi
 
 					local cache_size_after
@@ -351,6 +346,10 @@ optimize_disk_usage() {
 		else
 			log_info "Cache directories unchanged; skipping disk cache cleanup"
 		fi
+	fi
+
+	if destructive_is_dry_run; then
+		return 0
 	fi
 
 	# Optimize Spotlight indexing
@@ -383,9 +382,11 @@ optimize_network() {
 	log_info "Starting network optimization..."
 
 	# Flush DNS cache for better performance
-	sudo dscacheutil -flushcache >/dev/null 2>&1 || true
-	sudo killall -HUP mDNSResponder >/dev/null 2>&1 || true
-	log_info "DNS cache flushed"
+	if ! sudo -n dscacheutil -flushcache >/dev/null 2>&1 || ! sudo -n killall -HUP mDNSResponder >/dev/null 2>&1; then
+		log_warn "Could not fully refresh DNS caches without prompting"
+	else
+		log_info "DNS cache flushed"
+	fi
 
 	# Test network connectivity and latency
 	local ping_result
@@ -416,8 +417,11 @@ optimize_applications() {
 	if [[ -n $zombies ]]; then
 		echo "$zombies" | while read -r pid; do
 			if [[ -n $pid ]] && ! process_is_protected "$pid"; then
-				kill -TERM "$pid" >/dev/null 2>&1 || true
-				log_info "Cleaned zombie process $pid"
+				if destructive_is_dry_run; then
+					log_info "[DRY RUN] Would signal zombie process $pid"
+				elif kill -TERM "$pid" >/dev/null 2>&1; then
+					log_info "Signaled zombie process $pid"
+				fi
 			elif [[ -n $pid ]]; then
 				log_info "Skipped protected zombie candidate $pid"
 			fi
@@ -466,13 +470,7 @@ optimize_applications() {
 	if any_dir_modified "performance_optimizer_temp" "${temp_dirs[@]}"; then
 		for temp_dir in "${temp_dirs[@]}"; do
 			if [[ -d $temp_dir ]]; then
-				# Clean files older than 1 day
-				if [[ ${DRY_RUN:-0} == "1" ]]; then
-					log_info "[DRY RUN] Would clean files in $temp_dir older than 1 day"
-				else
-					find "$temp_dir" -type f -mtime +1 -delete 2>/dev/null || true
-					log_info "Cleaned temporary files from $temp_dir"
-				fi
+				destructive_find_delete "$temp_dir" -type f -mtime +1 >/dev/null
 			fi
 		done
 		state_set_last_run "performance_optimizer_temp"
@@ -712,21 +710,42 @@ EOF
 
 # Main execution
 main() {
-	# Parse --force into FORCE_RUN before state checks
-	local args=()
+	local arg args=()
 	for arg in "$@"; do
-		if [[ $arg == "--force" ]]; then
-			export FORCE_RUN=1
-		else
-			args+=("$arg")
-		fi
+		case "$arg" in
+		--force) export FORCE_RUN=1 ;;
+		--dry-run | -n) DRY_RUN=1 ;;
+		*) args+=("$arg") ;;
+		esac
 	done
 	set -- "${args[@]:-}"
-
 	local action="${1:-help}"
+	destructive_normalize_dry_run
+	if destructive_is_dry_run && [[ $action != help ]]; then
+		case "$action" in
+		optimize)
+			optimize_disk_usage
+			optimize_applications
+			;;
+		disk) optimize_disk_usage ;;
+		apps) optimize_applications ;;
+		cpu | memory | network | monitor | benchmark | report | status)
+			destructive_dry_run_log "Skipping $action; only disk and application cleanup are scanned in preview"
+			;;
+		*)
+			printf 'Error: unknown action: %q\n' "$action" >&2
+			return 2
+			;;
+		esac
+		log_info "Preview complete; no changes made"
+		return 0
+	fi
 
-	# Initialize configuration
-	init_performance_config
+	if [[ $action != help ]]; then
+		destructive_setup_logging "$PERFORMANCE_LOG"
+		mkdir -p "$METRICS_DIR" "$CONFIG_DIR"
+		init_performance_config
+	fi
 
 	case "$action" in
 	"optimize")
@@ -780,7 +799,7 @@ main() {
 		cat <<EOF
 Performance Optimizer - System performance and resource optimization
 
-Usage: $0 <action> [arguments]
+Usage: $0 <action> [arguments] [--dry-run]
 
 Actions:
   optimize          - Run comprehensive performance optimization

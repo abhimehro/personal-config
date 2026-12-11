@@ -86,11 +86,9 @@ run_with_timeout() {
 __dry_run_override="${DRY_RUN-}"
 
 # Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090  # intentional dynamic sourcing
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
 
 # Restore environment DRY_RUN override if it was set before sourcing config.
 if [[ -n $__dry_run_override ]]; then
