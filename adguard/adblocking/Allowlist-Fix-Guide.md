@@ -55,6 +55,10 @@ connect.facebook.com
 
 ### Step 2: Import Fixed Allowlist
 
+Review the candidate domains before importing. This is a website allowlist:
+it disables filtering while you visit an allowlisted site, not for requests to
+that site from another page.
+
 1. In the Allowlist tab, click **"Import"**
 2. Select `Consolidated-Allowlist-Fixed.txt`
 3. Click **"Open"**

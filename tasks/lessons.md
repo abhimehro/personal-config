@@ -19,6 +19,8 @@ verifier check the exact files the walkthrough imports.
 For Custom Filters, use domain-anchored rules rather than bare URL patterns.
 Report input exclusions separately from format verification; neither a valid
 file nor an accurate count guarantees policy equivalence.
+Distinguish website-level exclusions from request-destination exceptions;
+valid files can still implement different policies.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

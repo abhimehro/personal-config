@@ -41,7 +41,7 @@
 
 ---
 
-## 📋 **Step 2: Import the Allowlist (Bypass Rules)**
+## 📋 **Step 2: Import Website Exclusions (Optional)**
 
 ### 2.1 Navigate to Allowlist
 
@@ -53,6 +53,10 @@
 - Navigate to the output directory (`ADGUARD_LISTS_DIR`)
 - Select `Consolidated-Allowlist-Fixed.txt`
 - Click **"Open"**
+
+Review the candidate sites before importing. Website exclusions turn off
+filtering on the listed sites while you visit them; they do not exempt requests
+to those destinations from other sites. See the [consolidation README](README-Consolidation.md#for-adguard-macos).
 
 ### 2.3 Verify Import
 
@@ -155,7 +159,7 @@
 ### Allowlist Performance:
 
 - **Essential Services**: Should remain functional
-- **Bypass Rules**: Legitimate domains should load normally
+- **Website Exclusions**: Filtering is disabled on listed sites during visits
 - **Balance**: Proper blocking without breaking functionality
 
 ---

@@ -35,11 +35,12 @@
 9. [ ] Click "Open"
 10. [ ] Ensure filter is checked/enabled
 
-#### Step 2: Import Allowlist (2 minutes)
+#### Step 2: Import Website Exclusions (Optional)
 
 1. [ ] In AdGuard settings, go to General → Edit Allowlist
 2. [ ] Click "Import" button
-3. [ ] Select `Consolidated-Allowlist-Fixed.txt`
+3. [ ] Review and select `Consolidated-Allowlist-Fixed.txt` for website exclusions,
+   not for exempting third-party request destinations
 4. [ ] Click "Open"
 5. [ ] Verify domains appear in allowlist
 

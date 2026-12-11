@@ -26,7 +26,7 @@ of selected Control D exports. They do not reproduce the full DNS policy.
 
 ### 📋 **Allowlist** (`Consolidated-Allowlist-Fixed.txt`)
 
-- **Contains**: Essential bypass rules and legitimate TLDs (do: 1)
+- **Contains**: Candidate website exclusions from selected `do: 1` entries
 - **Source Lists**:
   - CD-Control-D-Bypass (literal domains with allow action)
   - CD-Most-Abused-TLDs (literal domains with allow action only)
@@ -47,7 +47,8 @@ of selected Control D exports. They do not reproduce the full DNS policy.
 ### For Immediate Use:
 
 1. Import `Consolidated-Denylist-Filter.txt` as a Custom Filter
-2. Import `Consolidated-Allowlist-Fixed.txt` into AdGuard as your allowlist
+2. Review and optionally import `Consolidated-Allowlist-Fixed.txt` as website
+   exclusions. These do not exempt third-party request destinations.
 3. Test your configuration
 
 ### To Generate Import Files:

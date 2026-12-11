@@ -11,6 +11,7 @@ Usage: python3 test-adguard-import.py
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from pathlib import Path
 
 if __package__:
@@ -19,58 +20,59 @@ else:
     from controld_rules import CUSTOM_FILTER_FILENAME, is_plain_domain
 
 
-def _is_comment(line: str, file_type: str) -> bool:
-    # Accept plain comments, not AdGuard filter preprocessor directives.
-    prefix = "! " if file_type == "denylist" else "#"
-    return line.startswith(prefix)
+# Accept plain comments, not AdGuard filter preprocessor directives.
+_COMMENT_PREFIXES = {"denylist": "! ", "allowlist": "#"}
 
 
 def _is_anchored_filter_rule(line: str) -> bool:
-    return line.startswith("||") and line.endswith("^") and is_plain_domain(line[2:-1])
+    domain = line[2:-1]
+    return line == f"||{domain}^" and is_plain_domain(domain)
+
+
+_VALIDATORS = {"denylist": _is_anchored_filter_rule, "allowlist": is_plain_domain}
+
+
+def _classify_line(line: str, line_num: int, file_type: str) -> tuple[str, str | None]:
+    line = line.rstrip("\r\n")
+    stripped = line.strip()
+    if not stripped:
+        return "empty", None
+    if stripped.startswith(_COMMENT_PREFIXES.get(file_type, "#")):
+        return "comments", None
+    validator = _VALIDATORS.get(file_type)
+    if validator is None:
+        return "invalid", f"Line {line_num}: Unknown format - {line!r}"
+    if validator(line):
+        return "valid", None
+    return "invalid", f"Line {line_num}: Invalid {file_type} format - {line!r}"
 
 
 def validate_line(line: str, line_num: int, file_type: str) -> tuple[bool, str | None]:
     """Check anchored denylist rules or plain allowlist domains."""
-    line = line.rstrip("\r\n")
-    stripped = line.strip()
-    if not stripped or _is_comment(stripped, file_type):
-        return True, None
-    if file_type == "denylist":
-        valid = _is_anchored_filter_rule(line)
-    elif file_type == "allowlist":
-        valid = is_plain_domain(line)
-    else:
-        return False, f"Line {line_num}: Unknown format - {line!r}"
-    if valid:
-        return True, None
-    return False, f"Line {line_num}: Invalid {file_type} format - {line!r}"
+    _, issue = _classify_line(line, line_num, file_type)
+    return issue is None, issue
 
 
-def count_line_types(lines, file_type):
+def count_line_types(
+    lines: Iterable[str], file_type: str
+) -> tuple[dict[str, int], list[str]]:
     """Count and categorize lines, collecting validation issues."""
     stats = {"total": 0, "comments": 0, "empty": 0, "valid": 0, "invalid": 0}
     issues = []
 
     for i, line in enumerate(lines, 1):
+        kind, issue = _classify_line(line, i, file_type)
         stats["total"] += 1
-        stripped = line.strip()
-
-        if not stripped:
-            stats["empty"] += 1
-        elif _is_comment(stripped, file_type):
-            stats["comments"] += 1
-        else:
-            is_valid, issue_msg = validate_line(line, i, file_type)
-            if is_valid:
-                stats["valid"] += 1
-            else:
-                stats["invalid"] += 1
-                issues.append(issue_msg)
+        stats[kind] += 1
+        if issue is not None:
+            issues.append(issue)
 
     return stats, issues
 
 
-def print_file_analysis(file_type, stats, issues):
+def print_file_analysis(
+    file_type: str, stats: dict[str, int], issues: list[str]
+) -> None:
     """Print analysis results for a file."""
     print(f"\n📊 {file_type.upper()} ANALYSIS:")
     print(f"  Total lines: {stats['total']:,}")
@@ -79,14 +81,8 @@ def print_file_analysis(file_type, stats, issues):
     print(f"  Valid domains: {stats['valid']:,}")
     print(f"  Invalid lines: {stats['invalid']:,}")
 
-    if stats["invalid"] > 0:
-        print(f"  ⚠️  Issues found: {len(issues)}")
-        for issue in issues[:5]:  # Show first 5 issues
-            print(f"    {issue}")
-        if len(issues) > 5:
-            print(f"    ... and {len(issues) - 5} more issues")
-    else:
-        print("  ✅ All lines are properly formatted!")
+    for issue in issues[:5]:
+        print(f"    {issue}")
 
 
 def verify_file_format(filepath: Path, file_type: str) -> bool:
@@ -95,9 +91,6 @@ def verify_file_format(filepath: Path, file_type: str) -> bool:
     try:
         with open(filepath, "r", encoding="utf-8") as f:
             stats, issues = count_line_types(f, file_type)
-    except FileNotFoundError:
-        print(f"  ❌ File not found: {filepath.name}")
-        return False
     except (OSError, UnicodeDecodeError) as error:
         print(f"  ❌ Error reading {filepath.name} ({type(error).__name__})")
         return False
@@ -136,7 +129,10 @@ def main() -> int:
         "Format check only: review the generators' skipped-rule warnings before importing."
     )
     print(f"  1. Import {denylist_path.name} as a custom filter")
-    print(f"  2. Import {allowlist_path.name} in General → Edit Allowlist")
+    print(
+        f"  2. Import {allowlist_path.name} in General → Edit Allowlist for website exclusions"
+    )
+    print("     Website exclusions do not exempt third-party request destinations.")
     print("  3. Test your configuration")
     return 0
 

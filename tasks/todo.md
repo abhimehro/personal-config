@@ -27,6 +27,10 @@ used to generate rules without changing the output formats or vendored snapshots
 - [x] Report skipped-rule counts by source and document the literal-domain
       subset, including the bundled wildcard and action exclusions. GitNexus
       flagged high impact on shared extraction; check every generator.
+- [x] Simplify the verifier's repeated line classification and reporting to
+      address CodeScene's module-level complexity finding.
+- [x] Clarify that macOS website exclusions are not destination bypass rules
+      and do not override the Custom Filter for third-party requests.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

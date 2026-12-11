@@ -19,11 +19,12 @@ subset of selected Control D exports. They do not convert the full DNS policy.
 
 ### 2. Consolidated-Allowlist-Fixed.txt
 
-- **Purpose**: Contains domains that should NOT be blocked
+- **Purpose**: Candidate website exclusions derived from selected allow entries
 - **Source Lists**: CD-Control-D-Bypass + legitimate entries from
   CD-Most-Abused-TLDs
 - **Format**: One plain domain per line
-- **Usage**: Import into AdGuard for Mac's domain allowlist
+- **Usage**: Review before importing into AdGuard for Mac's website allowlist.
+  Import only domains on which you intend to disable site filtering.
 
 ### 3. Consolidated-Allowlist.txt
 
@@ -52,11 +53,18 @@ Import Files** below.
    - Name: "Tracker Denylist"
    - Import `Consolidated-Denylist-Filter.txt`.
 
-2. **Import Allowlist**:
+2. **Import Website Exclusions (Optional)**:
    - In [AdGuard for Mac's settings](https://adguard.com/en/support/adguard_for_mac/settings_and_configuration/add_website_to_exclusions.html),
      go to General → Edit Allowlist.
    - Import `Consolidated-Allowlist-Fixed.txt`. Do not import
      `Consolidated-Allowlist.txt` into the domain allowlist.
+
+   The [macOS website allowlist](https://adguard.com/kb/adguard-for-mac/features/general/#allowlist)
+   disables filtering while you visit the listed sites. It does not exempt
+   requests to those domains from other sites. For example, an entry for
+   `api.diagnostics.office.com` does not override the Custom Filter rule
+   `||diagnostics.office.com^` for requests from other sites. Do not replace
+   destination bypass rules with this website allowlist.
 
 ### Generate and Verify the Import Files
 
@@ -111,9 +119,9 @@ original Control D policy.
 
 ## Important Notes
 
-⚠️ **AdGuard macOS Limitation**: The macOS app only supports importing one
-denylist and one allowlist. Importing additional lists will override existing
-ones.
+⚠️ **Before importing**: Back up existing settings and review both files. The
+Custom Filter blocks matching requests, whereas website exclusions turn off
+filtering on listed sites during visits.
 
 📊 **Domain Counts**: Counts depend on the input files. The bundled snapshots
 currently yield 4,943 denylist domains and 1,334 allowlist domains.
