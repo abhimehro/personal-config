@@ -7,5 +7,5 @@
     }
   },
   "version": "19.1.5",
-  "installDir": "/Users/speedybee/Documents/dev/personal-config"
+  "installDir": "<absolute path to this checkout>"
 }

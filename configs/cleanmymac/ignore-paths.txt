@@ -11,23 +11,23 @@
 # to the CLI. Add the same paths in the GUI under Settings, Privacy, Exclusions.
 
 # Development workspaces
-/Users/speedybee/dev
-/Users/speedybee/secops
+~/dev
+~/secops
 
 # Critical user configuration and credentials
-/Users/speedybee/.config
-/Users/speedybee/.ssh
-/Users/speedybee/.cursor
-/Users/speedybee/.vscode
-/Users/speedybee/.agents
-/Users/speedybee/.gemini
+~/.config
+~/.ssh
+~/.cursor
+~/.vscode
+~/.agents
+~/.gemini
 # SonarQube CLI state (global git hooks, logs, user data); wiping it breaks
 # global core.hookspath secret-scanning (observed 2026-11-21).
-/Users/speedybee/.sonar
+~/.sonar
 
 # User logs
 # Mole sweeps every child of ~/Library/Logs with no age filter, so partial
 # retention is not possible. The tree is ~6.5 MB, which is negligible against
 # the diagnostic value of GitNexus auto-sync cycle logs, launchd stdout/stderr,
 # and backup logs.
-/Users/speedybee/Library/Logs
+~/Library/Logs

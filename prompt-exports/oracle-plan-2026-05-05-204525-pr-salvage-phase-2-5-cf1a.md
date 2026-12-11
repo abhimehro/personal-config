@@ -74,7 +74,7 @@ The initial request to clarify requirements with the user was skipped. Ensure yo
 
 ### Selected Files
 
-/Users/speedybee/dev/personal-config/ ├── docs/ │ └──
+~/dev/personal-config/ ├── docs/ │ └──
 automated-pr-salvage-agent.md — 6,166 tokens (full) ├── scripts/ │ └──
 preflight-gh-pr-automation.sh — 2,657 tokens (full) ├── tasks/ │ ├── lessons.md
 — 6,352 tokens (full) │ ├── pr-review-2026-05-05.md — 3,060 tokens (full) │ └──

@@ -5,7 +5,7 @@ PATH="/Library/Frameworks/Python.framework/Versions/3.15/bin:${PATH}"
 export PATH
 
 ##
-# Your previous /Users/speedybee/.zprofile file was backed up as /Users/speedybee/.zprofile.macports-saved_2025-12-16_at_06:13:14
+# Your previous $HOME/.zprofile file was backed up as $HOME/.zprofile.macports-saved_2025-12-16_at_06:13:14
 ##
 
 # MacPorts Installer addition on 2025-12-16_at_06:13:14: adding an appropriate PATH variable for use with MacPorts.
@@ -22,7 +22,7 @@ export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}";
 
 
 # Added by Antigravity CLI installer
-export PATH="/Users/speedybee/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 # Octopus CLI
-export PATH="/Users/speedybee/.octopus/bin:$PATH"
+export PATH="$HOME/.octopus/bin:$PATH"

@@ -167,6 +167,9 @@ Under memory pressure, pausing or killing Apple diagnostic agents
 ### Prerequisites
 
 ```bash
+# Required to render the launchd templates (if not already available)
+brew install python
+
 # Install terminal-notifier for interactive notifications
 brew install terminal-notifier
 ```
@@ -266,10 +269,10 @@ UPDATE_MAS_APPS=1          # Auto-update Mac App Store apps
 
 ### Active Schedules
 
-Labels below match what `maintenance/install.sh` writes
-(`com.abhimehrotra.maint.*`). That installer is authoritative: it generates
-`~/Library/LaunchAgents/com.abhimehrotra.maint.*.plist` and snapshots the same
-files into `maintenance/launchd/`. Older `…maintenance.*` names live under
+Labels below match the templates in `maintenance/launchd/`
+(`com.abhimehrotra.maint.*`). `maintenance/install.sh` uses Python 3 to render
+the templates into `~/Library/LaunchAgents/`. It does not write machine-local
+paths back into the checkout. Older `…maintenance.*` names live under
 `maintenance/launchd/archive/`. `sync-launchagents` does **not** cover this
 path; it only syncs `media-streaming/launchd` and `launch-agents`.
 
@@ -328,7 +331,7 @@ path; it only syncs `media-streaming/launchd` and `launch-agents`.
     - Optional: `macos/com.abhimehrotra.protondrive-backup.plist`
     - Script: `bin/archive/protondrive_backup.sh`
     - Historical:
-      `maintenance/launchd/com.abhimehrotra.maintenance.protondrivebackup.plist`
+      `maintenance/launchd/archive/com.abhimehrotra.maintenance.protondrivebackup.plist`
 
 ## 📊 Monitoring & Logs
 

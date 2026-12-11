@@ -60,11 +60,13 @@ The script lives under the maintenance archive (not `scripts/`):
 
 ### Optional: schedule via launchd
 
-Prefer the maintenance LaunchAgent
-(`maintenance/launchd/com.abhimehrotra.maintenance.protondrivebackup.plist`)
-after `maintenance/install.sh`, or update
-`macos/com.abhimehrotra.protondrive-backup.plist` so `ProgramArguments` points
-at `maintenance/bin/archive/protondrive_backup.sh` before loading it.
+The default maintenance installer does not schedule Proton Drive backups. To
+opt in, render the optional template from the checkout root and review the
+result before installing and loading it under `~/Library/LaunchAgents/`:
+
+```bash
+python3 scripts/render-launchagent.py macos/com.abhimehrotra.protondrive-backup.plist "$PWD"
+```
 
 ## Quick Links
 

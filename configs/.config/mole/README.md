@@ -254,7 +254,7 @@ switches to JSON automatically.
 # Disk analysis as JSON
 $ mo analyze --json ~/Documents
 {
-  "path": "/Users/you/Documents",
+  "path": "~/Documents",
   "overview": false,
   "entries": [
     { "name": "Library", "path": "...", "size": 80939438080, "is_dir": true },

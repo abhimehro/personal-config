@@ -3,8 +3,8 @@
 # Service Monitor - Check disabled background services stay disabled
 # Part of the macOS maintenance system
 set -euo pipefail
-# Ensure HOME is set in launchd environment (which lacks login shell context)
-export HOME=${HOME:-/Users/speedybee}
+# The installer sets HOME in the LaunchAgent environment.
+: "${HOME:?HOME must name a home directory for the current user}"
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
