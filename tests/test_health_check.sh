@@ -199,6 +199,7 @@ make_mock_home "$HOME4"
 write_df_mock 50
 mkdir -p "$TEST_DIR/maint7/bin" "$TEST_DIR/maint7/conf" "$TEST_DIR/maint7/lib"
 cp "$SCRIPT" "$TEST_DIR/maint7/bin/health_check.sh"
+cp "$REPO_ROOT/maintenance/lib/config.sh" "$TEST_DIR/maint7/lib/config.sh"
 cp "$REPO_ROOT/maintenance/lib/state.sh" "$TEST_DIR/maint7/lib/state.sh"
 echo "DISK_CRIT_PCT=not_a_number" >"$TEST_DIR/maint7/conf/config.env"
 
@@ -230,6 +231,7 @@ make_mock_home "$HOME5"
 write_df_mock 50
 mkdir -p "$TEST_DIR/maint8/bin" "$TEST_DIR/maint8/conf" "$TEST_DIR/maint8/lib"
 cp "$SCRIPT" "$TEST_DIR/maint8/bin/health_check.sh"
+cp "$REPO_ROOT/maintenance/lib/config.sh" "$TEST_DIR/maint8/lib/config.sh"
 cp "$REPO_ROOT/maintenance/lib/state.sh" "$TEST_DIR/maint8/lib/state.sh"
 echo "HEALTH_LOG_LOOKBACK_HOURS=invalid" >"$TEST_DIR/maint8/conf/config.env"
 
@@ -264,6 +266,7 @@ copy_patched_script() {
 	local panic_dir="$2"
 	mkdir -p "$dest/bin" "$dest/lib" "$dest/conf"
 	cp "$SCRIPT" "$dest/bin/health_check.sh"
+	cp "$REPO_ROOT/maintenance/lib/config.sh" "$dest/lib/config.sh"
 	cp "$REPO_ROOT/maintenance/lib/state.sh" "$dest/lib/state.sh"
 	sed -i "s#/Library/Logs/DiagnosticReports#$panic_dir#g" "$dest/bin/health_check.sh"
 }

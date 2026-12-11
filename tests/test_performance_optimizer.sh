@@ -167,12 +167,14 @@ chmod +x "$MOCK_BIN/killall"
 
 cat >"$MOCK_BIN/sudo" <<'MOCK'
 #!/bin/bash
+[[ $1 == -n ]] || exit 1
+shift
 exec "$@"
 MOCK
 chmod +x "$MOCK_BIN/sudo"
 
 # find mock: -newermt probes return a hit only when FORCE_FIND_CHANGED is set.
-# All other invocations (including delete scans) are no-ops.
+# Read-only cleanup probes emit a fixture; delete scans are no-ops.
 cat >"$MOCK_BIN/find" <<'MOCK'
 #!/bin/bash
 if [[ "$*" == *"-newermt"* ]]; then
@@ -180,6 +182,10 @@ if [[ "$*" == *"-newermt"* ]]; then
 		echo "/tmp/fake-changed"
 	fi
 	exit 0
+fi
+if [[ $1 == "$HOME/Library/Logs" || $1 == "$HOME/.tmp" ]] &&
+	[[ $* == *"-print0"* && $* != *"-delete"* && -f $1/stale.fixture ]]; then
+	printf '%s\0' "$1/stale.fixture"
 fi
 exit 0
 MOCK
@@ -196,6 +202,7 @@ copy_script_tree() {
 	mkdir -p "$dest/bin" "$dest/lib" "$dest/config"
 	cp "$SCRIPT" "$dest/bin/performance_optimizer.sh"
 	cp "$REPO_ROOT/maintenance/lib/state.sh" "$dest/lib/state.sh"
+	cp "$REPO_ROOT/maintenance/lib/destructive_ops.sh" "$dest/lib/destructive_ops.sh"
 }
 
 seed_state() {
@@ -235,14 +242,15 @@ make_mock_home "$HOME2"
 copy_script_tree "$TEST_DIR/maint2"
 STATE_DIR2="$TEST_DIR/state2"
 seed_state "$STATE_DIR2" performance_optimizer_cache
+touch "$HOME2/Library/Logs/stale.fixture"
 
 touch "$TEST_DIR/force_find_changed_t2"
 PERF_FORCE_FIND_CHANGED="$TEST_DIR/force_find_changed_t2" \
 	PATH="$MOCK_BIN:$PATH" HOME="$HOME2" PERSONAL_CONFIG_STATE_DIR="$STATE_DIR2" DRY_RUN=1 \
 	bash "$TEST_DIR/maint2/bin/performance_optimizer.sh" disk >"$TEST_DIR/t2.log" 2>&1
 
-if [[ ! -f "$STATE_DIR2/performance_optimizer_cache.last_run" ]] ||
-	grep -q "9999999999" "$STATE_DIR2/performance_optimizer_cache.last_run" 2>/dev/null; then
+if grep -qx "9999999999" "$STATE_DIR2/performance_optimizer_cache.last_run" &&
+	[[ -f $HOME2/Library/Logs/stale.fixture && ! -e $HOME2/Library/Logs/maintenance/performance_optimizer.log ]]; then
 	echo "PASS: DRY_RUN=1 prevents state write for disk cache"
 	PASS=$((PASS + 1))
 else
@@ -251,7 +259,7 @@ else
 fi
 
 check_grep "DRY_RUN logs intended cache cleanup" \
-	"\[DRY RUN\] Would clean files" "$TEST_DIR/t2.log"
+	"\[DELETE\] Would remove: .*stale.fixture" "$TEST_DIR/t2.log"
 
 # ---- Test 3: --force bypasses the unchanged cache skip ----
 HOME3="$TEST_DIR/home3"
@@ -298,6 +306,8 @@ make_mock_home "$HOME5"
 copy_script_tree "$TEST_DIR/maint5"
 STATE_DIR5="$TEST_DIR/state5"
 seed_state "$STATE_DIR5" performance_optimizer_temp
+mkdir -p "$HOME5/.tmp"
+touch "$HOME5/.tmp/stale.fixture"
 
 touch "$TEST_DIR/force_find_changed_t5"
 PERF_FORCE_FIND_CHANGED="$TEST_DIR/force_find_changed_t5" \
@@ -305,15 +315,15 @@ PERF_FORCE_FIND_CHANGED="$TEST_DIR/force_find_changed_t5" \
 	bash "$TEST_DIR/maint5/bin/performance_optimizer.sh" apps >"$TEST_DIR/t5.log" 2>&1
 
 check_grep "changed inputs trigger temp cleanup path" \
-	"\[DRY RUN\] Would clean files" "$TEST_DIR/t5.log"
+	"\[DELETE\] Would remove: .*stale.fixture" "$TEST_DIR/t5.log"
 
 # ---- Test 6: full optimize exits 0 under mocks without deleting anything ----
 HOME6="$TEST_DIR/home6"
 make_mock_home "$HOME6"
 copy_script_tree "$TEST_DIR/maint6"
 
-if DRY_RUN=1 PATH="$MOCK_BIN:$PATH" HOME="$HOME6" \
-	bash "$TEST_DIR/maint6/bin/performance_optimizer.sh" optimize >"$TEST_DIR/t6.log" 2>&1; then
+if DRY_RUN=0 PATH="$MOCK_BIN:$PATH" HOME="$HOME6" \
+	bash "$TEST_DIR/maint6/bin/performance_optimizer.sh" optimize --dry-run >"$TEST_DIR/t6.log" 2>&1; then
 	echo "PASS: optimize action exits 0"
 	PASS=$((PASS + 1))
 else
@@ -322,7 +332,7 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
-check_grep "optimize completes" "Performance optimization completed" "$TEST_DIR/t6.log"
+check_grep "optimize preview completes" "Preview complete; no changes made" "$TEST_DIR/t6.log"
 
 # ---- Summary ----
 echo ""

@@ -6,43 +6,41 @@ export HOME="${HOME:-/Users/speedybee}"
 # Self-contained quick cleanup script
 # Note: Using -o pipefail but NOT -e to allow graceful permission handling
 #
-# SAFETY: Honors DRY_RUN=1 (env overrides config.env). Preview deletes without
+# SAFETY: --dry-run or DRY_RUN=1 overrides config.env. Preview deletes without
 # removing files. Recovery for aged caches/Downloads is Time Machine / backups.
 # See docs/destructive-automation-safety.md.
 set -o pipefail
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
-mkdir -p "$LOG_DIR"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=maintenance/lib/destructive_ops.sh
-source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+source "$SCRIPT_DIR/../lib/destructive_ops.sh" || exit 1
+destructive_parse_preview_args "$@"
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
+# Load config
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
+
+destructive_restore_dry_run_override
+destructive_setup_logging "$LOG_DIR/quick_cleanup.log" || exit 1
 
 # Basic logging
 log_info() {
 	local ts
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
-	echo "$ts [INFO] [quick_cleanup] $*" | tee -a "$LOG_DIR/quick_cleanup.log"
+	destructive_message "$ts [INFO] [quick_cleanup] $*"
 }
 
 log_warn() {
 	local ts
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
-	echo "$ts [WARNING] [quick_cleanup] $*" | tee -a "$LOG_DIR/quick_cleanup.log"
+	destructive_message "$ts [WARNING] [quick_cleanup] $*"
 }
-
-# Preserve environment DRY_RUN override before config.env may reset it.
-destructive_capture_dry_run_override
-
-# Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
-
-destructive_restore_dry_run_override
 
 log_info "Quick cleanup started"
 if destructive_is_dry_run; then
@@ -63,35 +61,17 @@ if [[ -d "$HOME/Library/Caches" ]]; then
 			com.apple.* | CloudKit | CrashReporter | SkyLight) continue ;;
 			esac
 
-			# Clean cache if older than configured days (with permission handling)
-			has_old_files=0
+			# Use the same selection in preview and live, including fd's ignore rules.
 			if command -v fd >/dev/null 2>&1; then
-				if fd . "$cache_dir" --type f --changed-before "${CLEANUP_CACHE_DAYS:-30}d" --max-results 1 &>/dev/null; then
-					has_old_files=1
+				if ! count=$(fd . "$cache_dir" --type f --changed-before "${CLEANUP_CACHE_DAYS:-30}d" -0 2>/dev/null |
+					destructive_remove_paths -f | wc -l); then
+					log_warn "Could not scan all files in ${cache_dir##*/}"
 				fi
 			else
-				if find "$cache_dir" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -print -quit 2>/dev/null | grep -q .; then
-					has_old_files=1
-				fi
+				count=$(destructive_find_delete "$cache_dir" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" | wc -l)
 			fi
-
-			if [[ $has_old_files -eq 1 ]]; then
-				if destructive_is_dry_run; then
-					log_info "[DRY RUN] Would clean old files in ${cache_dir##*/}"
-					((CLEANED++))
-				elif command -v fd >/dev/null 2>&1; then
-					if fd . "$cache_dir" --type f --changed-before "${CLEANUP_CACHE_DAYS:-30}d" -x rm 2>/dev/null; then
-						((CLEANED++))
-					else
-						log_warn "Could not clean some files in ${cache_dir##*/} (permission denied)"
-					fi
-				else
-					if find "$cache_dir" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -delete 2>/dev/null; then
-						((CLEANED++))
-					else
-						log_warn "Could not clean some files in ${cache_dir##*/} (permission denied)"
-					fi
-				fi
+			if ((count > 0)); then
+				((CLEANED++))
 			fi
 		fi
 	done
@@ -100,32 +80,9 @@ fi
 # 2) Clean Downloads folder (old files)
 log_info "Cleaning old downloads..."
 if [[ -d "$HOME/Downloads" ]]; then
-	# Count files before cleanup (handle permission errors)
-	BEFORE_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-
-	if destructive_is_dry_run; then
-		WOULD_COUNT=$(find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -print 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-		if ((WOULD_COUNT > 0)); then
-			log_info "[DRY RUN] Would clean $WOULD_COUNT old files from Downloads"
-			((CLEANED++))
-		elif ((BEFORE_COUNT > 0)); then
-			log_info "No old files to clean in Downloads (or all protected)"
-		fi
-	else
-		# Attempt cleanup with explicit error tracking
-		if ! find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -delete 2>/dev/null; then
-			log_warn "Some Downloads files could not be cleaned (permission denied)"
-		fi
-
-		AFTER_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-		CLEANED_FILES=$((BEFORE_COUNT - AFTER_COUNT))
-
-		if ((CLEANED_FILES > 0)); then
-			log_info "Cleaned $CLEANED_FILES old files from Downloads"
-			((CLEANED++))
-		elif ((BEFORE_COUNT > 0)); then
-			log_info "No old files to clean in Downloads (or all protected)"
-		fi
+	count=$(destructive_find_delete "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" | wc -l)
+	if ((count > 0)); then
+		((CLEANED++))
 	fi
 fi
 
@@ -134,13 +91,9 @@ log_info "Cleaning temporary directories..."
 for tmp_dir in "/tmp" "$HOME/.tmp" "/var/tmp"; do
 	if [[ -d $tmp_dir ]]; then
 		# Only clean files owned by current user to avoid permission issues
-		if destructive_is_dry_run; then
-			log_info "[DRY RUN] Would clean user temp files in $tmp_dir"
+		count=$(destructive_find_delete "$tmp_dir" -user "$EUID" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" | wc -l)
+		if ((count > 0)); then
 			((CLEANED++))
-		elif find "$tmp_dir" -user "$(whoami)" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" -delete 2>/dev/null; then
-			((CLEANED++))
-		else
-			log_warn "Could not clean some files in $tmp_dir (permission denied or not found)"
 		fi
 	fi
 done
@@ -160,30 +113,17 @@ for browser_cache in \
 	"$HOME/Library/Caches/com.apple.Safari"; do
 
 	if [[ -d $browser_cache ]]; then
-		# NOTE: bash-native expansion; avoids fork per iteration
-		_parent="${browser_cache%/*}"
-		CACHE_NAME="${_parent##*/}"
-		unset _parent
-		if destructive_is_dry_run; then
-			log_info "[DRY RUN] Would clean $CACHE_NAME browser cache"
+		count=$(destructive_find_delete "$browser_cache" -type f -mtime +7 | wc -l)
+		if ((count > 0)); then
 			((CLEANED++))
-		elif find "$browser_cache" -type f -mtime +7 -delete 2>/dev/null; then
-			((CLEANED++))
-		else
-			log_warn "Could not clean $CACHE_NAME cache (permission denied or browser running)"
 		fi
 	fi
 done
 
 # 6) System log cleanup (user-accessible only)
 log_info "Cleaning old logs..."
-# shellcheck disable=SC2086  # intentional word splitting or dynamic args
 if [[ -d $LOG_DIR ]]; then
-	if destructive_is_dry_run; then
-		log_info "[DRY RUN] Would clean old maintenance logs in $LOG_DIR"
-	else
-		find "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" -delete 2>/dev/null || true
-	fi
+	destructive_find_delete "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" >/dev/null
 fi
 
 # 7) Quick disk space check
@@ -287,10 +227,7 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 			[[ $retain -eq 1 ]] && continue
 
-			if destructive_is_dry_run; then
-				log_info "[DRY RUN] Would remove Trunk tool version $tool_name@$v"
-				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
-			elif rm -rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker" 2>/dev/null; then
+			if destructive_rm_rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker"; then
 				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
 			fi
 		done
@@ -298,16 +235,15 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 	# Repo clones are cheap to recreate and Trunk re-clones on demand.
 	if [[ -d $TRUNK_CACHE_DIR/repos ]]; then
-		if destructive_is_dry_run; then
-			log_info "[DRY RUN] Would prune Trunk repo clones older than 7 days"
-		else
-			find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
-		fi
+		find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -print0 2>/dev/null |
+			destructive_remove_paths -rf >/dev/null || log_warn "Could not scan all Trunk repo clones"
 	fi
 
 	TRUNK_AFTER=$(du -sk "$TRUNK_CACHE_DIR" 2>/dev/null | cut -f1 || echo "0")
 	TRUNK_FREED=$((TRUNK_BEFORE - TRUNK_AFTER))
-	if [[ $TRUNK_FREED -gt 0 ]]; then
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would remove $TRUNK_REMOVED stale Trunk tool version(s)"
+	elif [[ $TRUNK_FREED -gt 0 ]]; then
 		log_info "Trunk cache: removed ${TRUNK_REMOVED} stale tool version(s), freed $((TRUNK_FREED / 1024)) MB"
 		((CLEANED++))
 	else
@@ -407,7 +343,7 @@ if [[ -d $WALLPER_CACHE ]]; then
 
 			# Newest-first listing; everything past the retention count is stale.
 			find "$WALLPER_CACHE" -type f -print0 2>/dev/null | xargs -0 stat -f "%m %N" 2>/dev/null | sort -rn | tail -n +"$((WALLPER_KEEP + 1))" | cut -d" " -f2- | while IFS= read -r stale; do
-				rm -f "$stale" 2>/dev/null || true
+				destructive_remove -f "$stale" || true
 			done
 			((CLEANED++))
 
@@ -433,6 +369,8 @@ if [[ ${RAYCAST_STRIP_SOURCEMAPS:-1} -eq 1 ]]; then
 	if [[ -d $RAYCAST_EXT ]] && command -v fd >/dev/null 2>&1; then
 		if destructive_is_dry_run; then
 			log_info "[DRY RUN] Would strip Raycast extension source maps older than 7 days"
+			fd -e map -t f --changed-before "7d" -0 . "$RAYCAST_EXT" 2>/dev/null |
+				destructive_remove_paths -f >/dev/null || log_warn "Could not scan all Raycast source maps"
 		else
 			MAP_BEFORE=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
 			log_info "Stripping Raycast extension source maps..."
@@ -440,7 +378,8 @@ if [[ ${RAYCAST_STRIP_SOURCEMAPS:-1} -eq 1 ]]; then
 			# Only remove maps for extensions untouched in 7 days, so an extension
 			# actively being developed or reinstalled is left alone.
 			# NOTE: fd defaults to the working directory -- the search path is required.
-			fd -e map -t f --changed-before "7d" . "$RAYCAST_EXT" -x rm 2>/dev/null || true
+			fd -e map -t f --changed-before "7d" -0 . "$RAYCAST_EXT" 2>/dev/null |
+				destructive_remove_paths -f >/dev/null || log_warn "Could not scan all Raycast source maps"
 
 			MAP_AFTER=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
 			MAP_FREED=$((MAP_BEFORE - MAP_AFTER))
@@ -474,15 +413,8 @@ if [[ -n ${ORPHAN_AGENT_APPS:-} ]]; then
 			continue
 		fi
 
-		ORPHAN_SIZE=$(du -sk "$dir" 2>/dev/null | cut -f1 || echo "0")
-		if destructive_is_dry_run; then
-			log_info "[DRY RUN] Would remove orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
+		if destructive_rm_rf "$dir"; then
 			((CLEANED++))
-		else
-			log_info "Removing orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
-			if rm -rf "$dir" 2>/dev/null; then
-				((CLEANED++))
-			fi
 		fi
 	done
 fi
@@ -498,20 +430,14 @@ CLICK_RULE_DIR="$HOME/Library/Containers/JackBogdan.Click/Data/Library/WebKit/Co
 if [[ -d $CLICK_RULE_DIR ]] && ! pgrep -x Click >/dev/null 2>&1; then
 	if destructive_is_dry_run; then
 		log_info "[DRY RUN] Would clean orphaned Click ContentRuleLists"
+		destructive_find_delete "$CLICK_RULE_DIR" -maxdepth 1 -type f -name "ContentRuleList?*" ! -name "*-*" >/dev/null
 		((CLEANED++))
 	else
 		CLICK_BEFORE=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
 		log_info "Cleaning orphaned Click ContentRuleLists..."
 
 		# Live lists carry a -<name> suffix; orphaned hashed names do not.
-		find "$CLICK_RULE_DIR" -type f -depth 1 -name "ContentRuleList[!-]*" \
-			! -name "*-" 2>/dev/null | while IFS= read -r orphan; do
-			base=$(basename "$orphan")
-			case $base in
-			*-*) ;; # named (live) list, keep
-			*) rm -f "$orphan" 2>/dev/null || true ;;
-			esac
-		done
+		destructive_find_delete "$CLICK_RULE_DIR" -maxdepth 1 -type f -name "ContentRuleList?*" ! -name "*-*" >/dev/null
 
 		CLICK_AFTER=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
 		CLICK_FREED=$((CLICK_BEFORE - CLICK_AFTER))
@@ -575,7 +501,7 @@ if [[ -d $SIRI_TTS_DIR ]] && ! pgrep -x sirittsd >/dev/null 2>&1; then
 					if (!($2 in keep)) print $2
 				}' "$KEEP_FILE" - 2>/dev/null |
 			while IFS= read -r stale; do
-				rm -f "$stale" 2>/dev/null || true
+				destructive_remove -f "$stale" || true
 			done
 		rm -f "$TMPDIR/siri_tts_keep.$$"
 
@@ -591,10 +517,14 @@ if [[ -d $SIRI_TTS_DIR ]] && ! pgrep -x sirittsd >/dev/null 2>&1; then
 fi
 
 # Notification
+if destructive_is_dry_run; then
+	log_info "Preview complete; no changes made"
+	exit 0
+fi
 if command -v terminal-notifier >/dev/null 2>&1; then
 	# Always provide actionable notification to view cleanup logs
 	terminal-notifier -title "Quick Cleanup" \
-		-subtitle "${CLEANED_COUNT} items cleaned" \
+		-subtitle "${CLEANED} items cleaned" \
 		-message "Click for details" \
 		-group "maintenance" \
 		-execute "$HOME/Library/Maintenance/bin/view_logs.sh quick_cleanup" 2>/dev/null || true

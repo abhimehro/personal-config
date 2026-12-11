@@ -43,6 +43,7 @@ mkdir -p "$MOCK_DIR"
 cp "$SCRIPT" "$MOCK_DIR/run_all_maintenance.sh"
 
 CALL_LOG="$TEST_DIR/calls.log"
+ARGS_LOG="$TEST_DIR/args.log"
 
 # Helper: create a mock sub-script that records its invocation and exits 0
 make_mock_ok() {
@@ -50,6 +51,7 @@ make_mock_ok() {
 	cat >"$MOCK_DIR/$name" <<MOCK
 #!/usr/bin/env bash
 echo "$name called" >> "$CALL_LOG"
+printf '%s:%s:%s\n' "$name" "\$#" "\${1-}" >> "$ARGS_LOG"
 exit 0
 MOCK
 	chmod +x "$MOCK_DIR/$name"
@@ -108,6 +110,7 @@ else
 	FAIL=$((FAIL + 1))
 fi
 check_grep "health mode calls health_check.sh" "health_check.sh called" "$CALL_LOG"
+check_grep "health receives no empty argument" "^health_check.sh:0:$" "$ARGS_LOG"
 
 # ---- Test 4: quick mode dispatches to quick_cleanup.sh ----
 : >"$CALL_LOG"
@@ -136,6 +139,7 @@ check_grep "weekly calls node_maintenance.sh" "node_maintenance.sh called" "$CAL
 check_grep "weekly calls google_drive_monitor.sh" "google_drive_monitor.sh called" "$CALL_LOG"
 check_grep "weekly calls service_optimizer.sh" "service_optimizer.sh called" "$CALL_LOG"
 check_grep "weekly calls performance_optimizer.sh" "performance_optimizer.sh called" "$CALL_LOG"
+check_grep "optimizer receives one explicit action" "^performance_optimizer.sh:1:optimize$" "$ARGS_LOG"
 
 # ---- Test 6: default (no-args) mode runs weekly tasks ----
 : >"$CALL_LOG"
@@ -248,6 +252,56 @@ else
 	echo "FAIL: expected 2 health_check.sh dispatches, got $call_count"
 	FAIL=$((FAIL + 1))
 fi
+
+# ---- Test 13: parent-only TERM cancels jobs before releasing the lock ----
+run_signal_test() {
+	local mode="$1" task="$2"
+	local signal_dir="$TEST_DIR/signal-$mode" parent attempt rc=0
+	mkdir -p "$signal_dir"
+	cat >"$MOCK_DIR/$task" <<'MOCK'
+#!/usr/bin/env bash
+on_term() {
+	# Cleanup takes a moment; a second orchestrator must stay locked out.
+	sleep 0.2
+	if [[ -d $TEST_LOCK ]]; then
+		: >"$SIGNAL_DIR/lock-was-held"
+	fi
+	exit 0
+}
+trap on_term TERM
+printf '%s\n' "$$" >"$SIGNAL_DIR/job.pid"
+sleep 10
+: >"$SIGNAL_DIR/completed-job"
+MOCK
+	chmod +x "$MOCK_DIR/$task"
+
+	SIGNAL_DIR="$signal_dir" TEST_LOCK="$LOG_TMP/run_all_maintenance.lock" \
+		bash "$MOCK_DIR/run_all_maintenance.sh" "$mode" >"$signal_dir/parent.log" 2>&1 &
+	parent=$!
+	for ((attempt = 0; attempt < 50; attempt++)); do
+		[[ -s $signal_dir/job.pid ]] && break
+		sleep 0.1
+	done
+	# Signal only the orchestrator PID, not its process group.
+	kill -TERM "$parent" 2>/dev/null || true
+	wait "$parent" || rc=$?
+
+	if [[ $rc -eq 143 && -f $signal_dir/lock-was-held &&
+		! -e $signal_dir/completed-job && ! -d $LOG_TMP/run_all_maintenance.lock ]]; then
+		echo "PASS: parent-only TERM stopped $mode work before unlocking"
+		PASS=$((PASS + 1))
+	else
+		echo "FAIL: parent-only TERM did not stop $mode work while locked (status $rc)"
+		cat "$signal_dir/parent.log"
+		FAIL=$((FAIL + 1))
+		# Stop only the fixture if testing a regression leaves it running.
+		if [[ -s $signal_dir/job.pid ]]; then
+			kill -TERM "$(cat "$signal_dir/job.pid")" 2>/dev/null || true
+		fi
+	fi
+}
+run_signal_test quick quick_cleanup.sh
+run_signal_test monthly system_cleanup.sh
 
 # ---- Summary ----
 echo ""
