@@ -108,21 +108,29 @@ done
 echo ""
 echo "📦 Creating compressed archive..."
 cd "$BACKUP_DIR"
-archive_created=0
-if tar -czf "${BACKUP_NAME}.tar.gz" "$BACKUP_NAME" >/dev/null 2>&1; then
-	archive_created=1
-	destructive_rm_rf "$FULL_BACKUP_PATH"
-	archive_size=$(du -sh "${BACKUP_NAME}.tar.gz" | cut -f1)
-	echo "   ✅ Archive created: ${BACKUP_NAME}.tar.gz ($archive_size)"
-else
-	echo "   ⚠️  Archive creation failed, keeping uncompressed backup"
+archive_path="$FULL_BACKUP_PATH.tar.gz"
+archive_tmp=""
+# Keep the partial archive out of the retention glob, including on interruption.
+trap 'if [[ -n $archive_tmp ]]; then rm -f -- "$archive_tmp"; fi' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if ! archive_tmp=$(mktemp "$BACKUP_DIR/.documents_backup.XXXXXXXX"); then
+	printf 'ERROR: could not stage archive; keeping uncompressed backup at %q\n' "$FULL_BACKUP_PATH" >&2
+	exit 1
 fi
+if ! tar -czf "$archive_tmp" "$BACKUP_NAME" || [[ ! -s $archive_tmp || -d $archive_path ]] ||
+	! mv -f -- "$archive_tmp" "$archive_path"; then
+	printf 'ERROR: could not publish archive; keeping uncompressed backup at %q\n' "$FULL_BACKUP_PATH" >&2
+	exit 1
+fi
+archive_tmp=""
+destructive_rm_rf "$FULL_BACKUP_PATH"
+archive_size=$(du -sh "$archive_path" | cut -f1)
+echo "   ✅ Archive created: ${BACKUP_NAME}.tar.gz ($archive_size)"
 
-# Only retire prior backups once the new archive exists.
-if ((archive_created)); then
-	echo "🧹 Cleaning up old backups (keeping latest 5)..."
-	prune_backups 5
-fi
+# Only retire prior backups once the new archive has been published.
+echo "🧹 Cleaning up old backups (keeping latest 5)..."
+prune_backups 5
 
 echo ""
 echo "=================================="
