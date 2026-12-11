@@ -8,30 +8,20 @@ to AdGuard allowlist format (plain domain names).
 Usage: python3 fix-allowlist-format.py
 """
 
-import json
+from __future__ import annotations
+
 from os import environ
 from pathlib import Path
 
+if __package__:
+    from .controld_rules import extract_domains_from_file
+else:
+    from controld_rules import extract_domains_from_file
 
-def extract_allowlist_domains_from_file(filepath):
+
+def extract_allowlist_domains_from_file(filepath: str | Path) -> list[str]:
     """Extract allowlist domains (do: 1) from a JSON file."""
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if "rules" in data:
-                # ⚡ Bolt Optimization: Use list comprehension instead of generator and use direct dict lookups
-                return [
-                    rule["PK"]
-                    for rule in data["rules"]
-                    if "PK" in rule
-                    and "action" in rule
-                    and isinstance(rule["action"], dict)
-                    and "do" in rule["action"]
-                    and rule["action"]["do"] == 1
-                ]
-    except Exception as e:
-        print(f"Error reading {filepath}: {e}")
-    return []
+    return extract_domains_from_file(filepath, action_filter=1)
 
 
 def main():

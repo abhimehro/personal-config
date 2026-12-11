@@ -1,0 +1,79 @@
+"""Read Control D rule exports for AdGuard's domain lists."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_DOMAIN = re.compile(rf"(?:{_LABEL}\.)+{_LABEL}")
+
+
+def load_json_file(filepath: str | Path) -> object:
+    """Parse UTF-8 JSON, returning None when it cannot be read or decoded."""
+    try:
+        with open(filepath, "r", encoding="utf-8") as source:
+            return json.load(source)
+    except (OSError, ValueError, RecursionError) as error:
+        # ValueError covers invalid UTF-8, invalid JSON, and oversized JSON integers.
+        logger.warning("Error reading %s (%s)", filepath, type(error).__name__)
+        return None
+
+
+def rules_from_data(data: object, filepath: str | Path) -> list[object]:
+    """Return rules only from a JSON object with a rules array."""
+    if isinstance(data, dict):
+        rules = data.get("rules")
+        if isinstance(rules, list):
+            return rules
+    if data is not None:
+        logger.warning(
+            "Ignoring %s: expected a JSON object with a rules array", filepath
+        )
+    return []
+
+
+def _is_plain_domain(domain: str) -> bool:
+    """Accept dotted ASCII hostnames (including IDN A-labels), not IP literals."""
+    return (
+        len(domain) <= 253
+        and _DOMAIN.fullmatch(domain) is not None
+        and not domain.rsplit(".", 1)[-1].isdigit()
+    )
+
+
+def _matches_action(action: object, expected: int) -> bool:
+    if not isinstance(action, dict):
+        return False
+    code = action.get("do")
+    # JSON booleans and floats compare equal to 0 or 1 in Python.
+    return type(code) is int and code == expected
+
+
+def extract_domains_from_rules(
+    rules: list[object], action_filter: int | None = None
+) -> list[str]:
+    """Keep valid domains in order, filtering by action when requested."""
+    domains = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        domain = rule.get("PK")
+        # SECURITY: Only literal domains may reach the writers, never rule syntax.
+        if not isinstance(domain, str) or not _is_plain_domain(domain):
+            continue
+        if action_filter is None or _matches_action(rule.get("action"), action_filter):
+            domains.append(domain)
+    return domains
+
+
+def extract_domains_from_file(
+    filepath: str | Path, action_filter: int | None = None
+) -> list[str]:
+    """Read the domains from one file, ignoring malformed input."""
+    rules = rules_from_data(load_json_file(filepath), filepath)
+    return extract_domains_from_rules(rules, action_filter)

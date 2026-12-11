@@ -13,32 +13,10 @@ import json
 import os
 from pathlib import Path
 
-
-def extract_domains_from_file(filepath, action_filter=None):
-    """Extract domains from a JSON file with optional action filtering."""
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        if not data or "rules" not in data:
-            return []
-
-        # ⚡ Bolt Optimization: Use list comprehension instead of generator and use direct dict lookups
-        if action_filter is None:
-            return [rule["PK"] for rule in data["rules"] if "PK" in rule]
-
-        return [
-            rule["PK"]
-            for rule in data["rules"]
-            if "PK" in rule
-            and "action" in rule
-            and isinstance(rule["action"], dict)
-            and "do" in rule["action"]
-            and rule["action"]["do"] == action_filter
-        ]
-    except Exception as e:
-        print(f"Error reading {filepath}: {e}")
-        return []
+if __package__:
+    from .controld_rules import extract_domains_from_file
+else:
+    from controld_rules import extract_domains_from_file
 
 
 def process_allowlist_files(base_dir):

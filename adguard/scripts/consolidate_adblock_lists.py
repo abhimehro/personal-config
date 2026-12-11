@@ -9,29 +9,31 @@ This script consolidates various ad-blocking lists into two comprehensive sets:
 Usage: python3 consolidate_adblock_lists.py --input-dir <input_dir> --output-dir <output_dir>
 """
 
+from __future__ import annotations
+
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
+if __package__:
+    from .controld_rules import (
+        extract_domains_from_rules,
+        load_json_file,
+        rules_from_data,
+    )
+else:
+    from controld_rules import (
+        extract_domains_from_rules,
+        load_json_file,
+        rules_from_data,
+    )
 
-def load_json_file(filepath):
-    """Load and parse a JSON file."""
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading {filepath}: {e}")
-        return None
+logger = logging.getLogger(__name__)
 
 
-def extract_domains_from_rules(rules):
-    """Extract domain names from rules array."""
-    # ⚡ Bolt Optimization: Use list comprehension for faster domain extraction
-    return [rule["PK"] for rule in rules if "PK" in rule]
-
-
-def process_tracker_files(base_dir, tracker_files):
+def process_tracker_files(base_dir: Path, tracker_files: list[str]) -> set[str]:
     """Process tracker files to create denylist domains."""
     print("\n📋 Creating Denylist...")
     denylist_domains = set()
@@ -40,11 +42,10 @@ def process_tracker_files(base_dir, tracker_files):
         filepath = base_dir / filename
         if filepath.exists():
             print(f"  Processing: {filename}")
-            data = load_json_file(filepath)
-            if data and "rules" in data:
-                domains = extract_domains_from_rules(data["rules"])
-                denylist_domains.update(domains)
-                print(f"    Added {len(domains)} domains")
+            rules = rules_from_data(load_json_file(filepath), filepath)
+            domains = extract_domains_from_rules(rules)
+            denylist_domains.update(domains)
+            print(f"    Added {len(domains)} domains")
         else:
             print(f"  ⚠️  File not found: {filename}")
 
@@ -52,31 +53,15 @@ def process_tracker_files(base_dir, tracker_files):
     return denylist_domains
 
 
-def extract_allowlist_from_file(filepath, description):
+def extract_allowlist_from_file(filepath: Path, description: str) -> set[str]:
     """Extract allowlist domains from a file with do: 1 rules."""
-    domains = set()
     if not filepath.exists():
-        return domains
+        return set()
 
     print(f"  Processing: {filepath.name}")
-    data = load_json_file(filepath)
-    if not data or "rules" not in data:
-        return domains
-
-    # ⚡ Bolt Optimization: Replace list comprehension with generator to avoid memory spikes, and use PEP-8 isinstance
-    domains.update(
-        (
-            rule["PK"]
-            for rule in data["rules"]
-            if "PK" in rule
-            and "action" in rule
-            and isinstance(rule["action"], dict)
-            and "do" in rule["action"]
-            and rule["action"]["do"] == 1
-        )
-    )
-    count = len(domains)
-    print(f"    Added {count} {description}")
+    rules = rules_from_data(load_json_file(filepath), filepath)
+    domains = set(extract_domains_from_rules(rules, action_filter=1))
+    print(f"    Added {len(domains)} {description}")
     return domains
 
 
@@ -216,8 +201,8 @@ def run_consolidation(input_dir, output_dir):
     print_summary(denylist_domains, allowlist_domains, output_dir)
 
 
-def main():
-    """Main consolidation workflow."""
+def main() -> None:
+    """Run consolidation with the requested input and output directories."""
     parser = argparse.ArgumentParser(description="Consolidate AdGuard blocklists.")
     parser.add_argument(
         "--input-dir",
@@ -246,8 +231,10 @@ def main():
     if not output_dir.exists():
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
-        except Exception as e:
-            print(f"Error: Could not create output directory '{output_dir}': {e}")
+        except OSError as error:
+            logger.error(
+                "Could not create output directory '%s': %s", output_dir, error
+            )
             sys.exit(1)
 
     run_consolidation(input_dir, output_dir)

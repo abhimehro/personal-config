@@ -8,6 +8,8 @@ and ready for AdGuard import.
 Usage: python3 test-adguard-import.py
 """
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -82,7 +84,7 @@ def print_file_analysis(file_type, stats, issues):
         print("  ✅ All lines are properly formatted!")
 
 
-def verify_file_format(filepath, file_type):
+def verify_file_format(filepath: str | Path, file_type: str) -> list[str]:
     """Verify that a file is properly formatted for AdGuard import."""
     if not os.path.exists(filepath):
         return [f"❌ File not found: {filepath}"]
@@ -95,11 +97,11 @@ def verify_file_format(filepath, file_type):
 
         return issues
 
-    except Exception as e:
+    except (OSError, UnicodeDecodeError) as e:
         return [f"❌ Error reading file: {e}"]
 
 
-def check_file_encoding(filepath):
+def check_file_encoding(filepath: str | Path) -> tuple[bool, str]:
     """Check if file is properly UTF-8 encoded."""
     try:
         with open(filepath, "r", encoding="utf-8") as f:
@@ -107,7 +109,7 @@ def check_file_encoding(filepath):
         return True, "✅ UTF-8 encoding verified"
     except UnicodeDecodeError:
         return False, "❌ UTF-8 encoding issue detected"
-    except Exception as e:
+    except OSError as e:
         return False, f"❌ Encoding check failed: {e}"
 
 

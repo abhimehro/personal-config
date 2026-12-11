@@ -1,3 +1,14 @@
+# Issue #848 — AdGuard list validation and attribution
+
+T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
+used to generate rules without changing the output formats or vendored snapshots.
+
+- [x] Check the consolidation and extraction entry points and their callers;
+      GitNexus reported low to medium impact across the AdGuard workflows
+- [x] Share stdlib-only schema and domain validation; narrow input error handling
+- [x] Document source attribution and licensing assumptions for bundled lists
+- [x] Verify malformed and valid input across all generators, then check the diff
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

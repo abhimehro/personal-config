@@ -27,6 +27,7 @@ combining multiple tracker lists into two comprehensive files.
 - **create_consolidated_lists.py**: Complete consolidation script
 - **extract_domains.py**: Simple domain extraction utility
 - **consolidate_adblock_lists.py**: Alternative consolidation approach
+- **fix-allowlist-format.py**: Plain-domain macOS allowlist generator
 
 ## How to Use
 
@@ -48,10 +49,11 @@ combining multiple tracker lists into two comprehensive files.
 
 ### For Complete Consolidation:
 
-Run the Python script to generate complete consolidated lists:
+From the repository root, run the Python script to generate lists in
+`$HOME/Downloads` (or set `ADGUARD_LISTS_DIR` to another input/output directory):
 
 ```bash
-python3 create_consolidated_lists.py
+python3 adguard/scripts/create_consolidated_lists.py
 ```
 
 This will create:
@@ -61,16 +63,28 @@ This will create:
 - `Consolidated-Denylist.json` (JSON reference)
 - `Consolidated-Allowlist.json` (JSON reference)
 
+All generators use the same validation for Control D input. Files that cannot
+be read or parsed, or lack a top-level `rules` array, are skipped. Within an
+array, invalid entries are skipped without discarding valid neighbors. An entry
+must be an object with a `PK` containing a dotted ASCII hostname (up to 253
+characters; labels up to 63 characters). Punycode domains are accepted; URLs,
+IP literals, whitespace, wildcard patterns, and AdGuard rule syntax are not.
+Where a script filters by action, it requires an integer `action.do` of
+`0` for block or `1` for allow, not a boolean or string.
+The tracker-only paths in `consolidate_adblock_lists.py` and `extract_domains.py`
+continue to accept valid domains without checking their action.
+
+Check the output counts and warnings before importing. If source files are
+missing or malformed, the generated lists may be incomplete or empty.
+
 ## Important Notes
 
 ⚠️ **AdGuard macOS Limitation**: The macOS app only supports importing one
 denylist and one allowlist. Importing additional lists will override existing
 ones.
 
-📊 **Expected Domain Counts**:
-
-- Denylist: ~25,000+ domains
-- Allowlist: ~5,000+ domains
+📊 **Domain Counts**: Counts depend on the input files. The bundled snapshots
+currently yield 4,943 denylist domains and 1,334 allowlist domains.
 
 🔧 **Customization**: You can modify the Python scripts to exclude specific
 tracker lists or add additional filtering criteria.
@@ -98,16 +112,31 @@ tracker lists or add additional filtering criteria.
 - CD-Control-D-Bypass.json (all entries with `"do": 1`)
 - CD-Most-Abused-TLDs.json (entries with `"do": 1`)
 
+### Attribution and license assumptions
+
+The `CD-*.json` files in [`adblocking/`](../adblocking/) are snapshots in
+[Control D's Custom Rules format](https://docs.controld.com/docs/custom-rules).
+The tracker, No SafeSearch, Badware Hoster, and Most Abused TLDs snapshots
+correspond to lists published by [HaGeZi DNS Blocklists for Control D](https://github.com/hagezi/dns-blocklists/tree/main/controld).
+Their exact upstream revisions aren't recorded here. HaGeZi publishes its lists
+under [GPL-3.0](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE);
+assume those terms apply to the matching snapshots and to data derived from
+them in the consolidated text and JSON files.
+
+The provenance and license of the complete `CD-Control-D-Bypass.json` export
+aren't verified. Control D compatibility alone does not identify a list's
+author or grant redistribution rights. Don't assume the repository's MIT
+license covers source list data or generated lists. Before redistributing a
+consolidated file, verify the terms of each contributing snapshot, retain the
+applicable attribution and license notices, and document the files and
+transformation used to generate it.
+
 ## File Structure
 
 ```
 $HOME/Downloads/
 ├── Consolidated-Denylist.txt          # Main denylist for AdGuard
 ├── Consolidated-Allowlist.txt         # Main allowlist for AdGuard
-├── create_consolidated_lists.py       # Complete consolidation script
-├── extract_domains.py                 # Simple extraction utility
-├── consolidate_adblock_lists.py       # Alternative approach
-├── README-Consolidation.md            # This file
 └── [Original tracker files]           # Source JSON files
 ```
 

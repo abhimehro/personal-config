@@ -62,15 +62,16 @@ connect.facebook.com
 
 ### Step 3: Generate Complete Allowlist (Optional)
 
-If you want the complete allowlist with all domains:
+To generate the allowlist from your downloaded source files, run this from the
+repository root:
 
 ```bash
-cd $HOME/Downloads
-python3 fix-allowlist-format.py
+python3 adguard/scripts/fix-allowlist-format.py
 ```
 
-This will create a full allowlist with all legitimate domains from your source
-files.
+This writes `Consolidated-Allowlist-Fixed.txt` to `$HOME/Downloads` by default.
+See the [consolidation README](../docs/README-Consolidation.md) for accepted
+domain formats and attribution.
 
 ## 📊 **Expected Results After Fix**
 

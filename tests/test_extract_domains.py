@@ -6,14 +6,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import mock_open, patch
+from unittest.mock import MagicMock, mock_open, patch
 
 # Add the project root to sys.path so we can import the script
 project_root = Path(__file__).resolve().parent.parent
 sys.path.append(str(project_root))
 
-from adguard.scripts.extract_domains import (
-    _is_allowlist_rule,
+from adguard.scripts.extract_domains import (  # noqa: E402
     extract_allowlist_domains_from_file,
     extract_domains_from_file,
     process_allowlist_files,
@@ -94,9 +93,8 @@ class TestExtractDomainsFromFile(unittest.TestCase):
         finally:
             os.remove(temp_path)
 
-    @patch("builtins.print")
-    def test_invalid_json(self, mock_print):
-        """Invalid JSON: prints an error, returns empty list."""
+    def test_invalid_json(self) -> None:
+        """Invalid JSON: logs a warning, returns an empty list."""
         invalid_json = "this is not json"
         with tempfile.NamedTemporaryFile(
             mode="w", delete=False, encoding="utf-8"
@@ -105,24 +103,22 @@ class TestExtractDomainsFromFile(unittest.TestCase):
             temp_path = tf.name
 
         try:
-            result = extract_domains_from_file(temp_path)
+            with self.assertLogs(level="WARNING") as logs:
+                result = extract_domains_from_file(temp_path)
             self.assertEqual(result, [])
-            mock_print.assert_called_once()
-            self.assertIn(f"Error reading {temp_path}", mock_print.call_args[0][0])
+            self.assertIn(f"Error reading {temp_path}", logs.output[0])
         finally:
             os.remove(temp_path)
 
-    @patch("builtins.print")
-    def test_missing_file(self, mock_print):
-        """Missing file: prints an error, returns empty list."""
+    def test_missing_file(self) -> None:
+        """Missing file: logs a warning, returns an empty list."""
         missing_path = "nonexistent_file_12345.json"
-        result = extract_domains_from_file(missing_path)
+        with self.assertLogs(level="WARNING") as logs:
+            result = extract_domains_from_file(missing_path)
         self.assertEqual(result, [])
-        mock_print.assert_called_once()
-        self.assertIn(f"Error reading {missing_path}", mock_print.call_args[0][0])
+        self.assertIn(f"Error reading {missing_path}", logs.output[0])
 
-    @patch("builtins.print")
-    def test_unexpected_shape(self, mock_print):
+    def test_unexpected_shape(self) -> None:
         """Unexpected shape: rules is not a list, gracefully fails and returns empty list."""
         json_data = json.dumps({"rules": 12345})
         with tempfile.NamedTemporaryFile(
@@ -132,41 +128,12 @@ class TestExtractDomainsFromFile(unittest.TestCase):
             temp_path = tf.name
 
         try:
-            result = extract_domains_from_file(temp_path)
+            with self.assertLogs(level="WARNING") as logs:
+                result = extract_domains_from_file(temp_path)
             self.assertEqual(result, [])
-            mock_print.assert_called_once()
-            self.assertIn(f"Error reading {temp_path}", mock_print.call_args[0][0])
+            self.assertIn(f"Ignoring {temp_path}:", logs.output[0])
         finally:
             os.remove(temp_path)
-
-
-class TestIsAllowlistRule(unittest.TestCase):
-    def test_valid_allowlist_rule(self):
-        rule = {"PK": "example.com", "action": {"do": 1}}
-        self.assertTrue(_is_allowlist_rule(rule))
-
-    def test_missing_pk(self):
-        rule = {"action": {"do": 1}}
-        self.assertFalse(_is_allowlist_rule(rule))
-
-    def test_missing_action(self):
-        rule = {"PK": "example.com"}
-        self.assertFalse(_is_allowlist_rule(rule))
-
-    def test_action_not_dict(self):
-        # Edge case: action is present but not a dictionary
-        self.assertFalse(_is_allowlist_rule({"PK": "example.com", "action": 1}))
-        self.assertFalse(_is_allowlist_rule({"PK": "example.com", "action": "allow"}))
-        self.assertFalse(_is_allowlist_rule({"PK": "example.com", "action": []}))
-        self.assertFalse(_is_allowlist_rule({"PK": "example.com", "action": None}))
-
-    def test_missing_do(self):
-        rule = {"PK": "example.com", "action": {"other": 1}}
-        self.assertFalse(_is_allowlist_rule(rule))
-
-    def test_do_not_one(self):
-        rule = {"PK": "example.com", "action": {"do": 0}}
-        self.assertFalse(_is_allowlist_rule(rule))
 
 
 class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
@@ -192,16 +159,14 @@ class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
         finally:
             os.remove(temp_path)
 
-    @patch("builtins.print")
-    def test_missing_file(self, mock_print):
+    def test_missing_file(self) -> None:
         missing_path = "nonexistent_file_12345.json"
-        result = extract_allowlist_domains_from_file(missing_path)
+        with self.assertLogs(level="WARNING") as logs:
+            result = extract_allowlist_domains_from_file(missing_path)
         self.assertEqual(result, [])
-        mock_print.assert_called_once()
-        self.assertIn(f"Error reading {missing_path}", mock_print.call_args[0][0])
+        self.assertIn(f"Error reading {missing_path}", logs.output[0])
 
-    @patch("builtins.print")
-    def test_invalid_json(self, mock_print):
+    def test_invalid_json(self) -> None:
         invalid_json = "this is not json"
         with tempfile.NamedTemporaryFile(
             mode="w", delete=False, encoding="utf-8"
@@ -210,10 +175,10 @@ class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
             temp_path = tf.name
 
         try:
-            result = extract_allowlist_domains_from_file(temp_path)
+            with self.assertLogs(level="WARNING") as logs:
+                result = extract_allowlist_domains_from_file(temp_path)
             self.assertEqual(result, [])
-            mock_print.assert_called_once()
-            self.assertIn(f"Error reading {temp_path}", mock_print.call_args[0][0])
+            self.assertIn(f"Error reading {temp_path}", logs.output[0])
         finally:
             os.remove(temp_path)
 
@@ -279,17 +244,18 @@ class TestProcessDenylistFiles(unittest.TestCase):
             self.assertEqual(result, set())
 
     @patch("adguard.scripts.extract_domains.extract_domains_from_file")
-    def test_worker_exception(self, mock_extract):
-        # Sequential process_denylist_files swallows per-file exceptions.
-        mock_extract.side_effect = Exception("Mocked exception")
+    def test_unexpected_processing_error_is_not_swallowed(
+        self, mock_extract: MagicMock
+    ) -> None:
+        mock_extract.side_effect = RuntimeError("Unexpected processing failure")
 
         with tempfile.TemporaryDirectory() as temp_dir:
             file1 = os.path.join(temp_dir, "CD-Microsoft-Tracker.json")
             with open(file1, "w", encoding="utf-8") as f:
                 f.write("mock")
 
-            result = process_denylist_files(temp_dir)
-            self.assertEqual(result, set())
+            with self.assertRaises(RuntimeError):
+                process_denylist_files(temp_dir)
             mock_extract.assert_called_once()
 
 
