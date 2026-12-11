@@ -57,8 +57,20 @@ Prefer this table over hunting through the directory.
   bind through `env:` first (see `docs/AI_AGENT_SECURITY_REMEDIATION_GUIDE.md`).
 - `security-scan.yml` and `dependency-review.yml` are the supply-chain/secrets
   gates; do not remove without an explicit replacement.
+- Pin remote actions to full commit SHAs (keep the release tag in a comment).
+  Direct tool downloads must have a checked-in publisher SHA-256 and fail before
+  extraction or execution if it doesn't match, including after a cache restore.
+  Update the version and hashes together for every supported runner platform.
+- Give uploads explicit retention. Daily and weekly automation reports use
+  14 days to cover the weekly review window; audit and security reports use 30.
 - Do not hand-edit generated gh-aw lockfiles if they reappear; edit sources and
   recompile with `gh aw compile`.
+- `.github/aw/archive/` is inactive, including its generated artifact settings.
+  Its Markdown sources pin GitHub MCP by OCI digest. To regenerate the
+  snapshots with gh-aw v0.55.0, use
+  `gh aw compile --dir .github/aw/archive --action-tag e211c855a20aa6cf9297b411466e1c382a8686db`.
+  Re-audit the generated workflows before moving anything back into
+  `.github/workflows/`.
 
 ## Local verification
 
@@ -68,6 +80,8 @@ ls .github/workflows/*.yml | wc -l   # expect 21
 
 # Actionlint if installed
 actionlint .github/workflows/*.yml
+python3 .github/scripts/validate_workflow_pins.py .github/workflows .github/actions .github/aw/archive
+python3 -m unittest tests.test_workflow_supply_chain
 
 # Repo smoke tests (unrelated to Actions runtime, but catches YAML consumers)
 make test-quick

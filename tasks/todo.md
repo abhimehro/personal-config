@@ -1,3 +1,11 @@
+# #842 — GitHub Actions supply-chain hardening
+
+- [x] Inventory active workflows, composite actions, and archived gh-aw sources.
+- [x] Verify and harden release downloads and cached installers.
+- [x] Pin GitHub MCP images in source and regenerate archived workflow locks.
+- [x] Set bounded retention for remaining automation uploads.
+- [x] Run actionlint, the pin gate, and installer regression tests.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

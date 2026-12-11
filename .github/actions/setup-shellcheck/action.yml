@@ -1,81 +1,74 @@
-# SECURITY: Pins ShellCheck to a known release; validates version allowlist before
-# interpolating into the download URL (prevents URL injection via action inputs).
-# Cache restores binaries from Actions cache — treat as untrusted until we verify
-# the executable exists and is runnable. Version bumps invalidate the cache key.
 name: Setup ShellCheck
-description: Install a pinned ShellCheck binary with GitHub Actions cache
+description: Install a checksum-verified ShellCheck release, caching only its archive
 
 inputs:
   version:
-    description: ShellCheck release tag (e.g. v0.11.0). Must match koalaman/shellcheck releases.
+    description: ShellCheck release tag (must have checksums pinned below).
     required: false
-    # NOTE: Keep in sync with .trunk/trunk.yaml lint.shellcheck version when practical.
+    # NOTE: Keep in sync with .trunk/trunk.yaml lint.shellcheck.
     default: "v0.11.0"
 
 outputs:
   cache-hit:
-    description: Whether the ShellCheck binary was restored from cache
+    description: Whether the ShellCheck archive was restored
     value: ${{ steps.cache.outputs.cache-hit }}
 
 runs:
   using: composite
   steps:
-    - name: Cache ShellCheck binary
+    - name: Cache ShellCheck release archive
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.local/bin/shellcheck
-        # ASSUMES: version string is the sole install identity (OS + arch + version)
-        key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}
+        path: ~/.cache/ci-downloads/shellcheck.tar.xz
+        key: shellcheck-archive-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}-${{ hashFiles('.github/actions/setup-shellcheck/action.yml') }}
 
     - name: Install ShellCheck
-      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
-        # SECURITY: Pass via env (not ${{ }} inside shell) so injection surface is explicit.
         SHELLCHECK_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
-        # SECURITY: Allowlist version tags before building the download URL.
-        if [[ ! "${SHELLCHECK_VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "::error::Invalid ShellCheck version '${SHELLCHECK_VERSION}' (expected vMAJOR.MINOR.PATCH)"
+        if [[ "$SHELLCHECK_VERSION" != v0.11.0 ]]; then
+          echo "::error::Unsupported ShellCheck release; no SHA-256 pin"
           exit 1
         fi
 
-        mkdir -p "${HOME}/.local/bin"
-        case "$(uname -s)-$(uname -m)" in
-          Linux-x86_64) platform="linux.x86_64" ;;
-          Linux-aarch64 | Linux-arm64) platform="linux.aarch64" ;;
-          Darwin-x86_64) platform="darwin.x86_64" ;;
-          Darwin-arm64) platform="darwin.aarch64" ;;
+        # SECURITY: Pin the SHA-256 of each .tar.xz asset from the v0.11.0 release.
+        # https://api.github.com/repos/koalaman/shellcheck/releases/tags/v0.11.0
+        platform_os="$(uname -s)"
+        platform_arch="$(uname -m)"
+        case "${platform_os}-${platform_arch}" in
+          Linux-x86_64) platform="linux.x86_64"; digest="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198" ;;
+          Linux-aarch64 | Linux-arm64) platform="linux.aarch64"; digest="12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588" ;;
+          Darwin-x86_64) platform="darwin.x86_64"; digest="3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6" ;;
+          Darwin-arm64) platform="darwin.aarch64"; digest="56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79" ;;
           *)
-            echo "::error::Unsupported platform for ShellCheck: $(uname -s)-$(uname -m)"
+            echo "::error::Unsupported ShellCheck platform"
             exit 1
             ;;
         esac
 
-        archive="shellcheck-${SHELLCHECK_VERSION}.${platform}.tar.xz"
-        url="https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${archive}"
+        cache="${HOME}/.cache/ci-downloads/shellcheck.tar.xz"
         tmpdir="$(mktemp -d)"
-        # CAUTION: Cleanup must run even if download/extract fails.
-        trap 'rm -rf "${tmpdir}"' EXIT
-
-        echo "Downloading ShellCheck ${SHELLCHECK_VERSION} (${platform})..."
-        curl -fsSL "${url}" -o "${tmpdir}/${archive}"
-        tar -xJf "${tmpdir}/${archive}" -C "${tmpdir}"
-        install -m 0755 "${tmpdir}/shellcheck-${SHELLCHECK_VERSION}/shellcheck" "${HOME}/.local/bin/shellcheck"
-
-    - name: Add ShellCheck to PATH
-      shell: bash
-      run: |
-        set -euo pipefail
-        # CAUTION: Cache restore may drop the executable bit on some runners.
-        if [[ -f "${HOME}/.local/bin/shellcheck" ]]; then
-          chmod +x "${HOME}/.local/bin/shellcheck"
+        trap 'rm -rf "$tmpdir"' EXIT
+        archive="$tmpdir/shellcheck.tar.xz"
+        if [[ -f "$cache" ]]; then
+          cp "$cache" "$archive"
+        else
+          asset="shellcheck-${SHELLCHECK_VERSION}.${platform}.tar.xz"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${asset}" -o "$archive"
         fi
-        echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
-        if [[ ! -x "${HOME}/.local/bin/shellcheck" ]]; then
-          echo "::error::shellcheck binary missing after setup"
-          exit 1
+
+        # SECURITY: A restored archive is untrusted until checked, just like a fresh download.
+        printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+        if [[ ! -f "$cache" ]]; then
+          mkdir -p "${cache%/*}"
+          install -m 0644 "$archive" "$cache"
         fi
+        tar -xJf "$archive" -C "$tmpdir" "shellcheck-${SHELLCHECK_VERSION}/shellcheck"
+        mkdir -p "${HOME}/.local/bin"
+        install -m 0755 "$tmpdir/shellcheck-${SHELLCHECK_VERSION}/shellcheck" "${HOME}/.local/bin/shellcheck"
+        echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
         "${HOME}/.local/bin/shellcheck" --version
