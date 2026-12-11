@@ -92,6 +92,8 @@ check "global hooks.json is not a symlink" test ! -L "${HOME}/.gemini/config/hoo
 check "deployed proactive-worktree.sh is executable" test -x "${HOME}/.gemini/config/proactive/scripts/proactive-worktree.sh"
 check "deployed antigravity-proactive-ctl.sh is executable" test -x "${HOME}/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh"
 check "deployed proactive-guard.py present" test -f "${HOME}/.gemini/config/proactive/hooks/proactive-guard.py"
+check "deployed shell lexer present" test -f "${HOME}/.gemini/config/proactive/hooks/proactive_shell.py"
+check "deployed guard policy present" test -f "${HOME}/.gemini/config/proactive/hooks/proactive_policy.py"
 check "reports directory created" test -d "${HOME}/.gemini/antigravity/proactive-reports"
 check "migrating legacy symlinks creates no spurious hooks backup" bash -c "! compgen -G '${HOME}/.gemini/config/hooks.json.backup.*' >/dev/null"
 
@@ -438,6 +440,8 @@ expected = {
     "proactive/scripts/proactive-worktree.sh": 0o755,
     "proactive/scripts/antigravity-proactive-ctl.sh": 0o755,
     "proactive/hooks/proactive-guard.py": 0o644,
+    "proactive/hooks/proactive_shell.py": 0o644,
+    "proactive/hooks/proactive_policy.py": 0o644,
 }
 assert all(stat.S_IMODE((root / name).stat().st_mode) == mode
            for name, mode in expected.items())
@@ -693,7 +697,7 @@ mkdir -p "${HOME}/.gemini/config" "${HOME}/dev"
 MOCK_SRC="${TEST_DIR}/doctor-mock-src"
 mkdir -p "${MOCK_SRC}/scripts" "${MOCK_SRC}/configs/antigravity/hooks" "${MOCK_SRC}/configs/antigravity/sidecars"
 cp "${REPO_ROOT}/scripts/antigravity-proactive-ctl.sh" "${MOCK_SRC}/scripts/"
-cp "${REPO_ROOT}/configs/antigravity/hooks/proactive-guard.py" "${MOCK_SRC}/configs/antigravity/hooks/"
+cp "${REPO_ROOT}/configs/antigravity/hooks/"proactive*.py "${MOCK_SRC}/configs/antigravity/hooks/"
 cp "${REPO_ROOT}/configs/antigravity/hooks.json" "${MOCK_SRC}/configs/antigravity/"
 cp -R "${REPO_ROOT}/configs/antigravity/skills" "${MOCK_SRC}/configs/antigravity/"
 cp "${REPO_ROOT}/configs/antigravity/sidecars/"*.sidecar.json "${MOCK_SRC}/configs/antigravity/sidecars/"

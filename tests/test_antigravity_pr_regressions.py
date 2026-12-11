@@ -19,7 +19,8 @@ CTL = ROOT / "scripts/antigravity-proactive-ctl.sh"
 SYNC = ROOT / "scripts/sync_all_configs.sh"
 spec = importlib.util.spec_from_file_location("proactive_guard", GUARD)
 guard = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(guard)
+with patch.object(sys, "path", [str(GUARD.parent), *sys.path]):
+    spec.loader.exec_module(guard)
 
 
 class GuardBoundaries(unittest.TestCase):
@@ -34,11 +35,11 @@ class GuardBoundaries(unittest.TestCase):
         self.clock.start()
         self.addCleanup(self.clock.stop)
 
-    def session(self, **payload: object) -> guard.SessionPolicy:
+    def session(self, **payload: object) -> guard.policy.SessionPolicy:
         return guard._session_policy(payload)
 
     def lease(self, repo: str = "example", expires: object = 100_001) -> None:
-        path = guard._reports_dir() / ".sentinel-post-merge-lease.json"
+        path = guard.policy.reports_dir() / ".sentinel-post-merge-lease.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"repo_name": repo, "expires_at": expires}))
 
@@ -89,7 +90,7 @@ class GuardBoundaries(unittest.TestCase):
         )
 
     def test_conversation_registry_expires_after_one_day(self) -> None:
-        registry = guard._reports_dir() / ".sweep-conversations.json"
+        registry = guard.policy.reports_dir() / ".sweep-conversations.json"
         registry.parent.mkdir(parents=True)
         registry.write_text(json.dumps({"fresh": 13_601, "expired": 13_600}))
         self.assertTrue(self.session(conversationId="fresh").is_proactive)
@@ -97,7 +98,7 @@ class GuardBoundaries(unittest.TestCase):
         self.assertFalse(self.session(conversationId="unknown").is_proactive)
 
     def test_workspace_must_be_inside_worktree_root(self) -> None:
-        root = guard._worktrees_dir()
+        root = guard.policy.worktrees_dir()
         for workspace, expected in [
             (root / "child", True),
             (Path(str(root) + "-other"), False),
@@ -120,7 +121,9 @@ class GuardBoundaries(unittest.TestCase):
         ]:
             with self.subTest(expires=expires, repo=repo):
                 self.lease(repo, expires)
-                self.assertEqual(guard._has_valid_sentinel_lease(target), expected)
+                self.assertEqual(
+                    guard.policy._has_valid_sentinel_lease(target), expected
+                )
 
     def test_lease_rejects_suffix_match_and_symlink_escape(self) -> None:
         self.lease()
@@ -129,16 +132,18 @@ class GuardBoundaries(unittest.TestCase):
         outside = self.home / "other/example/.jules"
         outside.mkdir(parents=True)
         repo.mkdir(parents=True)
-        self.assertFalse(guard._has_valid_sentinel_lease(outside / "sentinel.md"))
+        self.assertFalse(
+            guard.policy._has_valid_sentinel_lease(outside / "sentinel.md")
+        )
         (repo / ".jules").symlink_to(outside, target_is_directory=True)
-        self.assertFalse(guard._has_valid_sentinel_lease(target))
+        self.assertFalse(guard.policy._has_valid_sentinel_lease(target))
 
         # Nor can a symlink at the repository root transfer the lease.
         alternate = repo.with_name("alternate")
         alternate.symlink_to(repo, target_is_directory=True)
         self.lease("alternate")
         self.assertFalse(
-            guard._has_valid_sentinel_lease(alternate / ".jules/sentinel.md")
+            guard.policy._has_valid_sentinel_lease(alternate / ".jules/sentinel.md")
         )
 
     def test_sentinel_shell_lease_applies_to_each_resolved_target(self) -> None:
@@ -146,20 +151,20 @@ class GuardBoundaries(unittest.TestCase):
         target = self.home / "dev/example/.jules/sentinel.md"
         same_suffix = self.home / "other/example/.jules/sentinel.md"
         repo = target.parents[1]
-        run = guard._evaluate_run_command
+        run = guard.policy.evaluate_run_command
         self.assertIsNone(run("cat .jules/sentinel.md", policy))
         self.assertEqual(
-            run("git add .jules/sentinel.md", policy), guard.SENTINEL_DENIAL
+            run("git add .jules/sentinel.md", policy), guard.policy.SENTINEL_DENIAL
         )
         self.lease()
         self.assertIsNone(run(f"git -C {repo} add .jules/sentinel.md", policy))
         self.assertIsNone(run(f"printf '%s' log >> {target}", policy))
         self.assertEqual(
             run(f"echo {repo}; printf '%s' log >> {same_suffix}", policy),
-            guard.SENTINEL_DENIAL,
+            guard.policy.SENTINEL_DENIAL,
         )
         self.assertEqual(
-            run(f"tee {target} {same_suffix}", policy), guard.SENTINEL_DENIAL
+            run(f"tee {target} {same_suffix}", policy), guard.policy.SENTINEL_DENIAL
         )
 
     def test_command_classification(self) -> None:
@@ -184,10 +189,11 @@ class GuardBoundaries(unittest.TestCase):
         ]:
             with self.subTest(command=command):
                 self.assertEqual(
-                    guard._evaluate_run_command(command, interactive) is not None, force
+                    guard.policy.evaluate_run_command(command, interactive) is not None,
+                    force,
                 )
                 self.assertEqual(
-                    guard._evaluate_run_command(command, local) is not None, push
+                    guard.policy.evaluate_run_command(command, local) is not None, push
                 )
 
     def test_gh_api_mutations_blocked_while_get_allowed(self) -> None:
@@ -199,14 +205,86 @@ class GuardBoundaries(unittest.TestCase):
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(
-                    guard._evaluate_run_command(cmd, policy), guard.LOCAL_ONLY_DENIAL
+                    guard.policy.evaluate_run_command(cmd, policy),
+                    guard.policy.LOCAL_ONLY_DENIAL,
                 )
-        self.assertIsNone(guard._evaluate_run_command("gh api repos/o/r", policy))
+        self.assertIsNone(guard.policy.evaluate_run_command("gh api repos/o/r", policy))
+
+    def test_only_allowlisted_gh_reads_and_opted_in_drafts(self) -> None:
+        local = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        for session in (
+            local,
+            guard.policy.SessionPolicy(True, "sentinel", False),
+            guard.policy.SessionPolicy(True, "bolt", True),
+        ):
+            for command in (
+                "gh pr view 12",
+                "gh pr checks 12",
+                "gh api repos/o/r --method GET",
+            ):
+                with self.subTest(command=command, session=session):
+                    self.assertIsNone(
+                        guard.policy.evaluate_run_command(command, session)
+                    )
+            for command in (
+                "gh pr comment 12 --body review",
+                "gh issue comment 12 --body review",
+                "gh api repos/o/r/issues/12/comments --method POST",
+                "gh unknown-extension",
+            ):
+                with self.subTest(command=command, session=session):
+                    self.assertEqual(
+                        guard.policy.evaluate_run_command(command, session),
+                        guard.policy.LOCAL_ONLY_DENIAL,
+                    )
+
+    def test_substitutions_are_checked_but_quoted_literals_are_not(self) -> None:
+        local = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in (
+            'printf "%s" "$(gh pr comment 12 --body review)"',
+            'printf "%s" "`gh pr create --draft`"',
+            "printf '%s' `gh pr comment 12 --body review`",
+            'printf "%s" "$(printf "%s" "$(env git push origin feature)")"',
+            "cat <<EOF\n$(gh pr comment 12 --body review)\nEOF\n",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(run(command, local), guard.policy.LOCAL_ONLY_DENIAL)
+        for command in (
+            "printf '%s' '$(gh pr comment 12 --body review)'",
+            "printf '%s' '`gh pr comment 12 --body review`'",
+            r'printf "%s" "\$(gh pr comment 12 --body review)"',
+            "cat <<'EOF'\n$(gh pr comment 12 --body review)\nEOF\n",
+            'WT_PATH="$("$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" prepare --repo-path "$HOME/dev/example")"',
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(run(command, local))
+
+    def test_control_flow_does_not_discard_possible_primary_cwd(self) -> None:
+        primary = self.home / "dev/example"
+        worktree = guard.policy.worktrees_dir() / "candidate"
+        for path in (primary, worktree):
+            path.mkdir(parents=True)
+        local = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in (
+            f"cd {worktree} | cat; printf x > file",
+            f"false && cd {worktree}; touch file",
+            f"true || cd {worktree} && touch file",
+            f"cd {worktree} && cat file || touch file",
+            f"(cd {worktree}); touch file",
+            f'cd {primary} && printf "%s" "$(touch file)"',
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    run(command, local, primary), guard.policy.PRIMARY_DENIAL
+                )
+        self.assertIsNone(run(f"cd {worktree} && touch file", local, primary))
 
     def test_publication_requires_opt_in_and_explicit_active_lens(self) -> None:
         cmd = "gh pr create --draft --title 'Sentinel and CWE wording in release notes'"
         payload = {"lastUserInput": "[PROACTIVE-SWEEP] audit"}
-        eval_cmd = guard._evaluate_run_command
+        eval_cmd = guard.policy.evaluate_run_command
         with patch.dict(os.environ, {"AGY_PROACTIVE_LENS": "bolt"}):
             self.assertIsNotNone(eval_cmd(cmd, self.session(**payload)))
         with patch.dict(os.environ, {"AGY_PROACTIVE_ALLOW_DRAFT_PR": "1"}):
@@ -239,17 +317,19 @@ class GuardBoundaries(unittest.TestCase):
             self.assertEqual(policy.lens, "sentinel")
             self.assertIn(
                 "Sentinel",
-                guard._evaluate_run_command("gh pr create -d --title Refactor", policy),
+                guard.policy.evaluate_run_command(
+                    "gh pr create -d --title Refactor", policy
+                ),
             )
         interactive = self.session()
         self.assertIsNone(
-            guard._evaluate_run_command(
+            guard.policy.evaluate_run_command(
                 "gh pr create --title Vulnerability", interactive
             )
         )
 
     def test_lens_can_come_from_linked_worktree_metadata(self) -> None:
-        worktree = guard._worktrees_dir() / "candidate"
+        worktree = guard.policy.worktrees_dir() / "candidate"
         git_dir = self.home / "dev/example/.git/worktrees/candidate"
         worktree.mkdir(parents=True)
         git_dir.mkdir(parents=True)
@@ -272,7 +352,7 @@ class GuardBoundaries(unittest.TestCase):
         interactive = self.session()
         primary = self.home / "dev/example"
         primary.mkdir(parents=True)
-        worktree = guard._worktrees_dir() / "candidate"
+        worktree = guard.policy.worktrees_dir() / "candidate"
         worktree.mkdir(parents=True)
         move = self.home / "alias"
         move.symlink_to(primary, target_is_directory=True)
@@ -291,15 +371,15 @@ class GuardBoundaries(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertEqual(
-                    guard._evaluate_run_command(command, local, worktree),
-                    guard.PRIMARY_DENIAL,
+                    guard.policy.evaluate_run_command(command, local, worktree),
+                    guard.policy.PRIMARY_DENIAL,
                 )
                 self.assertIsNone(
-                    guard._evaluate_run_command(command, interactive, worktree)
+                    guard.policy.evaluate_run_command(command, interactive, worktree)
                 )
         self.assertEqual(
-            guard._evaluate_run_command("printf x > file", local, primary),
-            guard.PRIMARY_DENIAL,
+            guard.policy.evaluate_run_command("printf x > file", local, primary),
+            guard.policy.PRIMARY_DENIAL,
         )
         for command in (
             "printf x > file",
@@ -310,8 +390,10 @@ class GuardBoundaries(unittest.TestCase):
             f'"$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" preflight --repo-path {primary}',
         ):
             with self.subTest(command=command):
-                self.assertIsNone(guard._evaluate_run_command(command, local, worktree))
-        self.assertIsNone(guard._evaluate_run_command("cat file", local, primary))
+                self.assertIsNone(
+                    guard.policy.evaluate_run_command(command, local, worktree)
+                )
+        self.assertIsNone(guard.policy.evaluate_run_command("cat file", local, primary))
 
     def test_pretool_uses_runner_cwd_for_file_and_shell_targets(self) -> None:
         for name, args in (
@@ -327,7 +409,7 @@ class GuardBoundaries(unittest.TestCase):
                 }
                 self.assertEqual(
                     self.pretool(json.dumps(payload)),
-                    {"decision": "deny", "reason": guard.PRIMARY_DENIAL},
+                    {"decision": "deny", "reason": guard.policy.PRIMARY_DENIAL},
                 )
 
     def test_proactive_shell_cannot_request_sandbox_bypass(self) -> None:
@@ -484,10 +566,10 @@ class ProactiveCliRegressions(unittest.TestCase):
                 ):
                     (skills / name).mkdir(parents=True)
                     (skills / name / "SKILL.md").write_text(f"# {name}\n")
-                (repo / "configs/antigravity/hooks").mkdir(parents=True)
-                (repo / "configs/antigravity/hooks/proactive-guard.py").write_text(
-                    "print('{}')\n"
-                )
+                hook_sources = repo / "configs/antigravity/hooks"
+                hook_sources.mkdir(parents=True)
+                for src in GUARD.parent.glob("proactive*.py"):
+                    (hook_sources / src.name).write_text(src.read_text())
                 (repo / "configs/antigravity/hooks.json").write_text("{}\n")
                 scripts_dir = repo / "scripts"
                 scripts_dir.mkdir(parents=True)
@@ -513,9 +595,37 @@ class ProactiveCliRegressions(unittest.TestCase):
                 self.assertTrue(
                     (config / "proactive/scripts/proactive-worktree.sh").is_file()
                 )
-                self.assertTrue(
-                    (config / "proactive/hooks/proactive-guard.py").is_file()
+                installed_guard = config / "proactive/hooks/proactive-guard.py"
+                call = json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "run_command",
+                            "args": {"CommandLine": "pwd"},
+                        }
+                    }
                 )
+                result = subprocess.run(
+                    [sys.executable, str(installed_guard)],
+                    input=call,
+                    env={**self.env, "HOME": str(home)},
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=10,
+                )
+                self.assertEqual(json.loads(result.stdout), {"decision": "allow"})
+                # If an installation is partial, still emit an explicit deny.
+                installed_guard.with_name("proactive_shell.py").unlink()
+                result = subprocess.run(
+                    [sys.executable, str(installed_guard)],
+                    input=call,
+                    env={**self.env, "HOME": str(home)},
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=10,
+                )
+                self.assertEqual(json.loads(result.stdout)["decision"], "deny")
 
     def test_sync_refuses_to_activate_deployed_configs_when_ctl_missing(self) -> None:
         repo = self.root / "repo"

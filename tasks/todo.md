@@ -7,6 +7,10 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Validate payloads before dispatch; enforce path and draft policy with
   regression coverage for wrappers, shell writes, and lease containment.
 - [x] Run focused guard tests and complexity checks; review the diff.
+- [x] Address #2898 review: check substitutions, keep possible shell working
+  directories across branches, and deny unlisted GitHub mutations.
+- [x] Split the lexer and policy, and verify deployment with both modules
+  and explicit denial when a module is missing.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

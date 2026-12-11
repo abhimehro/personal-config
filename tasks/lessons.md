@@ -1,5 +1,14 @@
 # Lessons Learned
 
+## Antigravity shell guard: do not infer execution from lexical order
+
+- Shell commands can execute inside substitutions; quoted data must not be
+  mistaken for commands. Test both executable and literal forms.
+- A parsed `cd` is not proof the parent shell changed directories. Retain the
+  previous directory as a possibility across branches and pipelines.
+- A local-only policy should allow known read-only CLI operations, rather than
+  grow a list of known remote mutations.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

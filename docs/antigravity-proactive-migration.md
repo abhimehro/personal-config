@@ -43,9 +43,9 @@ decisions record — is in
     runs, open-PR file collision checks, and dual `2B` + `2A` throttling.
 - **Safety Hook (`configs/antigravity/hooks.json` -> copied to
   `$HOME/.gemini/config/hooks.json`):** Prefers
-  `$HOME/.gemini/config/proactive/hooks/proactive-guard.py` (copied from
-  `configs/antigravity/hooks/proactive-guard.py`, decoupled from the repo
-  working tree), falls back to
+  `$HOME/.gemini/config/proactive/hooks/proactive-guard.py` (copied alongside
+  its `proactive_shell.py` and `proactive_policy.py` modules, decoupled from
+  the repo working tree), falls back to
   `$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py`
   during pre-install legacy symlink upgrades, and exits `2` fail-closed if
   neither exists. Runs on `PreToolUse` to block force pushes, protect primary
@@ -54,9 +54,10 @@ decisions record — is in
   remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
   payloads are denied before dispatch. The guard checks direct file edits and
   shell write targets against `$HOME/dev` (including relative targets resolved
-  from the tool's working directory). Shell inspection is defense in depth,
-  not a replacement for filesystem sandbox rules: computed paths and effects
-  inside arbitrary scripts are not fully visible to the hook.
+  from the tool's possible working directories). Shell substitutions are
+  checked as commands rather than treated as quoted text. Shell inspection
+  is defense in depth, not a replacement for filesystem sandbox rules:
+  computed paths and effects inside arbitrary scripts are not fully visible.
 
   Draft publishing in a sweep requires the hook process to have
   `AGY_PROACTIVE_ALLOW_DRAFT_PR=1` and an explicitly known eligible lens. The
@@ -65,6 +66,7 @@ decisions record — is in
   default lens globally. Unknown or conflicting lens metadata stays
   local-only, Sentinel remains blocked even if the conversation changes
   lenses, and an eligible session must still pass `--draft` to `gh pr create`.
+  Other `gh` operations are limited to known read-only commands in a sweep.
 - **Worktree & Verification Runner (`scripts/proactive-worktree.sh`):** Creates
   collision-proof worktrees (`21`-day TTL preserving dirty and unmerged
   candidate commits, plus `cleanup --prune-merged` to remove clean

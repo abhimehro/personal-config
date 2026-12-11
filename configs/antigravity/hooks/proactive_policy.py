@@ -1,0 +1,466 @@
+"""Filesystem lease and publishing rules for the proactive hook."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from proactive_shell import (
+    ENV_ASSIGNMENT_RE,
+    SHELL_WRAPPERS,
+    ShellCommand,
+    as_path,
+    consume_option,
+    find_shell_command_arg,
+    home_dir,
+    iter_shell_commands,
+    option_pair,
+)
+
+REPO_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+PROTECTED_BRANCH_RE = re.compile(r"(?:^|:)(?:refs/heads/)?(?:main|master|trunk)$")
+SENTINEL_PATH = Path(".jules/sentinel.md")
+
+GIT_VALUE_OPTIONS = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+)
+READ_ONLY_GIT = frozenset(
+    {"status", "log", "show", "diff", "rev-parse", "ls-files", "ls-tree"}
+)
+READ_ONLY_COMMANDS = frozenset(
+    {
+        "cat",
+        "cd",
+        "diff",
+        "echo",
+        "false",
+        "grep",
+        "head",
+        "ls",
+        "printf",
+        "pwd",
+        "rg",
+        "stat",
+        "tail",
+        "test",
+        "true",
+        "wc",
+        "which",
+    }
+)
+WORKTREE_HELPER_ACTIONS = frozenset(
+    {"preflight", "prepare", "check-collisions", "verify"}
+)
+GH_API_WRITE_OPTIONS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
+GH_API_SHORT_OPTS = frozenset({"-X", "--method", "-f", "-F"})
+GH_READ_COMMANDS = {
+    "auth": {"status"},
+    "issue": {"list", "status", "view"},
+    "pr": {"checks", "diff", "list", "status", "view"},
+    "repo": {"list", "view"},
+    "run": {"list", "view"},
+    "search": {"code", "commits", "issues", "prs", "repos"},
+    "workflow": {"list", "view"},
+}
+PRIMARY_DENIAL = (
+    "Blocked direct edit to primary checkout under ~/dev during proactive sweep. "
+    "Edit inside the isolated worktree created by proactive-worktree.sh instead."
+)
+SENTINEL_DENIAL = (
+    "Blocked pre-merge modification of .jules/sentinel.md. "
+    "Use the local proactive reports directory until a verified post-merge lease exists."
+)
+LOCAL_ONLY_DENIAL = (
+    "Blocked remote push/PR mutation during local-only (2B) proactive pilot."
+)
+
+
+class SessionPolicy(NamedTuple):
+    is_proactive: bool
+    lens: str | None
+    can_publish_drafts: bool
+
+
+def reports_dir() -> Path:
+    return home_dir() / ".gemini" / "antigravity" / "proactive-reports"
+
+
+def worktrees_dir() -> Path:
+    return home_dir() / ".gemini" / "antigravity" / "worktrees"
+
+
+def _dev_root() -> Path:
+    return home_dir() / "dev"
+
+
+def load_json_dict(path: Path) -> dict[str, Any]:
+    """Read a JSON object, returning {} for a missing file, I/O error, or invalid JSON."""
+    if not path.is_file():
+        return {}
+    try:
+        obj = json.loads(
+            path.read_text(encoding="utf-8"),
+            parse_constant=reject_json_constant,
+            object_pairs_hook=unique_json_object,
+        )
+        return obj if isinstance(obj, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def is_under_root(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
+
+
+def _is_sentinel_path(path: Path) -> bool:
+    return path.parts[-2:] == SENTINEL_PATH.parts
+
+
+def _has_valid_sentinel_lease(target_path: Path | None) -> bool:
+    """A lease unlocks only the named primary checkout's Sentinel journal."""
+    if target_path is None:
+        return False
+    lease = load_json_dict(reports_dir() / ".sentinel-post-merge-lease.json")
+    expires_at = lease.get("expires_at")
+    repo_name = lease.get("repo_name")
+    if not isinstance(repo_name, str) or not REPO_NAME_RE.fullmatch(repo_name):
+        return False
+    if type(expires_at) not in (int, float) or not time.time() < expires_at < float(
+        "inf"
+    ):
+        return False
+    dev = _dev_root().resolve()
+    repo = dev / repo_name
+    # Reject redirected repository roots, including symlinks to another repo.
+    resolved = target_path.resolve()
+    if repo.resolve() != repo or repo not in resolved.parents:
+        return False
+    # Check the resolved target and the intended journal, not a suffix or an
+    # incidental occurrence of the repository name elsewhere in a command.
+    return resolved == (repo / SENTINEL_PATH).resolve()
+
+
+def _is_under_dev_root(path: Path) -> bool:
+    # Block writes via either a symlink into ~/dev or an entry in ~/dev whose
+    # final component might be replaced rather than followed by the command.
+    lexical = Path(os.path.abspath(path))
+    return is_under_root(lexical, _dev_root()) or is_under_root(
+        path.resolve(), _dev_root().resolve()
+    )
+
+
+def check_file_target(value: str, is_proactive: bool, cwd: Path | None) -> str | None:
+    path = as_path(value, cwd)
+    if _targets_sentinel(value, path) and not _has_valid_sentinel_lease(path):
+        return SENTINEL_DENIAL
+    if is_proactive and path is not None and _is_under_dev_root(path):
+        return PRIMARY_DENIAL
+    return None
+
+
+def _targets_sentinel(value: str, path: Path | None) -> bool:
+    return _is_sentinel_path(Path(value)) or (
+        path is not None and _is_sentinel_path(path.resolve())
+    )
+
+
+def _iter_git_invocations(commands: list[ShellCommand]) -> Iterator[list[str]]:
+    """Extract Git argv after shell and prefix wrappers have been unwrapped."""
+    return (
+        command.argv[1:]
+        for command in commands
+        if command.argv and os.path.basename(command.argv[0]) == "git"
+    )
+
+
+def _git_options_and_operands(
+    git_args: list[str],
+) -> tuple[list[tuple[str, str]], list[str]]:
+    options: list[tuple[str, str]] = []
+    idx = 0
+    while idx < len(git_args) and git_args[idx].startswith("-"):
+        if git_args[idx] == "--":
+            return options, []
+        idx, opt, value = consume_option(git_args, idx, GIT_VALUE_OPTIONS)
+        options.append((opt, value))
+    return options, git_args[idx:]
+
+
+def _is_push_alias(value: str) -> bool:
+    config = value.lower()
+    return config.startswith("alias.") and "push" in config
+
+
+def _git_subcommand_and_args(git_args: list[str]) -> tuple[str, list[str], bool]:
+    """Return (subcommand, operands, inline push alias) after Git global flags."""
+    options, operands = _git_options_and_operands(git_args)
+    push_alias = any(_is_push_alias(value) for opt, value in options if opt == "-c")
+    if not operands:
+        return "", [], push_alias
+    return operands[0], operands[1:], push_alias
+
+
+def _git_cwd(args: list[str], cwd: Path | None) -> Path | None:
+    options, _ = _git_options_and_operands(args)
+    for opt, value in options:
+        if opt == "-C" and value:
+            cwd = as_path(value, cwd)
+    return cwd
+
+
+def _is_git_push(git_args: list[str]) -> bool:
+    sub, _, push_alias = _git_subcommand_and_args(git_args)
+    return sub == "push" or push_alias
+
+
+def _is_force_flag(token: str) -> bool:
+    return token in ("-f", "--force") or token.startswith(
+        ("--force-with-lease", "--force-if-includes")
+    )
+
+
+def _is_protected_force_push_args(args: list[str], has_push_alias: bool) -> bool:
+    if any(map(_is_plus_refspec, args)):
+        return True
+    if not any(map(_is_force_flag, args)):
+        return False
+    if has_push_alias or {"--all", "--branches", "--mirror"}.intersection(args):
+        return True
+    operands = [arg for arg in args if not arg.startswith("-")]
+    return len(operands) <= 1 or any(map(_is_protected_refspec, operands))
+
+
+def _is_plus_refspec(token: str) -> bool:
+    return token.startswith("+") and len(token) > 1
+
+
+def _is_protected_refspec(token: str) -> bool:
+    return token == ":" or PROTECTED_BRANCH_RE.search(token) is not None
+
+
+def _is_force_push_to_protected(git_args: list[str]) -> bool:
+    sub, args, push_alias = _git_subcommand_and_args(git_args)
+    if sub == "push" or push_alias:
+        return _is_protected_force_push_args(args, push_alias)
+    return False
+
+
+def _is_git_read_only(git_args: list[str]) -> bool:
+    sub, args, push_alias = _git_subcommand_and_args(git_args)
+    return (
+        sub in READ_ONLY_GIT
+        and not push_alias
+        and not any(arg.partition("=")[0] == "--output" for arg in args)
+    )
+
+
+def _is_worktree_helper(argv: list[str]) -> bool:
+    # This deployed helper intentionally maintains Git metadata, not files in
+    # the primary working tree; proactive sweeps need it to create worktrees.
+    helper = home_dir() / ".gemini/config/proactive/scripts/proactive-worktree.sh"
+    return (
+        as_path(argv[0]) == helper
+        and len(argv) > 1
+        and argv[1] in WORKTREE_HELPER_ACTIONS
+    )
+
+
+def _is_read_only(argv: list[str], name: str) -> bool:
+    """Allow known reads to reference the primary checkout."""
+    if name in READ_ONLY_COMMANDS:
+        return True
+    if name == "git":
+        return _is_git_read_only(argv[1:])
+    if name in SHELL_WRAPPERS:
+        return find_shell_command_arg(argv) is not None  # Inspected separately.
+    if name == "gh":
+        # Publishing is checked independently; PR checkout is a local write.
+        return argv[1:2] in (["pr"], ["issue"], ["api"]) and argv[1:3] != [
+            "pr",
+            "checkout",
+        ]
+    return _is_worktree_helper(argv)
+
+
+def _path_operands(argv: list[str]) -> Iterator[str]:
+    for arg in argv:
+        if "=" in arg and (arg.startswith("-") or ENV_ASSIGNMENT_RE.match(arg)):
+            yield arg.partition("=")[2]
+        elif arg and not arg.startswith("-"):
+            yield arg
+
+
+def _embedded_path_denial(value: str, is_proactive: bool) -> str | None:
+    """Conservatively catch literal protected paths passed to scripts as text."""
+    if is_proactive:
+        prefixes = (str(_dev_root()), "~/dev", "$HOME/dev", "${HOME}/dev")
+        for prefix in prefixes:
+            if re.search(rf"(?<![\w/]){re.escape(prefix)}(?=$|[/\s'\";,)])", value):
+                return PRIMARY_DENIAL
+    if re.search(r"\.jules/sentinel\.md(?=$|[\s'\";,)])", value):
+        # A script literal is not enough to prove the actual file targeted.
+        return SENTINEL_DENIAL
+    return None
+
+
+def _shell_target_denial(command: ShellCommand, is_proactive: bool) -> str | None:
+    argv, cwd, outputs = command
+    for target in outputs:
+        if reason := check_file_target(target, is_proactive, cwd):
+            return reason
+    if not argv:
+        return None
+
+    name = os.path.basename(argv[0])
+    if _is_read_only(argv, name):
+        return None
+    if name == "git":
+        cwd = _git_cwd(argv[1:], cwd)
+    if is_proactive and cwd is not None and _is_under_dev_root(cwd):
+        return PRIMARY_DENIAL
+    return _shell_operand_denial(argv, cwd, is_proactive)
+
+
+def _shell_operand_denial(
+    argv: list[str], cwd: Path | None, is_proactive: bool
+) -> str | None:
+    for target in _path_operands(argv):
+        if reason := check_file_target(target, is_proactive, cwd):
+            return reason
+        if not _is_sentinel_path(Path(target)) and (
+            reason := _embedded_path_denial(target, is_proactive)
+        ):
+            return reason
+    return None
+
+
+def _is_gh_api_read_only(args: list[str]) -> bool:
+    for idx, token in enumerate(args):
+        opt, value = option_pair(token, GH_API_SHORT_OPTS)
+        if opt in GH_API_WRITE_OPTIONS:
+            return False
+        if opt in {"-X", "--method"}:
+            method = value or next(iter(args[idx + 1 :]), "")
+            if method.upper() not in {"GET", "HEAD"}:
+                return False
+    return True
+
+
+def _is_draft_pr(args: list[str]) -> bool:
+    """Check a real draft option, not text in a title, body, or path."""
+    value_options = {
+        "-a",
+        "--assignee",
+        "-B",
+        "--base",
+        "-b",
+        "--body",
+        "-F",
+        "--body-file",
+        "-H",
+        "--head",
+        "-l",
+        "--label",
+        "-m",
+        "--milestone",
+        "-p",
+        "--project",
+        "-r",
+        "--reviewer",
+        "-T",
+        "--template",
+        "-t",
+        "--title",
+        "-R",
+        "--repo",
+    }
+    idx = 0
+    draft = False
+    while idx < len(args):
+        token = args[idx]
+        if token == "--":
+            break
+        opt, value = option_pair(token, frozenset(value_options))
+        if opt in {"-d", "--draft"}:
+            draft = value in {"", "true"}
+        idx += 2 if opt in value_options and not value and "=" not in token else 1
+    return draft
+
+
+def _evaluate_gh_command(args: list[str], policy: SessionPolicy) -> str | None:
+    if not policy.is_proactive:
+        return None
+    verb = args[:2]
+    if verb == ["pr", "merge"]:
+        return "Blocked autonomous PR merge during proactive sweep."
+    if verb == ["pr", "create"]:
+        return _evaluate_pr_create(args[2:], policy)
+    if _is_read_only_gh_command(args):
+        return None
+    return LOCAL_ONLY_DENIAL
+
+
+def _is_read_only_gh_command(args: list[str]) -> bool:
+    if args[:1] == ["api"]:
+        return _is_gh_api_read_only(args[1:])
+    if len(args) < 2:
+        return args == ["--version"] or args == ["--help"]
+    group, verb = args[:2]
+    return verb in GH_READ_COMMANDS.get(group, ())
+
+
+def _evaluate_pr_create(args: list[str], policy: SessionPolicy) -> str | None:
+    if policy.lens == "sentinel":
+        return "Blocked public PR creation for the Sentinel lens; keep findings local or use a private advisory."
+    if not policy.can_publish_drafts:
+        return LOCAL_ONLY_DENIAL
+    if not _is_draft_pr(args):
+        return "Proactive sweeps may open draft PRs only."
+    return None
+
+
+def evaluate_run_command(
+    cmd: str, policy: SessionPolicy, cwd: Path | None = None
+) -> str | None:
+    """Check each executable and each mutation target, never running shell text."""
+    commands = list(iter_shell_commands(cmd, cwd))
+    for command in commands:
+        if reason := _shell_target_denial(command, policy.is_proactive):
+            return reason
+        argv = command.argv
+        if (
+            argv
+            and os.path.basename(argv[0]) == "gh"
+            and (reason := _evaluate_gh_command(argv[1:], policy))
+        ):
+            return reason
+    for git_args in _iter_git_invocations(commands):
+        if reason := _evaluate_git_command(git_args, policy):
+            return reason
+    return None
+
+
+def _evaluate_git_command(args: list[str], policy: SessionPolicy) -> str | None:
+    if _is_force_push_to_protected(args):
+        return "Blocked force-push or +refspec push to protected branch."
+    if policy.is_proactive and not policy.can_publish_drafts and _is_git_push(args):
+        return LOCAL_ONLY_DENIAL
+    return None
+
+
+def reject_json_constant(_: str) -> Any:
+    raise ValueError("not a JSON value")
+
+
+def unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("ambiguous JSON field")
+        obj[key] = value
+    return obj
