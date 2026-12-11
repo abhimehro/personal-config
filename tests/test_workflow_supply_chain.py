@@ -76,7 +76,8 @@ class TestWorkflowSupplyChain(unittest.TestCase):
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("FAILED", result.stdout)
-                    self.assertEqual(commands, "" if restored else "curl\n")
+                    # Corrupt cache entries trigger a fresh, still-verified download.
+                    self.assertEqual(commands, "curl\n")
                     self.assertFalse(path_updated)
 
     def test_shellcheck_rejects_versions_without_a_pin(self) -> None:
@@ -126,7 +127,7 @@ class TestWorkflowSupplyChain(unittest.TestCase):
                     "LC_ALL": "C",
                     "CALLS": str(calls),
                     "GITHUB_PATH": str(github_path),
-                    "CACHE_TOOLS": "true",
+                    "CACHE_ARCHIVE": "true",
                     "SHELLCHECK_VERSION": version,
                 },
             )

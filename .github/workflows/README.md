@@ -60,6 +60,8 @@ Prefer this table over hunting through the directory.
 - Pin remote actions to full commit SHAs (keep the release tag in a comment).
   Direct tool downloads must have a checked-in publisher SHA-256 and fail before
   extraction or execution if it doesn't match, including after a cache restore.
+  Cache the verified release archives, not installed executables or runtimes.
+  A corrupt cached archive triggers a fresh download with the same digest check.
   Update the version and hashes together for every supported runner platform.
 - Give uploads explicit retention. Daily and weekly automation reports use
   14 days to cover the weekly review window; audit and security reports use 30.

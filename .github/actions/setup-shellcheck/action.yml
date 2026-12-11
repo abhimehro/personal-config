@@ -10,7 +10,7 @@ inputs:
 
 outputs:
   cache-hit:
-    description: Whether the ShellCheck archive was restored
+    description: Whether the ShellCheck archive was restored (before verification)
     value: ${{ steps.cache.outputs.cache-hit }}
 
 runs:
@@ -55,15 +55,15 @@ runs:
         archive="$tmpdir/shellcheck.tar.xz"
         if [[ -f "$cache" ]]; then
           cp "$cache" "$archive"
-        else
+        fi
+
+        # SECURITY: Recheck restored bytes; recover from bad caches only with a
+        # fresh download that matches the same checked-in digest.
+        if [[ ! -f "$archive" ]] || ! printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -; then
           asset="shellcheck-${SHELLCHECK_VERSION}.${platform}.tar.xz"
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
             "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${asset}" -o "$archive"
-        fi
-
-        # SECURITY: A restored archive is untrusted until checked, just like a fresh download.
-        printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
-        if [[ ! -f "$cache" ]]; then
+          printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
           mkdir -p "${cache%/*}"
           install -m 0644 "$archive" "$cache"
         fi

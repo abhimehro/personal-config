@@ -1,35 +1,33 @@
 name: Setup Trunk
-description: Install a checksum-verified Trunk CLI and cache its linter downloads
+description: Install a checksum-verified Trunk CLI, caching only its archive
 
 inputs:
-  cache-tools:
-    description: Whether to restore/save the Trunk tool cache under ~/.cache/trunk
+  cache-archive:
+    description: Whether to restore/save the Trunk release archive
     required: false
     default: "true"
 
 outputs:
   cache-hit:
-    description: Whether the Trunk cache was restored
+    description: Whether the Trunk archive was restored (before verification)
     value: ${{ steps.cache.outputs.cache-hit }}
 
 runs:
   using: composite
   steps:
-    - name: Cache Trunk tools and release archive
+    - name: Cache Trunk release archive
       id: cache
-      if: inputs.cache-tools == 'true'
+      if: inputs.cache-archive == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.cache/trunk
-          ~/.cache/ci-downloads/trunk.tar.gz
-        # The key includes the installer pins as well as Trunk's tool versions.
-        key: trunk-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.trunk/trunk.yaml', '.github/actions/setup-trunk/action.yml') }}
+        # SECURITY: Do not restore executable linters/runtimes from Actions cache.
+        path: ~/.cache/ci-downloads/trunk.tar.gz
+        key: trunk-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-trunk/action.yml') }}
 
     - name: Install Trunk CLI
       shell: bash
       env:
-        CACHE_TOOLS: ${{ inputs.cache-tools }}
+        CACHE_ARCHIVE: ${{ inputs.cache-archive }}
       run: |
         set -euo pipefail
         # Keep in sync with cli.version in .trunk/trunk.yaml.
@@ -52,29 +50,23 @@ runs:
         tmpdir="$(mktemp -d)"
         trap 'rm -rf "$tmpdir"' EXIT
         archive="$tmpdir/trunk.tar.gz"
-        if [[ "$CACHE_TOOLS" == 'true' && -f "$cache" ]]; then
+        if [[ "$CACHE_ARCHIVE" == 'true' && -f "$cache" ]]; then
           cp "$cache" "$archive"
-        else
-          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-            "https://trunk.io/releases/${version}/trunk-${version}-${platform}.tar.gz" -o "$archive"
         fi
 
-        # SECURITY: Do not execute a cached launcher or unpack unverified bytes.
-        printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
-        if [[ "$CACHE_TOOLS" == 'true' && ! -f "$cache" ]]; then
-          mkdir -p "${cache%/*}"
-          install -m 0644 "$archive" "$cache"
+        # SECURITY: Recheck restored bytes; recover from bad caches only with a
+        # fresh download that matches the same checked-in digest.
+        if [[ ! -f "$archive" ]] || ! printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -; then
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            "https://trunk.io/releases/${version}/trunk-${version}-${platform}.tar.gz" -o "$archive"
+          printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+          if [[ "$CACHE_ARCHIVE" == 'true' ]]; then
+            mkdir -p "${cache%/*}"
+            install -m 0644 "$archive" "$cache"
+          fi
         fi
         tar -xzf "$archive" -C "$tmpdir" ./trunk
         mkdir -p "${HOME}/.local/bin"
         install -m 0755 "$tmpdir/trunk" "${HOME}/.local/bin/trunk"
         echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
         "${HOME}/.local/bin/trunk" version
-
-    - name: Prefetch Trunk tools (cache miss)
-      if: inputs.cache-tools == 'true' && steps.cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        set -euo pipefail
-        # Non-fatal if install is slow or partially fails — trunk check will retry.
-        "${HOME}/.local/bin/trunk" install || echo "::warning::trunk install returned non-zero; tools may download on first check"
