@@ -13,6 +13,8 @@ used to generate rules without changing the output formats or vendored snapshots
 - [x] Distinguish top-level JSON `null` from read failures. GitNexus flagged
       high impact on the shared loader; verified all four CLI warnings and
       reran the loader tests.
+- [x] Correct the macOS walkthrough to generate and import the plain-domain
+      allowlist; verified both documented output formats.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

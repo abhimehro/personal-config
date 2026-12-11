@@ -11,6 +11,10 @@ decode to `None`. Verify the warning at the CLI boundary. Keep command setup
 shared, but group regression tests by the outputs they assert so each runs
 without nested format branches.
 
+**Import format:** When updating a generator walkthrough, verify the documented
+filename and syntax against the target import UI. AdGuard for Mac's domain
+allowlist needs the plain-domain output, not the legacy `@@` output.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

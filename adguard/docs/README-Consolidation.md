@@ -14,15 +14,20 @@ combining multiple tracker lists into two comprehensive files.
 - **Format**: One domain per line
 - **Usage**: Import as denylist in AdGuard macOS
 
-### 2. Consolidated-Allowlist.txt
+### 2. Consolidated-Allowlist-Fixed.txt
 
 - **Purpose**: Contains domains that should NOT be blocked
 - **Source Lists**: CD-Control-D-Bypass + legitimate entries from
   CD-Most-Abused-TLDs
-- **Format**: AdGuard allowlist syntax (`@@domain.com`)
-- **Usage**: Import as allowlist in AdGuard macOS
+- **Format**: One plain domain per line
+- **Usage**: Import into AdGuard for Mac's domain allowlist
 
-### 3. Python Scripts
+### 3. Consolidated-Allowlist.txt
+
+- **Format**: Legacy filter-rule-style output (`@@domain.com`)
+- **Usage**: Not for import into the macOS domain allowlist
+
+### 4. Python Scripts
 
 - **create_consolidated_lists.py**: Complete consolidation script
 - **extract_domains.py**: Simple domain extraction utility
@@ -33,6 +38,9 @@ combining multiple tracker lists into two comprehensive files.
 
 ### For AdGuard macOS:
 
+Generate the files first using the commands under **For Complete
+Consolidation** below.
+
 1. **Import Denylist**:
    - Open AdGuard for macOS
    - Go to Preferences > Filters
@@ -42,24 +50,26 @@ combining multiple tracker lists into two comprehensive files.
    - Import `Consolidated-Denylist.txt`
 
 2. **Import Allowlist**:
-   - Go to Preferences > Filters
-   - Click "Allowlist" tab
-   - Click "Add website to allowlist"
-   - Import `Consolidated-Allowlist.txt`
+   - In [AdGuard for Mac's settings](https://adguard.com/en/support/adguard_for_mac/settings_and_configuration/add_website_to_exclusions.html),
+     go to General → Edit Allowlist.
+   - Import `Consolidated-Allowlist-Fixed.txt`. Do not import
+     `Consolidated-Allowlist.txt` into the domain allowlist.
 
 ### For Complete Consolidation:
 
-From the repository root, run the Python script to generate lists in
+From the repository root, run both Python scripts to generate lists in
 `$HOME/Downloads` (or set `ADGUARD_LISTS_DIR` to another input/output directory):
 
 ```bash
 python3 adguard/scripts/create_consolidated_lists.py
+python3 adguard/scripts/fix-allowlist-format.py
 ```
 
 This will create:
 
 - `Consolidated-Denylist.txt` (complete)
-- `Consolidated-Allowlist.txt` (complete)
+- `Consolidated-Allowlist-Fixed.txt` (plain domains for macOS allowlist import)
+- `Consolidated-Allowlist.txt` (legacy `@@` format, not a domain allowlist)
 - `Consolidated-Denylist.json` (JSON reference)
 - `Consolidated-Allowlist.json` (JSON reference)
 
@@ -136,7 +146,8 @@ transformation used to generate it.
 ```
 $HOME/Downloads/
 ├── Consolidated-Denylist.txt          # Main denylist for AdGuard
-├── Consolidated-Allowlist.txt         # Main allowlist for AdGuard
+├── Consolidated-Allowlist-Fixed.txt   # Plain-domain allowlist for AdGuard
+├── Consolidated-Allowlist.txt         # Legacy @@ output
 └── [Original tracker files]           # Source JSON files
 ```
 
