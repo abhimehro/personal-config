@@ -133,8 +133,11 @@ to those destinations from other sites. See the [consolidation README](README-Co
 
 **Solution:**
 
-- Add problematic domains to allowlist
-- Adjust filter sensitivity if needed
+- Find the blocked request and matching rule in the Filtering Log.
+- Narrow or remove the matching Custom Filter rule, or add a targeted request
+  exception in User Rules.
+- Do not add a request destination to the website allowlist; that does not
+  unblock third-party requests to it.
 
 ### Issue 4: Import Errors
 

@@ -7,7 +7,8 @@
 #### File Check:
 
 - [ ] `Consolidated-Denylist-Filter.txt` exists in the output directory
-- [ ] `Consolidated-Allowlist-Fixed.txt` exists in the output directory
+- [ ] If importing website exclusions, `Consolidated-Allowlist-Fixed.txt` exists
+  in the output directory
 - [ ] Files are readable (not corrupted)
 - [ ] Files contain expected content (not empty)
 
@@ -82,7 +83,8 @@
 #### If Websites Break:
 
 - [ ] Check allowlist is imported correctly
-- [ ] Add broken domains to allowlist manually
+- [ ] Find the matching rule in the Filtering Log and narrow or remove it, or
+  add a targeted request exception
 - [ ] Temporarily disable denylist to test
 - [ ] Adjust filter sensitivity if needed
 
@@ -131,7 +133,8 @@ Your migration is successful when:
 
 1. **Check the detailed guide**: `AdGuard-Import-Guide.md`
 2. **Run verification**: `python3 adguard/scripts/test-adguard-import.py` from
-   the repository root with `ADGUARD_LISTS_DIR` set to the output directory
+   the repository root with `ADGUARD_LISTS_DIR` set to the output directory.
+   Add `--denylist-only` if you are not importing website exclusions.
 3. **Review troubleshooting section** in the main guide
 4. **Check AdGuard logs**: Help → Show Logs
 5. **Contact AdGuard support** if needed

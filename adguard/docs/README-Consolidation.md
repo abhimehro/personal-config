@@ -85,6 +85,19 @@ ADGUARD_LISTS_DIR="$(mktemp -d)" &&
 To use your own exports instead, set `ADGUARD_LISTS_DIR` to a directory that
 already contains them and run the three Python commands.
 
+For a Custom Filter-only import, skip the allowlist generator and verify only
+the anchored filter. This also works with tracker-only exports that contain no
+website exclusions:
+
+```bash
+python3 adguard/scripts/create_consolidated_lists.py &&
+  python3 adguard/scripts/test-adguard-import.py --denylist-only
+```
+
+Keep `ADGUARD_LISTS_DIR` set to the input/output directory. When importing
+website exclusions as well, run the verifier without `--denylist-only` to
+require both files to be nonempty and valid.
+
 This will create:
 
 - `Consolidated-Denylist-Filter.txt` (anchored Custom Filter)
@@ -196,7 +209,10 @@ $ADGUARD_LISTS_DIR/
 
 - **Import Issues**: Ensure file encoding is UTF-8
 - **Performance**: If experiencing slowdowns, consider reducing list size
-- **False Positives**: Add legitimate domains to the allowlist
+- **False Positives**: Find the blocked request and matching rule in AdGuard's
+  Filtering Log. Narrow or remove that Custom Filter rule, or add a targeted
+  request exception in User Rules. Don't use the website allowlist to unblock
+  a request destination.
 - **Missing Blocks**: Verify denylist is properly imported and enabled
 
 ## Support

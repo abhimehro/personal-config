@@ -124,9 +124,9 @@ class TestImportReadiness(unittest.TestCase):
             "@@legacy.example\n", encoding="utf-8"
         )
 
-    def _run_verifier(self) -> subprocess.CompletedProcess[str]:
+    def _run_verifier(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, str(script_path)],
+            [sys.executable, str(script_path), *args],
             cwd=self.directory,
             env={"ADGUARD_LISTS_DIR": str(self.directory), "PYTHONUTF8": "1"},
             capture_output=True,
@@ -135,13 +135,16 @@ class TestImportReadiness(unittest.TestCase):
             check=False,
         )
 
-    def _assert_readiness(self, ready: bool) -> None:
-        result = self._run_verifier()
+    def _assert_readiness(self, ready: bool, *, denylist_only: bool = False) -> None:
+        args = ("--denylist-only",) if denylist_only else ()
+        result = self._run_verifier(*args)
         self.assertEqual(result.returncode, 0 if ready else 1, result.stdout)
         self.assertEqual("ALL FILES READY FOR IMPORT" in result.stdout, ready)
-        self.assertEqual(f"Import {self.fixed.name}" in result.stdout, ready)
+        self.assertEqual(
+            f"Import {self.fixed.name}" in result.stdout, ready and not denylist_only
+        )
         self.assertEqual(f"Import {self.filter.name}" in result.stdout, ready)
-        self.assertIn(self.fixed.name, result.stdout)
+        self.assertEqual(self.fixed.name in result.stdout, not denylist_only)
         self.assertIn(self.filter.name, result.stdout)
 
     def test_missing_fixed_allowlist_is_not_ready(self) -> None:
@@ -171,6 +174,14 @@ class TestImportReadiness(unittest.TestCase):
 
     def test_anchored_filter_and_plain_allowlist_are_ready(self) -> None:
         self._assert_readiness(True)
+
+    def test_denylist_only_does_not_require_website_exclusions(self) -> None:
+        self.fixed.write_text("# No website exclusions\n", encoding="utf-8")
+        self._assert_readiness(True, denylist_only=True)
+
+    def test_denylist_only_still_rejects_unanchored_filters(self) -> None:
+        self.filter.write_text("tracker.example\n", encoding="utf-8")
+        self._assert_readiness(False, denylist_only=True)
 
     def test_unanchored_or_empty_filter_is_not_ready(self) -> None:
         self._assert_invalid_contents(

@@ -10,6 +10,7 @@ Usage: python3 test-adguard-import.py
 
 from __future__ import annotations
 
+import argparse
 import os
 from collections.abc import Iterable
 from pathlib import Path
@@ -30,6 +31,15 @@ def _is_anchored_filter_rule(line: str) -> bool:
 
 
 _VALIDATORS = {"denylist": _is_anchored_filter_rule, "allowlist": is_plain_domain}
+_IMPORT_FILES = (
+    (CUSTOM_FILTER_FILENAME, "denylist", "as a custom filter"),
+    (
+        "Consolidated-Allowlist-Fixed.txt",
+        "allowlist",
+        "in General → Edit Allowlist for website exclusions only.\n"
+        "     Website exclusions do not exempt third-party request destinations.",
+    ),
+)
 
 
 def _classify_line(line: str, line_num: int, file_type: str) -> tuple[str, str | None]:
@@ -104,22 +114,24 @@ def verify_file_format(filepath: Path, file_type: str) -> bool:
 
 def main() -> int:
     """Check the files used by the macOS import walkthrough."""
+    parser = argparse.ArgumentParser(description="Verify generated AdGuard lists.")
+    parser.add_argument(
+        "--denylist-only",
+        action="store_true",
+        help="Verify only the anchored Custom Filter, not website exclusions.",
+    )
+    args = parser.parse_args()
     base_dir = Path(os.environ.get("ADGUARD_LISTS_DIR", Path.home() / "Downloads"))
 
     print("🔍 AdGuard Import Verification")
-    print("=" * 50)
+    selected_files = _IMPORT_FILES[:1] if args.denylist_only else _IMPORT_FILES
+    ready = [
+        verify_file_format(base_dir / name, file_type)
+        for name, file_type, _ in selected_files
+    ]
 
-    denylist_path = base_dir / CUSTOM_FILTER_FILENAME
-    allowlist_path = base_dir / "Consolidated-Allowlist-Fixed.txt"
-    denylist_ready = verify_file_format(denylist_path, "denylist")
-    allowlist_ready = verify_file_format(allowlist_path, "allowlist")
-
-    # Summary
-    print("\n" + "=" * 50)
-    print("📊 IMPORT READINESS SUMMARY")
-    print("=" * 50)
-
-    if not (denylist_ready and allowlist_ready):
+    print("\n📊 IMPORT READINESS SUMMARY")
+    if not all(ready):
         print("⚠️  ISSUES DETECTED - REVIEW BEFORE IMPORT")
         print("See README-Consolidation.md for regeneration and verification steps.")
         return 1
@@ -128,12 +140,9 @@ def main() -> int:
     print(
         "Format check only: review the generators' skipped-rule warnings before importing."
     )
-    print(f"  1. Import {denylist_path.name} as a custom filter")
-    print(
-        f"  2. Import {allowlist_path.name} in General → Edit Allowlist for website exclusions"
-    )
-    print("     Website exclusions do not exempt third-party request destinations.")
-    print("  3. Test your configuration")
+    for name, _, guidance in selected_files:
+        print(f"  • Import {name} {guidance}")
+    print("  • Test your configuration")
     return 0
 
 

@@ -21,6 +21,8 @@ Report input exclusions separately from format verification; neither a valid
 file nor an accurate count guarantees policy equivalence.
 Distinguish website-level exclusions from request-destination exceptions;
 valid files can still implement different policies.
+Let users explicitly select the import files to verify so optional outputs do
+not block verification of required files.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

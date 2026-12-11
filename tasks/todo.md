@@ -31,6 +31,8 @@ used to generate rules without changing the output formats or vendored snapshots
       address CodeScene's module-level complexity finding.
 - [x] Clarify that macOS website exclusions are not destination bypass rules
       and do not override the Custom Filter for third-party requests.
+- [x] Allow strict Custom Filter-only verification when website exclusions are
+      not being imported, and correct false-positive troubleshooting.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
