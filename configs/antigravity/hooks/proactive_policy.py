@@ -54,7 +54,7 @@ READ_ONLY_COMMANDS = frozenset(
     }
 )
 WORKTREE_HELPER_ACTIONS = frozenset(
-    {"preflight", "prepare", "check-collisions", "verify"}
+    {"preflight", "prepare", "check-collisions", "check-throttle", "verify"}
 )
 GH_API_WRITE_OPTIONS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
 GH_API_SHORT_OPTS = frozenset({"-X", "--method", "-f", "-F"})
@@ -156,25 +156,26 @@ def _is_under_dev_root(path: Path) -> bool:
 
 def check_file_target(value: str, is_proactive: bool, cwd: Path | None) -> str | None:
     path = as_path(value, cwd)
-    if _targets_sentinel(value, path) and not _has_valid_sentinel_lease(path):
+    if _needs_sentinel_lease(value, path):
         return SENTINEL_DENIAL
-    if is_proactive and path is not None and _is_under_dev_root(path):
+    if _is_proactive_checkout(path, is_proactive):
         return PRIMARY_DENIAL
     return None
+
+
+def _needs_sentinel_lease(value: str, path: Path | None) -> bool:
+    return _targets_sentinel(value, path) and not _has_valid_sentinel_lease(path)
+
+
+def _is_proactive_checkout(path: Path | None, is_proactive: bool) -> bool:
+    if path is None or not is_proactive:
+        return False
+    return _is_under_dev_root(path)
 
 
 def _targets_sentinel(value: str, path: Path | None) -> bool:
     return _is_sentinel_path(Path(value)) or (
         path is not None and _is_sentinel_path(path.resolve())
-    )
-
-
-def _iter_git_invocations(commands: list[ShellCommand]) -> Iterator[list[str]]:
-    """Extract Git argv after shell and prefix wrappers have been unwrapped."""
-    return (
-        command.argv[1:]
-        for command in commands
-        if command.argv and os.path.basename(command.argv[0]) == "git"
     )
 
 
@@ -310,20 +311,25 @@ def _embedded_path_denial(value: str, is_proactive: bool) -> str | None:
 
 def _shell_target_denial(command: ShellCommand, is_proactive: bool) -> str | None:
     argv, cwd, outputs = command
-    for target in outputs:
-        if reason := check_file_target(target, is_proactive, cwd):
-            return reason
+    if outputs:
+        return _first_denial(
+            check_file_target(target, is_proactive, cwd) for target in outputs
+        )
     if not argv:
         return None
-
     name = os.path.basename(argv[0])
     if _is_read_only(argv, name):
         return None
-    if name == "git":
-        cwd = _git_cwd(argv[1:], cwd)
-    if is_proactive and cwd is not None and _is_under_dev_root(cwd):
+    return _shell_mutation_denial(argv, name, cwd, is_proactive)
+
+
+def _shell_mutation_denial(
+    argv: list[str], name: str, cwd: Path | None, is_proactive: bool
+) -> str | None:
+    effective_cwd = _git_cwd(argv[1:], cwd) if name == "git" else cwd
+    if _is_proactive_checkout(effective_cwd, is_proactive):
         return PRIMARY_DENIAL
-    return _shell_operand_denial(argv, cwd, is_proactive)
+    return _shell_operand_denial(argv, effective_cwd, is_proactive)
 
 
 def _shell_operand_denial(
@@ -340,15 +346,17 @@ def _shell_operand_denial(
 
 
 def _is_gh_api_read_only(args: list[str]) -> bool:
-    for idx, token in enumerate(args):
-        opt, value = option_pair(token, GH_API_SHORT_OPTS)
-        if opt in GH_API_WRITE_OPTIONS:
-            return False
-        if opt in {"-X", "--method"}:
-            method = value or next(iter(args[idx + 1 :]), "")
-            if method.upper() not in {"GET", "HEAD"}:
-                return False
-    return True
+    return not any(_is_gh_write_option(args, idx) for idx in range(len(args)))
+
+
+def _is_gh_write_option(args: list[str], idx: int) -> bool:
+    opt, value = option_pair(args[idx], GH_API_SHORT_OPTS)
+    if opt in GH_API_WRITE_OPTIONS:
+        return True
+    if opt not in {"-X", "--method"}:
+        return False
+    method = value or next(iter(args[idx + 1 :]), "")
+    return method.upper() not in {"GET", "HEAD"}
 
 
 def _is_draft_pr(args: list[str]) -> bool:
@@ -428,29 +436,38 @@ def evaluate_run_command(
     cmd: str, policy: SessionPolicy, cwd: Path | None = None
 ) -> str | None:
     """Check each executable and each mutation target, never running shell text."""
-    commands = list(iter_shell_commands(cmd, cwd))
-    for command in commands:
-        if reason := _shell_target_denial(command, policy.is_proactive):
-            return reason
-        argv = command.argv
-        if (
-            argv
-            and os.path.basename(argv[0]) == "gh"
-            and (reason := _evaluate_gh_command(argv[1:], policy))
-        ):
-            return reason
-    for git_args in _iter_git_invocations(commands):
-        if reason := _evaluate_git_command(git_args, policy):
-            return reason
-    return None
+    return _first_denial(
+        _command_denial(command, policy) for command in iter_shell_commands(cmd, cwd)
+    )
+
+
+def _first_denial(reasons: Iterator[str | None]) -> str | None:
+    return next(filter(None, reasons), None)
+
+
+def _command_denial(command: ShellCommand, policy: SessionPolicy) -> str | None:
+    if reason := _shell_target_denial(command, policy.is_proactive):
+        return reason
+    if not command.argv:
+        return None
+    executable, *args = command.argv
+    evaluate = GIT_AND_GH_EVALUATORS.get(os.path.basename(executable))
+    return evaluate(args, policy) if evaluate else None
 
 
 def _evaluate_git_command(args: list[str], policy: SessionPolicy) -> str | None:
     if _is_force_push_to_protected(args):
         return "Blocked force-push or +refspec push to protected branch."
-    if policy.is_proactive and not policy.can_publish_drafts and _is_git_push(args):
+    if _is_local_only(policy) and _is_git_push(args):
         return LOCAL_ONLY_DENIAL
     return None
+
+
+def _is_local_only(policy: SessionPolicy) -> bool:
+    return policy.is_proactive and not policy.can_publish_drafts
+
+
+GIT_AND_GH_EVALUATORS = {"git": _evaluate_git_command, "gh": _evaluate_gh_command}
 
 
 def reject_json_constant(_: str) -> Any:

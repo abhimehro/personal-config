@@ -11,6 +11,9 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
   directories across branches, and deny unlisted GitHub mutations.
 - [x] Split the lexer and policy, and verify deployment with both modules
   and explicit denial when a module is missing.
+- [x] Cover the scheduled throttle invocation and read-first session tracking.
+- [x] Flatten the remaining CodeScene findings and separate CLI deploy tests
+  from guard policy tests.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

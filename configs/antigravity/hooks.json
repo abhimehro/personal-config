@@ -18,7 +18,7 @@
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "run_command|write_file|edit_file|multi_edit_file|replace_file_content",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",

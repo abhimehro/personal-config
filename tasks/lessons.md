@@ -8,6 +8,8 @@
   previous directory as a possibility across branches and pipelines.
 - A local-only policy should allow known read-only CLI operations, rather than
   grow a list of known remote mutations.
+- Test the exact scheduled helper invocations and a read-first conversation:
+  discovering the sweep must not depend on the first tool mutating state.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

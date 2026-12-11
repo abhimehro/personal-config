@@ -21,6 +21,8 @@ PREFIX_VALUE_OPTIONS = {
 }
 PREFIX_DIRECTORY_OPTIONS = {"env": {"--chdir", "-C"}, "sudo": {"--chdir", "-D"}}
 MAX_CWD_STATES = 16
+HOME_PREFIX = re.compile(r"(?:~|\$HOME|\$\{HOME\})(?=/|$)")
+SHELL_C_OPTION = re.compile(r"-[^-]*c[^-]*")
 SHELL_COMMAND_PREFIXES = frozenset(
     {"if", "elif", "then", "while", "until", "do", "else", "{", "!"}
 )
@@ -39,10 +41,8 @@ def home_dir() -> Path:
 def as_path(value: str, cwd: Path | None = None) -> Path | None:
     """Resolve literal shell home prefixes and anchor known relative paths."""
     value = value.removeprefix("file://")
-    for prefix in ("~", "$HOME", "${HOME}"):
-        if value == prefix or value.startswith(prefix + "/"):
-            value = str(home_dir()) + value[len(prefix) :]
-            break
+    if prefix := HOME_PREFIX.match(value):
+        value = str(home_dir()) + value[prefix.end() :]
     path = Path(value)
     if path.is_absolute():
         return path
@@ -60,11 +60,10 @@ def consume_option(
     argv: list[str], idx: int, value_options: frozenset[str]
 ) -> tuple[int, str, str]:
     token = argv[idx]
+    if token in value_options and idx + 1 < len(argv):
+        return idx + 2, token, argv[idx + 1]
     opt, value = option_pair(token, value_options)
-    idx += 1
-    if opt in value_options and token == opt and idx < len(argv):
-        return idx + 1, opt, argv[idx]
-    return idx, opt, value
+    return idx + 1, opt, value
 
 
 def _prefix_argv(argv: list[str], cwd: Path | None) -> tuple[list[str], Path | None]:
@@ -102,11 +101,15 @@ def _unwrap_prefix(
 def find_shell_command_arg(argv: list[str]) -> str | None:
     """Extract the inline script after a shell -c flag or short option cluster."""
     for idx, token in enumerate(argv[1:-1], start=1):
-        if token == "--" or not token.startswith("-"):
+        if not _is_shell_flag(token):
             break
-        if not token.startswith("--") and "c" in token[1:]:
+        if SHELL_C_OPTION.fullmatch(token):
             return argv[idx + 1]
     return None
+
+
+def _is_shell_flag(token: str) -> bool:
+    return token.startswith("-") and token != "--"
 
 
 # Keep shell operators distinct from their quoted equivalents. Word scanning
@@ -160,22 +163,22 @@ class ShellLexer:
     def _word(self, *, quoted: bool = False) -> tuple[str, list[str]]:
         parts: list[str] = []
         scripts: list[str] = []
-        pattern = DOUBLE_QUOTED if quoted else UNQUOTED
-        while self.pos < len(self.source):
-            chunk = pattern.match(self.source, self.pos)
-            if chunk:
-                parts.append(chunk[0])
-                self.pos = chunk.end()
-            elif script := self._substitution():
-                parts.append("$SUBSTITUTION")
-                scripts.append(script)
-            elif not quoted and self.source[self.pos] == '"':
-                inner, nested = self._double_quote()
-                parts.append(inner)
-                scripts.extend(nested)
-            else:
-                break
+        while part := self._word_part(quoted):
+            raw, nested = part
+            parts.append(raw)
+            scripts.extend(nested)
         return "".join(parts), scripts
+
+    def _word_part(self, quoted: bool) -> tuple[str, list[str]] | None:
+        pattern = DOUBLE_QUOTED if quoted else UNQUOTED
+        if chunk := pattern.match(self.source, self.pos):
+            self.pos = chunk.end()
+            return chunk[0], []
+        if script := self._substitution():
+            return "$SUBSTITUTION", [script]
+        if not quoted and self.source.startswith('"', self.pos):
+            return self._double_quote()
+        return None
 
     def _double_quote(self) -> tuple[str, list[str]]:
         self.pos += 1
@@ -268,25 +271,31 @@ def _writes_redirect(redirect: str, value: str) -> bool:
 
 
 def _shell_segments(cmd: str) -> Iterator[Segment]:
-    argv: list[str] = []
-    outputs: list[str] = []
-    scripts: list[str] = []
+    segment = Segment([], [], [], "")
     redirect = ""
     for token in ShellLexer(cmd).tokens():
         if token.kind == "separator":
-            yield Segment(argv, outputs, scripts, token.text)
-            argv, outputs, scripts, redirect = [], [], [], ""
+            yield Segment(segment.argv, segment.outputs, segment.scripts, token.text)
+            segment, redirect = Segment([], [], [], ""), ""
             continue
-        scripts.extend(token.scripts)
-        if token.kind == "redirect":
-            redirect = token.text
-        elif redirect and token.kind == "word":
-            if _writes_redirect(redirect, token.text):
-                outputs.append(token.text)
-            redirect = ""
-        else:
-            argv.append(token.text)
-    yield Segment(argv, outputs, scripts, "")
+        redirect = _add_segment_token(segment, token, redirect)
+    yield segment
+
+
+def _add_segment_token(segment: Segment, token: Token, redirect: str) -> str:
+    segment.scripts.extend(token.scripts)
+    if token.kind == "redirect":
+        return token.text
+    if redirect and token.kind == "word":
+        return _record_redirect(segment.outputs, redirect, token.text)
+    segment.argv.append(token.text)
+    return redirect
+
+
+def _record_redirect(outputs: list[str], redirect: str, target: str) -> str:
+    if _writes_redirect(redirect, target):
+        outputs.append(target)
+    return ""
 
 
 def _commands_at_cwd(segment: Segment, cwd: Path | None) -> Iterator[ShellCommand]:
@@ -332,9 +341,13 @@ def _and_chain_after(
 ) -> set[Path | None]:
     if segment.separator != "&&":
         return set()
-    if chain or (index == 0 and segment.argv[:1] == ["cd"]):
+    if chain or _starts_with_cd(index, segment):
         return chain | changed
     return set()
+
+
+def _starts_with_cd(index: int, segment: Segment) -> bool:
+    return index == 0 and segment.argv[:1] == ["cd"]
 
 
 def iter_shell_commands(cmd: str, cwd: Path | None = None) -> Iterator[ShellCommand]:

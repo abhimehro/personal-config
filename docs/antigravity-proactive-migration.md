@@ -52,7 +52,9 @@ decisions record — is in
   checkouts under `$HOME/dev/` during sweep sessions, block unmerged
   `.jules/sentinel.md` writes without a verified post-merge lease, and block
   remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
-  payloads are denied before dispatch. The guard checks direct file edits and
+  payloads are denied before dispatch. Valid read calls also record sweep
+  context so later turns stay guarded when the prompt marker is gone.
+  The guard checks direct file edits and
   shell write targets against `$HOME/dev` (including relative targets resolved
   from the tool's possible working directories). Shell substitutions are
   checked as commands rather than treated as quoted text. Shell inspection

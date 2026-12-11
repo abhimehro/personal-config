@@ -220,17 +220,19 @@ def _verify_session_metadata(payload: dict[str, Any]) -> None:
 
 def verify_tool_payload(payload: Any) -> tuple[str, dict[str, Any]]:
     """Validate the envelope and guard-relevant metadata before dispatch."""
-    if not isinstance(payload, dict):
-        raise TypeError("expected PreToolUse object")
-    _verify_session_metadata(payload)
-    tool = payload.get("toolCall")
-    if not isinstance(tool, dict):
-        raise TypeError("expected toolCall object")
+    envelope = _checked_object(payload)
+    _verify_session_metadata(envelope)
+    tool = _checked_object(envelope.get("toolCall"))
     name = _checked_string(tool.get("name"))
-    args = tool.get("args")
-    if not name or name != name.strip() or not isinstance(args, dict):
-        raise ValueError("invalid toolCall name or args")
-    return name, args
+    if not name or name != name.strip():
+        raise ValueError("invalid toolCall name")
+    return name, _checked_object(tool.get("args"))
+
+
+def _checked_object(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise TypeError("expected a JSON object")
+    return value
 
 
 def _hook_cwd(payload: dict[str, Any]) -> Path | None:
@@ -244,21 +246,32 @@ def handle_tool_call(
     payload: dict[str, Any], tool_name: str, args: dict[str, Any]
 ) -> str | None:
     """Dispatch only validated tool calls; a missing guarded operand is invalid."""
-    cwd = _hook_cwd(payload)
+    cwd = _tool_cwd(payload, tool_name, args)
+    # A read-only tool can be the first event in a sweep. Record its context
+    # before dispatch so the guard remembers the session on subsequent turns.
+    session = _session_policy(payload, cwd)
     if tool_name in FILE_TOOLS:
         target = _extract_arg_str(args, FILE_PATH_KEYS)
         if not target.strip():
             raise ValueError("missing file target")
-        return policy.check_file_target(
-            target, _session_policy(payload).is_proactive, cwd
-        )
+        return policy.check_file_target(target, session.is_proactive, cwd)
     if tool_name == "run_command":
-        return _handle_run_command(payload, args, cwd)
+        return _handle_run_command(args, session, cwd)
     return None
 
 
+def _tool_cwd(
+    payload: dict[str, Any], tool_name: str, args: dict[str, Any]
+) -> Path | None:
+    cwd = _hook_cwd(payload)
+    if tool_name != "run_command":
+        return cwd
+    override = _extract_arg_str(args, COMMAND_CWD_KEYS)
+    return as_path(override, cwd) if override else cwd
+
+
 def _handle_run_command(
-    payload: dict[str, Any], args: dict[str, Any], cwd: Path | None
+    args: dict[str, Any], session: policy.SessionPolicy, cwd: Path | None
 ) -> str | None:
     cmd = _extract_arg_str(args, COMMAND_KEYS)
     if not cmd.strip():
@@ -266,10 +279,6 @@ def _handle_run_command(
     bypass = args.get("BypassSandbox", False)
     if not isinstance(bypass, bool):
         raise TypeError("BypassSandbox must be a boolean")
-    override_cwd = _extract_arg_str(args, COMMAND_CWD_KEYS)
-    if override_cwd:
-        cwd = as_path(override_cwd, cwd)
-    session = _session_policy(payload, cwd)
     if session.is_proactive and bypass:
         return "The sandbox must remain enabled for proactive shell commands."
     return policy.evaluate_run_command(cmd, session, cwd)
