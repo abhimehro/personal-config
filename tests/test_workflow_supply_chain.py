@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -103,6 +104,28 @@ def _run_release_smoke(tool: str, member: str, url: str, extension: str) -> str:
 
 
 class TestWorkflowSupplyChain(unittest.TestCase):
+    def test_published_recap_tools_are_locked_with_registry_integrity(self) -> None:
+        tools = GITHUB / "recap-tools"
+        manifest = json.loads((tools / "package.json").read_text(encoding="utf-8"))
+        lock = json.loads((tools / "package-lock.json").read_text(encoding="utf-8"))
+        packages = lock["packages"]
+        self.assertEqual(packages[""]["dependencies"], manifest["dependencies"])
+        for name, version in manifest["dependencies"].items():
+            self.assertRegex(version, r"^\d+\.\d+\.\d+(?:-linux-x64)?$")
+            self.assertEqual(packages[f"node_modules/{name}"]["version"], version)
+        for path, package in packages.items():
+            if not path:
+                continue
+            self.assertTrue(package["resolved"].startswith("https://registry.npmjs.org/"))
+            self.assertRegex(package["integrity"], r"^sha512-[A-Za-z0-9+/]{86}==$")
+
+    def test_visual_recap_uses_trusted_package_lock(self) -> None:
+        workflow = (GITHUB / "workflows/pr-visual-recap.yml").read_text(encoding="utf-8")
+        self.assertIn('trusted_ref="refs/remotes/origin/$DEFAULT_BRANCH"', workflow)
+        self.assertIn('git show "$trusted_sha:.github/recap-tools/$manifest"', workflow)
+        self.assertIn("npm ci --ignore-scripts", workflow)
+        self.assertNotRegex(workflow, r"\bnpx\b|\bnpm (?:install|view)\b")
+
     def test_artifact_uploads_set_retention(self) -> None:
         for path in sorted((GITHUB / "workflows").glob("*.yml")):
             for step in _artifact_upload_steps(path):

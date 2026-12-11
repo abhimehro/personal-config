@@ -238,6 +238,9 @@ jobs:
       VISUAL_RECAP_REASONING: ${{ vars.VISUAL_RECAP_REASONING }}
       VISUAL_RECAP_SKILL_SOURCE: ${{ vars.VISUAL_RECAP_SKILL_SOURCE || 'auto' }}
       VISUAL_RECAP_SECRET_SCAN: ${{ vars.VISUAL_RECAP_SECRET_SCAN || 'high-confidence' }}
+      # Use the reviewed package pins for the whole run.
+      DISABLE_UPDATES: "1"
+      OPENCODE_DISABLE_AUTOUPDATE: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -273,11 +276,6 @@ jobs:
       # published package once. Never execute PR-head recap CLI code.
       - name: Resolve recap CLI
         id: cli
-        env:
-          # Optional: pin @agent-native/recap-cli (e.g. "0.4.7"). Defaults to
-          # "latest" when unset. Set via repository variable RECAP_CLI_VERSION.
-          # Do not pin @agent-native/core versions here (Lesson 0eh).
-          RECAP_CLI_VERSION: ${{ vars.RECAP_CLI_VERSION || 'latest' }}
         run: |
           if [ "$GITHUB_REPOSITORY" = "BuilderIO/agent-native" ] && [ -f packages/core/src/cli/index.ts ]; then
             echo "local=true" >> "$GITHUB_OUTPUT"
@@ -298,8 +296,33 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "22"
+          node-version: ">=22.22.0 <23"
           cache: ${{ steps.cli.outputs.local == 'true' && 'pnpm' || '' }}
+
+      - name: Install pinned recap tools
+        id: tools
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # SECURITY: The PR head and a non-default target branch can both be
+          # contributor-controlled. Read the manifests from the default branch.
+          trusted_ref="refs/remotes/origin/$DEFAULT_BRANCH"
+          git check-ref-format "$trusted_ref"
+          trusted_sha="$(git rev-parse --verify "$trusted_ref^{commit}")"
+          tools_dir="$(mktemp -d "$RUNNER_TEMP/recap-tools.XXXXXX")"
+          for manifest in package.json package-lock.json; do
+            git show "$trusted_sha:.github/recap-tools/$manifest" > "$tools_dir/$manifest"
+          done
+          cd "$tools_dir"
+          npm ci --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org
+          modules="$tools_dir/node_modules"
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+          {
+            echo "CLAUDE_BIN=$modules/@anthropic-ai/claude-code-linux-x64/claude"
+            echo "CODEX_BIN=$modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"
+            echo "OPENCODE_BIN=$modules/opencode-linux-x64/bin/opencode"
+          } >> "$GITHUB_ENV"
 
       - name: Install trusted workspace recap CLI
         if: steps.cli.outputs.local == 'true'
@@ -308,37 +331,17 @@ jobs:
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts
           echo "RECAP_CLI=$PWD/node_modules/.bin/tsx $PWD/packages/core/src/cli/index.ts" >> "$GITHUB_ENV"
-          echo "RECAP_PLAYWRIGHT=$PWD/node_modules/.bin/playwright" >> "$GITHUB_ENV"
 
-      - name: Install published recap CLI
+      - name: Use pinned published recap CLI
         if: steps.cli.outputs.local != 'true'
         env:
-          # Pins @agent-native/recap-cli (NOT @agent-native/core). Core's
-          # published bin falls back to spawn("tsx") when npm extract makes
-          # src/ newer than dist/ — and tsx is not on PATH → ENOENT (Lesson 0eh).
-          RECAP_CLI_VERSION: ${{ vars.RECAP_CLI_VERSION || 'latest' }}
+          RECAP_MODULES: ${{ steps.tools.outputs.modules }}
         run: |
           set -euo pipefail
-          VERSION="$RECAP_CLI_VERSION"
-          if [ "$VERSION" = "latest" ]; then
-            VERSION="$(npm view @agent-native/recap-cli@latest version)"
-          fi
-          for attempt in 1 2 3; do
-            # DEPENDENCY: @agent-native/recap-cli — lightweight built CLI for
-            # PR visual recap (dist/cli.js). Do not substitute @agent-native/core.
-            if npm install --prefix "$RUNNER_TEMP/recap-cli" --no-audit --no-fund "@agent-native/recap-cli@$VERSION"; then
-              break
-            fi
-            if [ "$attempt" = "3" ]; then exit 1; fi
-            sleep $((attempt * 10))
-          done
-          RECAP_BIN_DIR="$RUNNER_TEMP/recap-cli/node_modules/.bin"
-          test -x "$RECAP_BIN_DIR/agent-native"
-          # Smoke: fail the job early if the binary cannot start (avoids opaque
-          # collect-diff failures later).
-          "$RECAP_BIN_DIR/agent-native" recap --help >/dev/null
-          echo "RECAP_CLI=$RECAP_BIN_DIR/agent-native" >> "$GITHUB_ENV"
-          echo "RECAP_PLAYWRIGHT=$RECAP_BIN_DIR/playwright" >> "$GITHUB_ENV"
+          # The published recap CLI is built; @agent-native/core can fall back to source.
+          recap_cli="$RECAP_MODULES/.bin/agent-native-recap"
+          "$recap_cli" recap --help >/dev/null
+          echo "RECAP_CLI=$recap_cli" >> "$GITHUB_ENV"
 
       - name: Start visual recap check
         id: recap_check
@@ -502,22 +505,6 @@ jobs:
           echo "model=${MODEL}" >> "$GITHUB_OUTPUT"
           echo "Using OpenCode model: ${MODEL}"
 
-      - name: Install OpenCode
-        if: needs.gate.outputs.agent == 'opencode' && steps.diff.outputs.tiny != 'true' && steps.scan.outputs.suppressed != 'true'
-        run: |
-          set -euo pipefail
-          # DEPENDENCY: opencode-ai@1.18.3 — headless agent CLI (same stack as
-          # CodeScene PR refactoring) — pinned 2026-07-17
-          for attempt in 1 2 3; do
-            if npm install --prefix "$RUNNER_TEMP/opencode" --no-audit --no-fund "opencode-ai@1.18.3"; then
-              break
-            fi
-            if [ "$attempt" = "3" ]; then exit 1; fi
-            sleep $((attempt * 5))
-          done
-          echo "OPENCODE_BIN=${{ runner.temp }}/opencode/node_modules/.bin/opencode" >> "$GITHUB_ENV"
-          "${{ runner.temp }}/opencode/node_modules/.bin/opencode" --version
-
       - name: Configure OpenCode auth
         if: needs.gate.outputs.agent == 'opencode' && steps.diff.outputs.tiny != 'true' && steps.scan.outputs.suppressed != 'true'
         env:
@@ -644,7 +631,7 @@ jobs:
           rm -f recap-source.json recap-url.txt recap-url-reason.txt claude-result.json claude-stderr.log
           run_claude() {
             set +e
-            npx -y @anthropic-ai/claude-code@2 "${CLAUDE_ARGS[@]}" > claude-result.json 2> claude-stderr.log
+            "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}" > claude-result.json 2> claude-stderr.log
             CLAUDE_STATUS="$?"
             set -e
             echo "$CLAUDE_STATUS" > claude-exit-code.txt
@@ -669,7 +656,7 @@ jobs:
           set -uo pipefail
           # `codex login` writes ~/.codex/auth.json (the bare env var is dropped on
           # the gpt-5.5 wss transport); stdin keeps the key out of process args.
-          printenv OPENAI_API_KEY | npx -y @openai/codex@0 login --with-api-key || true
+          printenv OPENAI_API_KEY | "$CODEX_BIN" login --with-api-key || true
           # The runner is itself an ephemeral sandbox; bypass Codex's own sandbox
           # (bubblewrap can't init here) and approval gate (cancels the MCP write).
           CODEX_ARGS=(exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check)
@@ -684,7 +671,7 @@ jobs:
           rm -f recap-source.json recap-url.txt recap-url-reason.txt codex-events.jsonl codex-stderr.log
           run_codex() {
             set +e
-            npx -y @openai/codex@0 "${CODEX_ARGS[@]}" --json "$(cat recap-prompt.md)" 2> codex-stderr.log | tee codex-events.jsonl
+            "$CODEX_BIN" "${CODEX_ARGS[@]}" --json "$(cat recap-prompt.md)" 2> codex-stderr.log | tee codex-events.jsonl
             CODEX_STATUS="${PIPESTATUS[0]}"
             set -e
             echo "$CODEX_STATUS" > codex-exit-code.txt
@@ -1026,7 +1013,7 @@ jobs:
           if [ -n "${VISUAL_RECAP_MODEL:-}" ]; then CLAUDE_ARGS+=(--model "$VISUAL_RECAP_MODEL"); fi
           rm -f claude-repair-result.json claude-repair-stderr.log
           set +e
-          npx -y @anthropic-ai/claude-code@2 "${CLAUDE_ARGS[@]}" > claude-repair-result.json 2> claude-repair-stderr.log
+          "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}" > claude-repair-result.json 2> claude-repair-stderr.log
           CLAUDE_REPAIR_STATUS="$?"
           set -e
           echo "$CLAUDE_REPAIR_STATUS" > claude-repair-exit-code.txt
@@ -1041,7 +1028,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           set -uo pipefail
-          printenv OPENAI_API_KEY | npx -y @openai/codex@0 login --with-api-key || true
+          printenv OPENAI_API_KEY | "$CODEX_BIN" login --with-api-key || true
           CODEX_ARGS=(exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check)
           if [ -n "${VISUAL_RECAP_MODEL:-}" ]; then CODEX_ARGS+=(--model "$VISUAL_RECAP_MODEL"); fi
           case "${VISUAL_RECAP_REASONING:-}" in
@@ -1052,7 +1039,7 @@ jobs:
           esac
           rm -f codex-repair-events.jsonl codex-repair-stderr.log
           set +e
-          npx -y @openai/codex@0 "${CODEX_ARGS[@]}" --json "$(cat recap-repair-prompt.md)" 2> codex-repair-stderr.log | tee codex-repair-events.jsonl
+          "$CODEX_BIN" "${CODEX_ARGS[@]}" --json "$(cat recap-repair-prompt.md)" 2> codex-repair-stderr.log | tee codex-repair-events.jsonl
           CODEX_REPAIR_STATUS="${PIPESTATUS[0]}"
           set -e
           echo "$CODEX_REPAIR_STATUS" > codex-repair-exit-code.txt
@@ -1254,13 +1241,6 @@ jobs:
           if [ "$RECAP_AGENT" = "opencode" ]; then RESULT=opencode-events.jsonl; fi
           if [ -f "$RESULT" ]; then $RECAP_CLI recap usage --plan-url "$PLAN_URL" --agent "$RECAP_AGENT" --result-file "$RESULT" --model "${VISUAL_RECAP_MODEL:-}" --app-url "$PLAN_RECAP_APP_URL" --token "$PLAN_RECAP_TOKEN" || true; fi
 
-      - name: Cache Playwright browsers
-        if: steps.url.outputs.ok == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1-${{ runner.os }}
-
       - name: Screenshot + upload
         id: shot
         if: steps.url.outputs.ok == 'true'
@@ -1268,15 +1248,11 @@ jobs:
         env:
           # recap-url.txt is untrusted agent output; pass via env, never ${{ }}.
           PLAN_URL: ${{ steps.url.outputs.plan_url }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/recap-browser
         run: |
           set -uo pipefail
-          if [ -n "${RECAP_PLAYWRIGHT:-}" ] && [ -x "$RECAP_PLAYWRIGHT" ]; then
-            "$RECAP_PLAYWRIGHT" install --with-deps chromium || true
-          elif command -v pnpm >/dev/null 2>&1; then
-            pnpm exec playwright install --with-deps chromium 2>/dev/null || npx -y playwright@1 install --with-deps chromium || true
-          else
-            npx -y playwright@1 install --with-deps chromium || true
-          fi
+          # The pinned recap CLI falls back to runner-provided Chrome. Do not
+          # restore or download an executable browser in this privileged job.
           LIGHT_SHOT_JSON="$($RECAP_CLI recap shot --url "$PLAN_URL" --token "$PLAN_RECAP_TOKEN" --app-url "$PLAN_RECAP_APP_URL" --out recap.png --theme light || echo '{}')"
           DARK_SHOT_JSON="$($RECAP_CLI recap shot --url "$PLAN_URL" --token "$PLAN_RECAP_TOKEN" --app-url "$PLAN_RECAP_APP_URL" --out recap-dark.png --theme dark || echo '{}')"
           for SHOT_LABEL in light dark; do
