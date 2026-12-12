@@ -73,6 +73,20 @@ _DEPENDABOT_EXEMPT = {
     "workflows_and_permissions",
     "lockfiles_and_major_dependencies",
 }
+_LOCKFILE_ROUTINE_EXEMPT = frozenset({"lockfiles_and_major_dependencies"})
+_GHSA_CVE_RE = re.compile(
+    r"\b(GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}|CVE-\d{4}-\d+)\b",
+    re.IGNORECASE,
+)
+_LOCKFILE_NAME_LINE_RE = re.compile(r'^[+-]\s*name = "([^"]+)"')
+# Manifests share the lockfile taxonomy class but are not lockfile-only routine lanes.
+_PURE_LOCKFILE_PATH_RE = re.compile(
+    r"(^|/)("
+    r"package-lock\.json|yarn\.lock|pnpm-lock\.ya?ml|uv\.lock|poetry\.lock|"
+    r"Pipfile\.lock|Gemfile\.lock|go\.sum|Cargo\.lock|composer\.lock|renv\.lock"
+    r")$",
+    re.IGNORECASE,
+)
 # Owners whose holds must never be rewritten by an unattended evaluator,
 # matching the unblock router's blocked-owner set.
 _BLOCKED_OWNERS = frozenset({"human", "stage2", "stage3"})
@@ -377,6 +391,66 @@ def _bump_levels(text: str) -> set[str]:
     return levels
 
 
+def lockfile_diff_risks(
+    diff_text: str | None, title: str | None = None
+) -> set[str]:
+    """Return substantive lockfile risks: major, net_new, advisory.
+
+    Minor/patch bumps and checksum-only refreshes return an empty set unless
+    the diff or title flags CVE/GHSA identifiers or adds packages without
+    removals.
+    """
+    risks: set[str] = set()
+    text = diff_text or ""
+    if _GHSA_CVE_RE.search(text) or _GHSA_CVE_RE.search(title or ""):
+        risks.add("advisory")
+    levels = _bump_levels(text) | _bump_levels(title or "")
+    if "major" in levels:
+        risks.add("major")
+    added: set[str] = set()
+    removed: set[str] = set()
+    for line in text.splitlines():
+        match = _LOCKFILE_NAME_LINE_RE.match(line.strip())
+        if not match:
+            continue
+        name = match.group(1)
+        if line.startswith("+"):
+            added.add(name)
+        elif line.startswith("-"):
+            removed.add(name)
+    if added - removed:
+        risks.add("net_new")
+    return risks
+
+
+def _lockfile_lane_evidence_ready(evidence: GuardrailEvidence | None) -> bool:
+    """Shared mergeability, checks, and diff requirements for lockfile lanes."""
+    if evidence is None:
+        return False
+    if evidence.required_checks_green is not True or evidence.mergeable is not True:
+        return False
+    return not evidence.diff_fetch_failed and evidence.diff_text is not None
+
+
+def lockfile_routine_eligible(
+    item: dict[str, Any], evidence: GuardrailEvidence | None
+) -> bool:
+    """Return whether a non-Dependabot lockfile-only bump is routine-eligible.
+
+    Pure lockfile paths with green checks, a fetched diff, and no net-new
+    packages, major bumps, or flagged advisories in the diff qualify.
+    """
+    if _is_dependabot(item):
+        return False
+    paths = item.get("changed_paths")
+    if not isinstance(paths, list) or not _only_lockfile_paths(paths):
+        return False
+    if not _lockfile_lane_evidence_ready(evidence):
+        return False
+    assert evidence is not None  # narrowed by _lockfile_lane_evidence_ready
+    return not lockfile_diff_risks(evidence.diff_text, evidence.title)
+
+
 def resolved_bump(title: str | None, diff_text: str | None) -> str | None:
     """Return a resolved minor or patch bump from title or diff text, else None.
 
@@ -419,13 +493,10 @@ def _only_workflow_paths(paths: Sequence[str]) -> bool:
 
 
 def _only_lockfile_paths(paths: Sequence[str]) -> bool:
-    """Return whether every path is only the lockfile taxonomy class."""
+    """Return whether every path is a pure lock artifact (not a manifest)."""
     if not paths:
         return False
-    for path in paths:
-        if classify_path(path) != {"lockfiles_and_major_dependencies"}:
-            return False
-    return True
+    return all(_PURE_LOCKFILE_PATH_RE.search(path) for path in paths)
 
 
 def permissions_block_changed(diff_text: str) -> bool:
@@ -512,12 +583,13 @@ def dependabot_routine_eligible(
     if workflows == lockfiles:
         # Neither lane, or both at once. Mixed diffs stay held.
         return False
-    if evidence.required_checks_green is not True or evidence.mergeable is not True:
+    if not _lockfile_lane_evidence_ready(evidence):
         return False
-    if evidence.diff_fetch_failed or evidence.diff_text is None:
-        return False
+    assert evidence is not None
     bump = resolved_bump(evidence.title, evidence.diff_text)
     if bump not in {"minor", "patch"}:
+        return False
+    if lockfiles and lockfile_diff_risks(evidence.diff_text, evidence.title):
         return False
     return not (
         workflows
@@ -558,6 +630,8 @@ def needs_live_evidence(item: dict[str, Any]) -> bool:
     if _is_dependabot(item) and (
         _only_workflow_paths(paths) or _only_lockfile_paths(paths)
     ):
+        return True
+    if _only_lockfile_paths(paths):
         return True
     if path_sticky:
         return False
@@ -615,6 +689,8 @@ def clearance_rule(item: dict[str, Any], patch: dict[str, Any] | None) -> str | 
         _only_workflow_paths(paths) or _only_lockfile_paths(paths)
     ):
         return "dependabot_routine"
+    if _only_lockfile_paths(paths):
+        return "lockfile_routine"
     if (
         paths
         and not (classify_item_paths(paths) - _STICKY_EXEMPT)
@@ -664,6 +740,8 @@ def evaluate_item(
     exempt: set[str] = set()
     if dependabot_routine_eligible(item, evidence):
         exempt = path_sticky & _DEPENDABOT_EXEMPT
+    elif lockfile_routine_eligible(item, evidence):
+        exempt = path_sticky & _LOCKFILE_ROUTINE_EXEMPT
     effective = (path_sticky - exempt) | signals
     fail_closed = bool(
         evidence is not None
