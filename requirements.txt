@@ -4,3 +4,14 @@ pyyaml==6.0.3
 jsonschema==4.26.0
 # DEPENDENCY: requests==2.34.2 — SSRF-safe HTTP client used by lib.safe_http — pinned 2026-09-06 (OSV-clean)
 requests==2.34.2
+
+# Transitive dependencies of jsonschema and requests.
+attrs==26.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.9.1
+typing-extensions==4.16.0
+urllib3==2.8.0

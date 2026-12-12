@@ -1,0 +1,15 @@
+# Shared application dependencies plus the existing container test tools.
+-r requirements.txt
+
+# Pytest, coverage, and JUnit XML reports.
+pytest==9.2.0
+pytest-cov==7.1.0
+unittest-xml-reporting==4.0.0
+
+# Transitive dependencies for Linux on Ubuntu 24.04 (Python 3.12).
+coverage==7.18.0
+iniconfig==2.3.1
+lxml==6.2.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0

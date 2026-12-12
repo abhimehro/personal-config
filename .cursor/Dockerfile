@@ -1,7 +1,7 @@
 # Cursor Cloud Agent base image for the multi-repo Dev Cloud workspace.
 # System packages mirror personal-config and Seatek_Analysis .devin/blueprint.yaml
 # initialize sections. Repository dependencies are installed by install script.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ARG DEBIAN_FRONTEND=noninteractive
 

@@ -148,7 +148,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install safety
-        run: pip install safety
+        run: >-
+          python -m pip install --only-binary=:all:
+          -c requirements-ci.txt safety
 
       - name: Run safety check
         run: |

@@ -1,5 +1,17 @@
 # Lessons Learned
 
+## Lesson: Validate dependency installs, not just version declarations
+
+**Pattern:** Docker build checks missed the new virtualenv install and copy
+because they did not execute Dockerfile instructions. CI version pins still
+allowed pip to select source distributions or accept an unexpected wheel.
+
+**Rule:** Pair `docker build --check` with a runtime build and smoke test.
+For pip installs in CI and Docker, require wheels. Verify artifact hashes when
+installing from a test lockfile, and check its versions against the shared
+requirements before installation. Test the real install command in a clean
+environment and confirm that a missing hash is rejected.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno
