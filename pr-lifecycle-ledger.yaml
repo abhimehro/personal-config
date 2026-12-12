@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1844
+ledger_revision: 1847
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -50828,8 +50828,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1407 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1473.'
-  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-ctrld-sync-1407 consumed by Stage 2 run 20261210 -> recovery PR #1473. After #1473 merges, #1407 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1473 is rejected, record the reason; do not re-book the same approach.'
+  safe_default: 'Leave #1407 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #1473.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-ctrld-sync-1407 consumed by
+    Stage 2 run 20261210 -> recovery PR #1473. After #1473 merges, #1407 has no unique
+    content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence.
+    If #1473 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/ctrld-sync/pull/1407
   - https://github.com/abhimehro/ctrld-sync/pull/1473
@@ -51009,8 +51013,13 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1869 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1975.'
-  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-email-security-pipeline-1869 consumed by Stage 2 run 20261210 -> recovery PR #1975. After #1975 merges, #1869 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1975 is rejected, record the reason; do not re-book the same approach.'
+  safe_default: 'Leave #1869 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #1975.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-email-security-pipeline-1869
+    consumed by Stage 2 run 20261210 -> recovery PR #1975. After #1975 merges, #1869
+    has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3
+    cooldown/evidence. If #1975 is rejected, record the reason; do not re-book the
+    same approach.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1869
   - https://github.com/abhimehro/email-security-pipeline/pull/1975
@@ -55645,10 +55654,10 @@ items:
   changed_paths:
   - .github/workflows/agentics-maintenance.yml
   guardrail_outcome: REVIEW_SECURITY
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-28
     by reconcile).'
@@ -55658,9 +55667,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-30T14:41:29Z'
+  handoffs:
+  - evt-reconcile-20261212142732-34424778
+  revision: 1
+  updated_at_utc: '2026-12-12T14:27:32Z'
   guardrail_source: path_eval
   guardrail_evidence: null
 - key: abhimehro/personal-config#2852@00940c9792323b572150ecfce05d6cde67ce5c10
@@ -56414,7 +56424,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/release-drafter.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56599,7 +56610,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1975 (Stage 2 run 20261210; consumes WI s2-20261210-email-security-pipeline-1869, recovers #1869). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1975 (Stage 2 run
+    20261210; consumes WI s2-20261210-email-security-pipeline-1869, recovers #1869).
+    Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro
+    is authoritative (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1975
   - https://github.com/abhimehro/email-security-pipeline/pull/1869
@@ -56633,7 +56647,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1473 (Stage 2 run 20261210; consumes WI s2-20261210-ctrld-sync-1407, recovers #1407). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1473 (Stage 2 run
+    20261210; consumes WI s2-20261210-ctrld-sync-1407, recovers #1407). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative
+    (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/ctrld-sync/pull/1473
   - https://github.com/abhimehro/ctrld-sync/pull/1407
@@ -56644,6 +56661,134 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-10T15:57:45Z'
+- key: abhimehro/personal-config#2884@fa7701fd3ff24511cb5dcaba3d6eb5b7dd3548b4
+  repository: abhimehro/personal-config
+  pr: 2884
+  url: https://github.com/abhimehro/personal-config/pull/2884
+  base_sha: 7eba3ed1663193044785d468bf869b7939bb975c
+  head_sha: fa7701fd3ff24511cb5dcaba3d6eb5b7dd3548b4
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-12
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2884
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-12T14:27:32Z'
+- key: abhimehro/personal-config#2885@8c37e98115f4d2999a60a73049c77c6438b203e7
+  repository: abhimehro/personal-config
+  pr: 2885
+  url: https://github.com/abhimehro/personal-config/pull/2885
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: 8c37e98115f4d2999a60a73049c77c6438b203e7
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-12
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2885
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-12T14:27:32Z'
+- key: abhimehro/personal-config#2886@a6321eddb0d4739fa24de0cd5b154ca3dc2f68de
+  repository: abhimehro/personal-config
+  pr: 2886
+  url: https://github.com/abhimehro/personal-config/pull/2886
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: a6321eddb0d4739fa24de0cd5b154ca3dc2f68de
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-12
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2886
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-12T14:27:32Z'
+- key: abhimehro/personal-config#2887@9e27c97e98a5505985856ea5ff717a6ada3401c1
+  repository: abhimehro/personal-config
+  pr: 2887
+  url: https://github.com/abhimehro/personal-config/pull/2887
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: 9e27c97e98a5505985856ea5ff717a6ada3401c1
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-12
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2887
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-12T14:27:32Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
@@ -99815,7 +99960,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261210: activate WI s2-20261210-email-security-pipeline-1869 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261210: activate WI s2-20261210-email-security-pipeline-1869
+    (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads,
+    Snyk findings comment, current diff vs origin/main).'
 - event_id: evt-s2-20261210-email-security-pipeline-1869-h
   kind: HANDOFF
   item_key: abhimehro/email-security-pipeline#1869@46bf9dce546737ae7bf530b8a38bc61897ded4c2
@@ -99834,7 +99981,17 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: WI s2-20261210-email-security-pipeline-1869 consumed. Recovery PR #1975 (non-draft; base main c564c1d1, head 0cb446b3) carries the one still-unique assertion of #1869s test_test_config_test_connections_flag_delegation as test_test_config_defaults_to_skipping_connections: main([]) -> test_imap_connections(False). The --test-connections -> True half and the help-flag test already exist on main (#1860 + test_test_config_parses_test_connections_flag), so not duplicated; test_config.py argparse not re-added; unrelated mock_stdout rename hunk omitted. kilo had no findings on #1869. Snyk comment (abhimehro) on #1869 passed; #1975 needs a current-head Snyk comment. Tests: tests/test_ui_palette.py 22 passed; mutation (always True) fails the new test; ruff findings identical to main; black clean on new code. Original #1869 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: WI s2-20261210-email-security-pipeline-1869 consumed. Recovery
+    PR #1975 (non-draft; base main c564c1d1, head 0cb446b3) carries the one still-unique
+    assertion of #1869s test_test_config_test_connections_flag_delegation as test_test_config_defaults_to_skipping_connections:
+    main([]) -> test_imap_connections(False). The --test-connections -> True half
+    and the help-flag test already exist on main (#1860 + test_test_config_parses_test_connections_flag),
+    so not duplicated; test_config.py argparse not re-added; unrelated mock_stdout
+    rename hunk omitted. kilo had no findings on #1869. Snyk comment (abhimehro) on
+    #1869 passed; #1975 needs a current-head Snyk comment. Tests: tests/test_ui_palette.py
+    22 passed; mutation (always True) fails the new test; ruff findings identical
+    to main; black clean on new code. Original #1869 stays OPEN; Stage 3 reconciles.
+    Do not close from Stage 2.'
 - event_id: evt-s2-20261210-ctrld-sync-1407-a
   kind: HANDOFF
   item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
@@ -99853,7 +100010,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261210: activate WI s2-20261210-ctrld-sync-1407 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261210: activate WI s2-20261210-ctrld-sync-1407 (attempt
+    1) after mandatory PR discussion review (description, commits, all comments/threads,
+    Snyk findings comment, current diff vs origin/main).'
 - event_id: evt-s2-20261210-ctrld-sync-1407-h
   kind: HANDOFF
   item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
@@ -99872,7 +100031,38 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: WI s2-20261210-ctrld-sync-1407 consumed. Recovery PR #1473 (non-draft; base main 69066b2a, head 1fe1e046) carries #1407s _gh_get decomposition (_check_disk_cache returning (entry, within_ttl) so TTL-hit behaviour is exactly mains; _fetch_remote_data) with the fail-closed SSRF guard (#1198) still first in _gh_get, unchanged. Fixes the unresolved kilo finding: the 304-without-data retry now falls through to the _cache.setdefault double-checked-locking block (also a latent bug on main). Two new tests in tests/test_gh_client.py fail on main, pass on branch. Snyk comment (abhimehro) on #1407 passed; #1473 needs a current-head Snyk comment. Tests: required 4-file command 67 passed (main 65; SSRF/disk-cache/cache-optimization files unchanged); full suite 585 passed, 1 failed = main baseline (box DNS SSRF test); ruff, ruff format, mypy, bandit clean. Original #1407 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: WI s2-20261210-ctrld-sync-1407 consumed. Recovery PR #1473
+    (non-draft; base main 69066b2a, head 1fe1e046) carries #1407s _gh_get decomposition
+    (_check_disk_cache returning (entry, within_ttl) so TTL-hit behaviour is exactly
+    mains; _fetch_remote_data) with the fail-closed SSRF guard (#1198) still first
+    in _gh_get, unchanged. Fixes the unresolved kilo finding: the 304-without-data
+    retry now falls through to the _cache.setdefault double-checked-locking block
+    (also a latent bug on main). Two new tests in tests/test_gh_client.py fail on
+    main, pass on branch. Snyk comment (abhimehro) on #1407 passed; #1473 needs a
+    current-head Snyk comment. Tests: required 4-file command 67 passed (main 65;
+    SSRF/disk-cache/cache-optimization files unchanged); full suite 585 passed, 1
+    failed = main baseline (box DNS SSRF test); ruff, ruff format, mypy, bandit clean.
+    Original #1407 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+- event_id: evt-reconcile-20261212142732-34424778
+  kind: TERMINAL
+  item_key: abhimehro/personal-config#2839@03e75156d2ead55adfad3b2b2837fd08ddc421e3
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_UNREVIEWED
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2839@03e75156d2ead55adfad3b2b2837fd08ddc421e3:evt-reconcile-20261212142732-34424778
+  status: PROJECTED
+  created_at_utc: '2026-12-12T14:27:32Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED unmerged under REVIEW_SECURITY without disposition
+    label; closed before review → CLOSED_UNREVIEWED
+  successful: null
+  policy_revision: null
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
