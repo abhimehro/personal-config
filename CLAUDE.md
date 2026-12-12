@@ -102,21 +102,48 @@ Five canonical triage roles, label strings equal to role names; the pre-existing
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root, created
 lazily by `/domain-modeling`. See `docs/agents/domain.md`.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f60f2186f6ce6be8809e93515ca3ead86b4dba33bcd89feae5c38e00ddde5710 -->
+
+## Handoff key and retry
+
+- Reuse the decision's recorded key, including a legacy key. To create a key,
+  form `v1:<source-id>#<decision-id>`. The source ID is the provider-prefixed
+  stable record ID (for example, `github:node:<issue-node-id>`). The decision ID
+  is the immutable ID of the individual decision in that record (for example,
+  the opening packet's comment ID). Use `opening` if the record represents
+  exactly one decision. If the identity is unclear, report the blocker at the
+  source. Never use the title, agent name, or retry time as an ID.
+- Percent-encode the two IDs separately as UTF-8, leaving only RFC 3986
+  unreserved characters (`A-Z a-z 0-9 - . _ ~`) literal and using uppercase
+  hex escapes. Leave the `v1:` prefix and `#` separator literal.
+- PR Desk serializes lookup and publication. Enumerate Agent Handoff objects
+  and compare their typed `handoffKey` and `status` properties. Reuse a matching
+  open notice and append only material changes. A matching closed notice
+  needs no new notice. If lookup fails or a possible legacy match cannot be
+  resolved, report the blocker at the source and stop.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Notion agent context (consult first)
 
 Use Notion as the durable shared memory and workspace across agents. Before
 starting any task that depends on Abhi's personal or project context, read the
-Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+Agent Operating Guide and the Agent Workflow Registry it links:
 <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
 
-- Mem is Abhi's primary personal notebook; agents create notes he needs to
-  review there via the Mem MCP. Notion is dedicated exclusively to agent use.
-  Stage 3 human-decision packets go to each repo's 'PR lifecycle: needs human
-  decision' GitHub issue; other workflow artifacts continue to land in their
-  Notion destinations. Do not redirect those handoffs to Mem.
+- Keep routine workflow notes in Notion. For ordinary approvals, record the
+  request and answer at the canonical source. For Stage 3, record both in the
+  repository's `PR lifecycle: needs human decision` GitHub issue. Send the
+  decision to PR Desk, the single publisher of one linked notice in the
+  dedicated Capacities Agent-to-Abhi Handoff space. On retry, enumerate and
+  reuse the matching open notice by deterministic `handoff-key`. See the
+  Agent-to-Abhi Handoff section of AGENTS.md for the key and retry rules.
+
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.

@@ -22,7 +22,7 @@ Agent run and **not** a Dashboard Automation.
 | ----------------------- | ------------------------------------------------- | ---------------------------------------------------- |
 | Stage 1/2/3 Automations | Merge/close/draft/CAS ledger                      | Human inbox, extra docs PRs                          |
 | Runtime ledger          | Current owner of every PR                         | Being rewritten from Grok Bot                        |
-| Mem Agent-to-Abhi       | Essential updates and authorization for Abhi      | Routine bot status (use PR Desk)                     |
+| Capacities Agent-to-Abhi Handoff | One keyed notice for a qualifying update or decision | Routine bot status and decision records |
 | Notion                  | Agent shared memory and bot-to-bot coordination   | Abhi handoffs, session-report dumps                  |
 | **Grok Bot PR Desk**    | Single POC: digest, relay auth, track specialists | Repo/GitHub writes, Cloud Agent launches, new issues |
 
