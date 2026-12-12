@@ -104,6 +104,13 @@ def _run_release_smoke(tool: str, member: str, url: str, extension: str) -> str:
 
 
 class TestWorkflowSupplyChain(unittest.TestCase):
+    def test_code_quality_watches_pin_validator_changes(self) -> None:
+        path = GITHUB / "workflows/code-quality.yml"
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        paths = workflow["on"]["pull_request"]["paths"]
+        self.assertIn(".github/scripts/**", paths)
+        self.assertIn(".trunk/trunk.yaml", paths)
+
     def test_published_recap_tools_are_locked_with_registry_integrity(self) -> None:
         tools = GITHUB / "recap-tools"
         manifest = json.loads((tools / "package.json").read_text(encoding="utf-8"))
