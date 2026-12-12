@@ -20,6 +20,7 @@ on:
       - ".github/actions/**"
       - ".github/aw/archive/**"
       - ".github/recap-tools/**"
+      - ".github/scripts/**"
       - ".trunk/trunk.yaml"
   push:
     branches:
@@ -50,10 +51,17 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org
+          for binary in \
+            node_modules/@anthropic-ai/claude-code-linux-x64/claude \
+            node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex \
+            node_modules/opencode-linux-x64/bin/opencode; do
+            if ! test -x "$binary"; then
+              echo "::error::Pinned recap tool is missing or not executable: $binary"
+              exit 1
+            fi
+            "$binary" --version
+          done
           node_modules/.bin/agent-native-recap recap --help >/dev/null
-          node_modules/@anthropic-ai/claude-code-linux-x64/claude --version
-          node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex --version
-          node_modules/opencode-linux-x64/bin/opencode --version
           node_modules/.bin/playwright --version
 
   shell-quality:

@@ -317,11 +317,20 @@ jobs:
           cd "$tools_dir"
           npm ci --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org
           modules="$tools_dir/node_modules"
+          claude_bin="$modules/@anthropic-ai/claude-code-linux-x64/claude"
+          codex_bin="$modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"
+          opencode_bin="$modules/opencode-linux-x64/bin/opencode"
+          for binary in "$claude_bin" "$codex_bin" "$opencode_bin"; do
+            if ! test -x "$binary"; then
+              echo "::error::Pinned recap tool is missing or not executable: $binary"
+              exit 1
+            fi
+          done
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
           {
-            echo "CLAUDE_BIN=$modules/@anthropic-ai/claude-code-linux-x64/claude"
-            echo "CODEX_BIN=$modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"
-            echo "OPENCODE_BIN=$modules/opencode-linux-x64/bin/opencode"
+            echo "CLAUDE_BIN=$claude_bin"
+            echo "CODEX_BIN=$codex_bin"
+            echo "OPENCODE_BIN=$opencode_bin"
           } >> "$GITHUB_ENV"
 
       - name: Install trusted workspace recap CLI
