@@ -16,6 +16,16 @@ link ownership and target state before use, and verify exact-path creation.
   during Zsh sync; cover both cases with regression tests (PR #2896 review).
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
+# #842 — GitHub Actions supply-chain hardening
+
+- [x] Inventory active workflows, composite actions, and archived gh-aw sources.
+- [x] Verify release downloads before extraction and remove installer cache restores.
+- [x] Pin GitHub MCP images in source and regenerate archived workflow locks.
+- [x] Set bounded retention for remaining automation uploads.
+- [x] Run actionlint, the pin gate, and installer regression tests.
+- [x] Cover workflow-script changes and fail early on non-executable recap pins.
+- [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

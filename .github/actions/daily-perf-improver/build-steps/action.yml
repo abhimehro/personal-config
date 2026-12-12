@@ -10,8 +10,8 @@ runs:
         echo "Starting at: $(date)" | tee -a build-steps.log
         echo "" | tee -a build-steps.log
 
-    # NOTE: Cached pinned binary; replaces uncached wget install (ABHI-1135).
-    - name: Setup ShellCheck (cached)
+    # NOTE: Reuse the shared checksum-verified ShellCheck installer.
+    - name: Setup ShellCheck
       uses: ./.github/actions/setup-shellcheck
 
     - name: Install system dependencies
