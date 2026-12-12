@@ -40,6 +40,10 @@ used to generate rules without changing the output formats or vendored snapshots
 - [x] Reject malformed status values when present without changing the omitted
       status default. GitNexus flagged high impact on four CLI flows; verify
       block, allow, and legacy tracker paths.
+- [x] Verify the four remaining PR #2895 thread findings:
+      cite the existing status/CLI fixes; accept bare Custom Filter comment
+      separators, retain strict rule formatting, and run AdGuard and shell
+      lint checks before replying and resolving.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

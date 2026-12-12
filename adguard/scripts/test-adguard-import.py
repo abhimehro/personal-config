@@ -43,11 +43,18 @@ _IMPORT_FILES = (
 
 
 def _classify_line(line: str, line_num: int, file_type: str) -> tuple[str, str | None]:
+    """Classify a generated line without silently normalizing rule syntax.
+
+    Strip surrounding whitespace only to recognize blank lines and comments.
+    Padded rules are invalid because generated files must use the exact format
+    the writer produces.
+    """
     line = line.rstrip("\r\n")
     stripped = line.strip()
     if not stripped:
         return "empty", None
-    if stripped.startswith(_COMMENT_PREFIXES.get(file_type, "#")):
+    comment_prefix = _COMMENT_PREFIXES.get(file_type, "#")
+    if stripped == comment_prefix.rstrip() or stripped.startswith(comment_prefix):
         return "comments", None
     validator = _VALIDATORS.get(file_type)
     if validator is None:

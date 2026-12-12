@@ -27,6 +27,9 @@ Preserve disabled status when converting rules, and never tell users to delete
 existing policy to import an optional candidate list.
 Validate an explicit status against the enabled value, not just against one
 disabled representation; treat only an absent field as the compatibility case.
+Recognize bare filter comment separators without accepting preprocessor
+directives. Document when a generated-file verifier deliberately rejects
+surrounding whitespace instead of rewriting rule text.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

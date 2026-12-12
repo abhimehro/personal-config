@@ -73,8 +73,32 @@ class TestValidateLine(unittest.TestCase):
                 self.assertEqual(is_valid, exp_valid)
                 self.assertEqual(msg, exp_msg)
 
+    def test_strict_rule_format_rejects_surrounding_whitespace(self) -> None:
+        cases = [
+            (" ||example.com^\n", "denylist"),
+            ("||example.com^ \n", "denylist"),
+            (" example.com\n", "allowlist"),
+            ("example.com \n", "allowlist"),
+        ]
+        for line, file_type in cases:
+            with self.subTest(line=line, file_type=file_type):
+                valid, _ = test_adguard_import.validate_line(line, 1, file_type)
+                self.assertFalse(valid)
+
 
 class TestCountLineTypes(unittest.TestCase):
+    def test_filter_comment_separator_does_not_allow_directives(self) -> None:
+        lines = ["!\n", "!#include https://invalid.example/other.txt\n"]
+        stats, issues = test_adguard_import.count_line_types(lines, "denylist")
+        self.assertEqual(stats["comments"], 1)
+        self.assertEqual(stats["invalid"], 1)
+        self.assertEqual(
+            issues,
+            [
+                "Line 2: Invalid denylist format - '!#include https://invalid.example/other.txt'"
+            ],
+        )
+
     def test_counts_by_format(self) -> None:
         cases = [
             ("denylist", "! Header", ("||example.com^", "||test.com^")),
