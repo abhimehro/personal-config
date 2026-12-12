@@ -350,30 +350,28 @@ def _embedded_path_denial(value: str, is_proactive: bool) -> str | None:
 
 
 def _shell_target_denial(command: ShellCommand, is_proactive: bool) -> str | None:
-    argv, cwd, outputs, inputs = command
-    if outputs:
+    if command.outputs:
         return _first_denial(
-            check_file_target(target, is_proactive, cwd) for target in outputs
+            check_file_target(target, is_proactive, command.cwd)
+            for target in command.outputs
         )
-    if not argv:
+    if not command.argv:
         return None
-    name = os.path.basename(argv[0])
-    if _is_read_only(argv, name):
+    name = os.path.basename(command.argv[0])
+    if _is_read_only(command.argv, name):
         return None
-    return _shell_mutation_denial(argv, name, cwd, is_proactive, inputs)
+    return _shell_mutation_denial(command, name, is_proactive)
 
 
 def _shell_mutation_denial(
-    argv: list[str],
-    name: str,
-    cwd: Path | None,
-    is_proactive: bool,
-    inputs: tuple[str, ...],
+    command: ShellCommand, name: str, is_proactive: bool
 ) -> str | None:
-    effective_cwd = _git_cwd(argv[1:], cwd) if name == "git" else cwd
+    effective_cwd = command.cwd
+    if name == "git":
+        effective_cwd = _git_cwd(command.argv[1:], effective_cwd)
     if _is_proactive_checkout(effective_cwd, is_proactive):
         return PRIMARY_DENIAL
-    operands = chain(_path_operands(argv), inputs)
+    operands = chain(_path_operands(command.argv), command.inputs)
     return _shell_operand_denial(operands, effective_cwd, is_proactive)
 
 

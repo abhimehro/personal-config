@@ -18,6 +18,8 @@
   also blocks on a single style notice.
 - Test boundary changes against multi-root payloads, transparent forwarding
   wrappers, and heredoc data separated from its command by a semicolon.
+- Pass the parsed command object to policy helpers instead of unpacking it
+  into a long parameter list.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
