@@ -115,8 +115,9 @@ characters; labels up to 63 characters). Punycode domains are accepted; URLs,
 IP literals, whitespace, wildcard patterns, and AdGuard rule syntax are not.
 Where a script filters by action, it requires an integer `action.do` of
 `0` for block or `1` for allow, not a boolean or string.
-All generators skip rules explicitly disabled by `action.status: 0`; an
-omitted status does not by itself exclude an otherwise valid rule.
+If `action.status` is present, all generators require the enabled integer
+`1`. Disabled and malformed values, including string numbers and `null`, are
+skipped. An omitted status does not exclude an otherwise valid rule.
 The tracker-only paths in `consolidate_adblock_lists.py` and `extract_domains.py`
 do not filter tracker domains by `action.do`.
 

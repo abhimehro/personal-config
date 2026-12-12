@@ -37,6 +37,9 @@ used to generate rules without changing the output formats or vendored snapshots
       make website exclusions optional and review-first in CLI guidance.
       GitNexus flagged high impact on shared action matching; verify all four
       generators, including the legacy tracker paths.
+- [x] Reject malformed status values when present without changing the omitted
+      status default. GitNexus flagged high impact on four CLI flows; verify
+      block, allow, and legacy tracker paths.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

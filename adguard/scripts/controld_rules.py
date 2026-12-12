@@ -52,11 +52,13 @@ def is_plain_domain(domain: str) -> bool:
 def _matches_action(action: object, expected: int | None) -> bool:
     if not isinstance(action, dict):
         return expected is None
+    status = action.get("status", 1)
+    # Do not activate a disabled or malformed status; older exports omit it.
+    if type(status) is not int or status != 1:
+        return False
     code = action.get("do")
     # JSON booleans and floats compare equal to 0 or 1 in Python.
-    matches_code = expected is None or (type(code) is int and code == expected)
-    # Do not activate a disabled source rule, even in PK-only tracker exports.
-    return matches_code and action.get("status") != 0
+    return expected is None or (type(code) is int and code == expected)
 
 
 def _domain_for_rule(rule: object, action_filter: int | None) -> str | None:

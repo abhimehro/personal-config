@@ -62,6 +62,24 @@ class TestDomainValidation(unittest.TestCase):
             extract_domains_from_rules(rules, action_filter=0), ["block.example"]
         )
 
+    def test_present_status_must_be_enabled_integer_in_all_action_modes(self) -> None:
+        for action_filter in (0, 1, None):
+            with self.subTest(action_filter=action_filter):
+                do = 0 if action_filter is None else action_filter
+                rules = [
+                    {"PK": "omitted.example", "action": {"do": do}},
+                    {"PK": "enabled.example", "action": {"do": do, "status": 1}},
+                    {"PK": "disabled.example", "action": {"do": do, "status": 0}},
+                    {"PK": "string-zero.example", "action": {"do": do, "status": "0"}},
+                    {"PK": "null.example", "action": {"do": do, "status": None}},
+                    {"PK": "boolean.example", "action": {"do": do, "status": True}},
+                    {"PK": "float.example", "action": {"do": do, "status": 1.0}},
+                ]
+                self.assertEqual(
+                    extract_domains_from_rules(rules, action_filter),
+                    ["omitted.example", "enabled.example"],
+                )
+
 
 class TestConsolidationCommands(unittest.TestCase):
     def _write_inputs(self, directory: Path) -> None:
