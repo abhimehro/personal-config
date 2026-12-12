@@ -13,6 +13,14 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Fix static-analysis findings; retest a failed bootstrap retry and full-home path values.
 - [x] Verify the renderer rejects paths and symlinks outside its own checkout.
 
+## PR #2894 review follow-up
+
+- [ ] Verify and classify all 13 review threads against the current head.
+- [ ] Correct the scanner and renderer; add regression coverage.
+- [ ] Update the install and exclusion examples and verify the Antigravity hook.
+- [ ] Verify current and squash-equivalent Gitleaks results without the old fingerprint.
+- [ ] Run focused tests and lint, publish, and verify thread dispositions.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
