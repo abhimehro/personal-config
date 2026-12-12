@@ -8,6 +8,53 @@
 - [x] Cover workflow-script changes and fail early on non-executable recap pins.
 - [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
 
+# Issue #848 — AdGuard list validation and attribution
+
+T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
+used to generate rules without changing the output formats or vendored snapshots.
+
+- [x] Check the consolidation and extraction entry points and their callers;
+      GitNexus reported low to medium impact across the AdGuard workflows
+- [x] Share stdlib-only schema and domain validation; narrow input error handling
+- [x] Document source attribution and licensing assumptions for bundled lists
+- [x] Verify malformed and valid input across all generators, then check the diff
+- [x] Fix CodeScene's nested control-flow finding in the CLI regression test;
+      keep the same generator and output coverage
+- [x] Distinguish top-level JSON `null` from read failures. GitNexus flagged
+      high impact on the shared loader; verified all four CLI warnings and
+      reran the loader tests.
+- [x] Correct the macOS walkthrough to generate and import the plain-domain
+      allowlist; verified both documented output formats.
+- [x] Stage the bundled exports in a temporary directory in the walkthrough,
+      and verify the actual pair of import files from the command line.
+      GitNexus flagged high impact on the shared domain predicate; reuse it in
+      the verifier without changing its validation policy.
+- [x] Remove duplicated verifier test checks reported by CodeScene without
+      dropping any count or CLI readiness cases.
+- [x] Generate and verify an anchored Custom Filter separately from the legacy
+      plain denylist. Retain the plain-domain allowlist and test the two formats
+      independently.
+- [x] Report skipped-rule counts by source and document the literal-domain
+      subset, including the bundled wildcard and action exclusions. GitNexus
+      flagged high impact on shared extraction; check every generator.
+- [x] Simplify the verifier's repeated line classification and reporting to
+      address CodeScene's module-level complexity finding.
+- [x] Clarify that macOS website exclusions are not destination bypass rules
+      and do not override the Custom Filter for third-party requests.
+- [x] Allow strict Custom Filter-only verification when website exclusions are
+      not being imported, and correct false-positive troubleshooting.
+- [x] Keep explicitly disabled source rules out of every generated format and
+      make website exclusions optional and review-first in CLI guidance.
+      GitNexus flagged high impact on shared action matching; verify all four
+      generators, including the legacy tracker paths.
+- [x] Reject malformed status values when present without changing the omitted
+      status default. GitNexus flagged high impact on four CLI flows; verify
+      block, allow, and legacy tracker paths.
+- [x] Verify the four remaining PR #2895 thread findings:
+      cite the existing status/CLI fixes; accept bare Custom Filter comment
+      separators, retain strict rule formatting, and run AdGuard and shell
+      lint checks before replying and resolving.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

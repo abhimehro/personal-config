@@ -1,5 +1,36 @@
 # Lessons Learned
 
+## AdGuard JSON diagnostics and CLI tests (2026-12-11)
+
+**Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
+hiding the invalid-source warning. The end-to-end test also branched on script
+and output types inside a single loop, tripping CodeScene.
+
+**Rule:** Use a distinct failure sentinel when parsed input can legitimately
+decode to `None`. Verify the warning at the CLI boundary. Keep command setup
+shared, but group regression tests by the outputs they assert so each runs
+without nested format branches.
+
+**Import format:** When updating a generator walkthrough, verify the documented
+filename and syntax against the target import UI. AdGuard for Mac's domain
+allowlist needs the plain-domain output, not the legacy `@@` output.
+Run the documented commands from a fresh staging directory and make the
+verifier check the exact files the walkthrough imports.
+For Custom Filters, use domain-anchored rules rather than bare URL patterns.
+Report input exclusions separately from format verification; neither a valid
+file nor an accurate count guarantees policy equivalence.
+Distinguish website-level exclusions from request-destination exceptions;
+valid files can still implement different policies.
+Let users explicitly select the import files to verify so optional outputs do
+not block verification of required files.
+Preserve disabled status when converting rules, and never tell users to delete
+existing policy to import an optional candidate list.
+Validate an explicit status against the enabled value, not just against one
+disabled representation; treat only an absent field as the compatibility case.
+Recognize bare filter comment separators without accepting preprocessor
+directives. Document when a generated-file verifier deliberately rejects
+surrounding whitespace instead of rewriting rule text.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

@@ -1,53 +1,20 @@
-import json
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
-
-def _is_allowlist_rule(rule):
-    """Helper to efficiently check if a rule is an allowlist rule."""
-    if "PK" not in rule:
-        return False
-    if "action" not in rule:
-        return False
-    action = rule["action"]
-    if type(action) is not dict:
-        return False
-    if "do" not in action:
-        return False
-    return action["do"] == 1
+if __package__:
+    from .controld_rules import extract_domains_from_file
+else:
+    from controld_rules import extract_domains_from_file
 
 
-def extract_domains_from_file(filepath):
-    """Extract domains from a JSON file."""
-    domains = []
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if "rules" in data:
-                domains = [rule["PK"] for rule in data["rules"] if "PK" in rule]
-    except Exception as e:
-        print(f"Error reading {filepath}: {e}")
-    return domains
-
-
-def extract_allowlist_domains_from_file(filepath):
+def extract_allowlist_domains_from_file(filepath: str | Path) -> list[str]:
     """Extract allowlist domains (do: 1) from a JSON file."""
-    domains = []
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if "rules" in data:
-                # ⚡ Bolt Optimization: Use helper function and list comprehension
-                # to balance performance and CodeScene cyclomatic complexity limits
-                domains = [
-                    rule["PK"] for rule in data["rules"] if _is_allowlist_rule(rule)
-                ]
-    except Exception as e:
-        print(f"Error reading {filepath}: {e}")
-    return domains
+    return extract_domains_from_file(filepath, action_filter=1)
 
 
-def process_denylist_files(base_dir):
+def process_denylist_files(base_dir: str | Path) -> set[str]:
     # Tracker files for denylist
     tracker_files = [
         "CD-Microsoft-Tracker.json",
@@ -74,12 +41,9 @@ def process_denylist_files(base_dir):
         if os.path.exists(os.path.join(base_dir, f))
     ]
     for filepath in filepaths:
-        try:
-            domains = extract_domains_from_file(filepath)
-            denylist_domains.update(domains)
-            print(f"{os.path.basename(filepath)}: {len(domains)} domains")
-        except Exception as exc:
-            print(f"{os.path.basename(filepath)} generated an exception: {exc}")
+        domains = extract_domains_from_file(filepath)
+        denylist_domains.update(domains)
+        print(f"{os.path.basename(filepath)}: {len(domains)} domains")
 
     print(f"\nTotal denylist domains: {len(denylist_domains)}")
     return denylist_domains
