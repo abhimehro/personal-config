@@ -245,24 +245,25 @@ def verify_tool_payload(payload: Any) -> tuple[str, dict[str, Any]]:
     name = _checked_string(tool.get("name"))
     if not name or name != name.strip():
         raise ValueError("invalid toolCall name")
-    if not _is_guarded_tool(name):
-        _normalize_optional_fields(envelope, tool)
+    guarded = _is_guarded_tool(name)
+    if not guarded:
+        _normalize_optional_fields(envelope)
     _verify_session_metadata(envelope)
-    return name, _checked_object(tool.get("args"))
+    # Other tools are observed for session tracking only. Their argument
+    # schemas are owned by the tool provider, not this guard.
+    args = _checked_object(tool.get("args")) if guarded else {}
+    return name, args
 
 
 def _is_guarded_tool(name: str) -> bool:
     return name == "run_command" or name in FILE_TOOLS
 
 
-def _normalize_optional_fields(payload: dict[str, Any], tool: dict[str, Any]) -> None:
-    # Read-only and unrelated tools can omit args/default-valued metadata.
-    # Guarded tools keep strict checks for their security-relevant inputs.
+def _normalize_optional_fields(payload: dict[str, Any]) -> None:
+    # Read-only and unrelated tools can omit default-valued session metadata.
     for field in (*SESSION_STRING_FIELDS, "workspacePaths"):
         if payload.get(field) is None:
             payload.pop(field, None)
-    if tool.get("args") is None:
-        tool["args"] = {}
 
 
 def _checked_object(value: Any) -> dict[str, Any]:

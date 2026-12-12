@@ -27,6 +27,8 @@
   clusters must not silently fall through as reads.
 - Test the configured PreToolUse launcher as well as Python dispatch:
   Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
+- A wildcard hook used for session tracking must ignore arguments for tools
+  it does not inspect. Test both a read-first turn and the later guarded call.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

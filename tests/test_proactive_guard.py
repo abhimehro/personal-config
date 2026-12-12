@@ -65,7 +65,9 @@ class GuardBoundaries(GuardFixture):
             "{}",
             '{"toolCall":[]}',
             '{"toolCall":{"name":false,"args":{}}}',
+            '{"toolCall":{"name":"run_command"}}',
             '{"toolCall":{"name":"run_command","args":null}}',
+            '{"toolCall":{"name":"write_file","args":[]}}',
             '{"toolCall":{"name":"run_command","args":{"CommandLine":[]}}}',
             '{"toolCall":{"name":"write_file","args":{"Path":17}}}',
             '{"toolCall":{"name":"write_file","args":{}}}',
@@ -100,12 +102,12 @@ class GuardBoundaries(GuardFixture):
     def test_read_first_turn_is_tracked_for_later_guarded_calls(self) -> None:
         hooks = json.loads(GUARD.parent.parent.joinpath("hooks.json").read_text())
         matcher = hooks["proactive-safety-guard"]["PreToolUse"][0]["matcher"]
-        self.assertIsNotNone(re.fullmatch(matcher, "view_file"))
+        self.assertIsNotNone(re.fullmatch(matcher, "list_dir"))
         context = {"conversationId": "read-first", "cwd": str(self.home / "dev/repo")}
         first = {
             **context,
             "lastUserInput": "[PROACTIVE-SWEEP] audit",
-            "toolCall": {"name": "view_file", "args": {"Path": "README.md"}},
+            "toolCall": {"name": "list_dir"},
         }
         later = {
             **context,

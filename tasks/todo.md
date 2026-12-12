@@ -26,6 +26,8 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Fail closed on unrecognized GitHub API flags and short option clusters.
 - [x] Recheck the reported wrapper and omitted-argument cases against the
   reviewed head, and make the configured launcher deny when the guard crashes.
+- [x] Keep read-first sweep tracking without validating unguarded tools'
+  argument shapes, and document the wildcard matcher and inspection limits.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

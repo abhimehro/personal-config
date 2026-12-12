@@ -41,8 +41,15 @@ class DispatchBoundaries(base.GuardFixture):
                 payload["cwd"] = str(worktree)
                 self.assertEqual(self.pretool(json.dumps(payload))["decision"], "allow")
 
-    def test_unguarded_events_can_omit_optional_protojson_fields(self) -> None:
-        for tool in ({"name": "view_file"}, {"name": "view_file", "args": None}):
+    def test_unguarded_events_do_not_validate_argument_shapes(self) -> None:
+        tools = (
+            {"name": "list_dir"},
+            {"name": "list_dir", "args": {"Path": "."}},
+            {"name": "view_file", "args": None},
+            {"name": "browser_view", "args": []},
+            {"name": "mcp_example_read", "args": "provider payload"},
+        )
+        for tool in tools:
             payload = {
                 "conversationId": None,
                 "lastUserInput": None,
@@ -50,7 +57,10 @@ class DispatchBoundaries(base.GuardFixture):
                 "cwd": None,
                 "toolCall": tool,
             }
-            self.assertEqual(self.pretool(json.dumps(payload)), {"decision": "allow"})
+            with self.subTest(tool=tool):
+                self.assertEqual(
+                    self.pretool(json.dumps(payload)), {"decision": "allow"}
+                )
 
     def test_dispatch_lookup_or_attribute_failure_still_returns_denial(self) -> None:
         payload = {"toolCall": {"name": "run_command", "args": {"CommandLine": "pwd"}}}

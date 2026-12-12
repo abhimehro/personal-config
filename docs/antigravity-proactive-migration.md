@@ -49,20 +49,21 @@ decisions record — is in
   `$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py`
   during pre-install legacy symlink upgrades. If neither candidate exists or
   the guard process fails, the launcher emits an explicit denial and exits `0`
-  so Antigravity honors it. Runs on `PreToolUse` to block force pushes,
-  protect primary checkouts under `$HOME/dev/` during sweep sessions, block
-  unmerged `.jules/sentinel.md` writes without a verified post-merge lease, and
-  block remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
-  payloads are denied before dispatch. Valid read calls also record sweep
-  context so later turns stay guarded when the prompt marker is gone.
-  The guard checks direct file edits and
-  shell write targets against `$HOME/dev` (including relative targets resolved
-  from the runner's cwd or all plausible workspace roots). Executable
-  substitutions and inline shell input are inspected as commands. Shell inspection
-  is defense in depth, not a replacement for filesystem sandbox rules:
-  computed paths and effects inside arbitrary scripts are not fully visible.
-  The hook inspects `run_command` and the configured write/edit tools. Other
-  tool names register session context but rely on sandbox policy for file writes.
+  so Antigravity honors it. The `.*` PreToolUse matcher starts one guard process
+  per tool call so a sweep is recorded even if its first call is a read. Later
+  turns stay guarded when the prompt marker is gone. The hook validates the
+  envelope and session metadata, but only validates arguments for `run_command`
+  and the configured write/edit tools. Other tools register session context and
+  keep their own argument handling and sandbox permissions.
+
+  The guard checks direct file edits and identifiable shell write targets
+  against `$HOME/dev`, resolving relative targets from the runner's working
+  directory or the plausible workspace roots. It blocks unleased Sentinel
+  journal writes, recognized force-push forms, and recognized remote Git and
+  GitHub CLI mutations in `2B` mode. It inspects common wrappers, executable
+  substitutions and inline shell input, but cannot reliably see through
+  arbitrary shell indirection, computed paths, or the effects of external
+  scripts. Keep the filesystem sandbox and GitHub protections enabled.
 
   Draft publishing in a sweep requires the hook process to have
   `AGY_PROACTIVE_ALLOW_DRAFT_PR=1` and an explicitly known eligible lens. The
