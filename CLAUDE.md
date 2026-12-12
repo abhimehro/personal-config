@@ -102,6 +102,30 @@ Five canonical triage roles, label strings equal to role names; the pre-existing
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root, created
 lazily by `/domain-modeling`. See `docs/agents/domain.md`.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f60f2186f6ce6be8809e93515ca3ead86b4dba33bcd89feae5c38e00ddde5710 -->
+
+## Handoff key and retry
+
+- Reuse the decision's recorded key, including a legacy key. To create a key,
+  form `v1:<source-id>#<decision-id>`. The source ID is the provider-prefixed
+  stable record ID (for example, `github:node:<issue-node-id>`). The decision ID
+  is the immutable ID of the individual decision in that record (for example,
+  the opening packet's comment ID). Use `opening` if the record represents
+  exactly one decision. If the identity is unclear, report the blocker at the
+  source. Never use the title, agent name, or retry time as an ID.
+- Percent-encode the two IDs separately as UTF-8, leaving only RFC 3986
+  unreserved characters (`A-Z a-z 0-9 - . _ ~`) literal and using uppercase
+  hex escapes. Leave the `v1:` prefix and `#` separator literal.
+- PR Desk serializes lookup and publication. Enumerate Agent Handoff objects
+  and compare their typed `handoffKey` and `status` properties. Reuse a matching
+  open notice and append only material changes. A matching closed notice
+  needs no new notice. If lookup fails or a possible legacy match cannot be
+  resolved, report the blocker at the source and stop.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Notion agent context (consult first)
 
 Use Notion as the durable shared memory and workspace across agents. Before

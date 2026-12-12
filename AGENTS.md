@@ -948,8 +948,10 @@ relationships, 298 execution flows).
   back to another writer or destination. Apply the Operating Guide's
   immediate and daily-digest routing to qualifying items.
 - **Decision identity:** Reuse a previously recorded key for the same decision
-  (including legacy keys). Otherwise use `v1:<source-id>#<decision-id>` and
-  percent-encode each component as UTF-8 (RFC 3986, uppercase hex).
+  (including legacy keys). Otherwise form `v1:<source-id>#<decision-id>`.
+  Percent-encode the two IDs separately as UTF-8, leaving only RFC 3986
+  unreserved characters (`A-Z a-z 0-9 - . _ ~`) literal and using uppercase
+  hex escapes. Leave the `v1:` prefix and `#` separator literal.
   Use the source's stable record ID, prefixed by its provider (for example,
   `github:node:<issue-node-id>`), and the immutable ID of the individual
   decision in that record (for example, the opening packet's comment ID).
