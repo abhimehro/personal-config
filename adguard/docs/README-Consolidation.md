@@ -115,13 +115,15 @@ characters; labels up to 63 characters). Punycode domains are accepted; URLs,
 IP literals, whitespace, wildcard patterns, and AdGuard rule syntax are not.
 Where a script filters by action, it requires an integer `action.do` of
 `0` for block or `1` for allow, not a boolean or string.
+All generators skip rules explicitly disabled by `action.status: 0`; an
+omitted status does not by itself exclude an otherwise valid rule.
 The tracker-only paths in `consolidate_adblock_lists.py` and `extract_domains.py`
-continue to accept valid domains without checking their action.
+do not filter tracker domains by `action.do`.
 
 The generators report skipped-rule counts by source file, including malformed
-entries, non-literal patterns, and entries outside a selected action. In the
-bundled snapshots, 436 block entries from Most Abused TLDs are excluded because
-that file only supplies the allowlist. Control D Bypass also has 64 wildcard
+or disabled entries, non-literal patterns, and entries outside a selected
+action. In the bundled snapshots, 436 block entries from Most Abused TLDs are
+excluded because that file only supplies the allowlist. Control D Bypass also has 64 wildcard
 entries that cannot be represented as plain domains. Those rules are not
 translated or replaced.
 

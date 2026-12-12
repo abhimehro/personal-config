@@ -198,11 +198,12 @@ def print_summary(num_denylist: int, num_allowlist: int) -> None:
     print("\n🚀 Next steps:")
     print(f"  1. Import {CUSTOM_FILTER_FILENAME} as a Custom Filter")
     print(
-        "  2. Run fix-allowlist-format.py and import Consolidated-Allowlist-Fixed.txt"
+        "  2. Optional: use fix-allowlist-format.py to generate candidate website exclusions."
+    )
+    print(
+        "     Review the candidates before importing; keep any existing exclusions you need."
     )
     print("  3. Test your configuration to ensure proper functionality")
-    print("\n📝 Note: AdGuard macOS only supports one denylist and one allowlist.")
-    print("    Importing additional lists will override existing ones.")
 
 
 def main():

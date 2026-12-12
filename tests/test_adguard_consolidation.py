@@ -89,7 +89,11 @@ class TestConsolidationCommands(unittest.TestCase):
             {"PK": "bad.example\n@@injected.example", "action": {"do": 1}},
             {"PK": "bad.example\n@@injected.example", "action": {"do": 0}},
         ]
-        tracker = mixed + [{"PK": "tracker.example", "action": {"do": 0}}] * 2
+        tracker = (
+            mixed
+            + [{"PK": "disabled.example", "action": {"do": 0, "status": 0}}]
+            + [{"PK": "tracker.example", "action": {"do": 0}}] * 2
+        )
         bypass = mixed + [
             {"PK": "wrong-action.example", "action": {"do": 0}},
             {"PK": "*.wildcard.example", "action": {"do": 1}},
@@ -99,6 +103,7 @@ class TestConsolidationCommands(unittest.TestCase):
             {"PK": "missing-action.example"},
             {"PK": "wrong-shape.example", "action": [{"do": 1}]},
             {"PK": "missing-do.example", "action": {}},
+            {"PK": "disabled-allow.example", "action": {"do": 1, "status": 0}},
             {"PK": "allowed.example", "action": {"do": 1}},
         ]
         for name, rules in [
@@ -128,7 +133,7 @@ class TestConsolidationCommands(unittest.TestCase):
             "CD-Most-Abused-TLDs.json: expected a JSON object with a rules array",
             result.stderr,
         )
-        self.assertIn("CD-Control-D-Bypass.json: skipped 17 of 18 rules", result.stderr)
+        self.assertIn("CD-Control-D-Bypass.json: skipped 18 of 19 rules", result.stderr)
         return directory
 
     def _assert_text_lists(self, directory: Path) -> None:

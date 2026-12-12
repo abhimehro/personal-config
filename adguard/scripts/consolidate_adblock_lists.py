@@ -166,8 +166,10 @@ def print_summary(
     print(
         "  1. Use create_consolidated_lists.py to generate the anchored Custom Filter"
     )
-    print("  2. Use fix-allowlist-format.py on the source JSON directory and import")
-    print("     Consolidated-Allowlist-Fixed.txt as your allowlist")
+    print("  2. Optional: use fix-allowlist-format.py on the source JSON directory")
+    print(
+        "     to generate candidate website exclusions. Review them before importing."
+    )
     print("  3. Test your configuration to ensure proper functionality")
 
 

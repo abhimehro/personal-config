@@ -33,6 +33,10 @@ used to generate rules without changing the output formats or vendored snapshots
       and do not override the Custom Filter for third-party requests.
 - [x] Allow strict Custom Filter-only verification when website exclusions are
       not being imported, and correct false-positive troubleshooting.
+- [x] Keep explicitly disabled source rules out of every generated format and
+      make website exclusions optional and review-first in CLI guidance.
+      GitNexus flagged high impact on shared action matching; verify all four
+      generators, including the legacy tracker paths.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

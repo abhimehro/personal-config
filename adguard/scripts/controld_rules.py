@@ -49,12 +49,14 @@ def is_plain_domain(domain: str) -> bool:
     )
 
 
-def _matches_action(action: object, expected: int) -> bool:
+def _matches_action(action: object, expected: int | None) -> bool:
     if not isinstance(action, dict):
-        return False
+        return expected is None
     code = action.get("do")
     # JSON booleans and floats compare equal to 0 or 1 in Python.
-    return type(code) is int and code == expected
+    matches_code = expected is None or (type(code) is int and code == expected)
+    # Do not activate a disabled source rule, even in PK-only tracker exports.
+    return matches_code and action.get("status") != 0
 
 
 def _domain_for_rule(rule: object, action_filter: int | None) -> str | None:
@@ -64,9 +66,7 @@ def _domain_for_rule(rule: object, action_filter: int | None) -> str | None:
     # SECURITY: Only literal domains may reach the writers, never rule syntax.
     if not isinstance(domain, str) or not is_plain_domain(domain):
         return None
-    if action_filter is not None and not _matches_action(
-        rule.get("action"), action_filter
-    ):
+    if not _matches_action(rule.get("action"), action_filter):
         return None
     return domain
 
@@ -86,7 +86,7 @@ def extract_domains_from_rules(
     skipped = len(rules) - len(domains)
     if source is not None and skipped:
         logger.warning(
-            "%s: skipped %d of %d rules (malformed, non-literal, or outside the selected action)",
+            "%s: skipped %d of %d rules (malformed, disabled, non-literal, or outside the selected action)",
             source,
             skipped,
             len(rules),

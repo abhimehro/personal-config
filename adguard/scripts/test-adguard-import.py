@@ -36,7 +36,7 @@ _IMPORT_FILES = (
     (
         "Consolidated-Allowlist-Fixed.txt",
         "allowlist",
-        "in General → Edit Allowlist for website exclusions only.\n"
+        "only after review, as optional website exclusions in General → Edit Allowlist.\n"
         "     Website exclusions do not exempt third-party request destinations.",
     ),
 )

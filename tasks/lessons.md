@@ -23,6 +23,8 @@ Distinguish website-level exclusions from request-destination exceptions;
 valid files can still implement different policies.
 Let users explicitly select the import files to verify so optional outputs do
 not block verification of required files.
+Preserve disabled status when converting rules, and never tell users to delete
+existing policy to import an optional candidate list.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

@@ -46,21 +46,20 @@ connect.facebook.com
 
 ## 🚀 **Fix Steps**
 
-### Step 1: Remove Old Allowlist
+### Step 1: Back Up and Review Existing Exclusions
 
-1. Open AdGuard → Preferences → Allowlist
-2. Select all domains in the allowlist
-3. Click the **minus (-)** button to remove them
-4. Confirm deletion
+Back up existing exclusions and keep any that you still need. Generating a
+candidate file does not require deleting or replacing your current list.
 
-### Step 2: Import Fixed Allowlist
+### Step 2: Optionally Import Reviewed Website Exclusions
 
 Review the candidate domains before importing. This is a website allowlist:
 it disables filtering while you visit an allowlisted site, not for requests to
 that site from another page.
 
-1. In the Allowlist tab, click **"Import"**
-2. Select `Consolidated-Allowlist-Fixed.txt`
+1. In AdGuard settings, open **General → Edit Allowlist** and click **"Import"**
+2. Select the reviewed `Consolidated-Allowlist-Fixed.txt`. Skip this step if
+   there are no exclusions you want to add.
 3. Click **"Open"**
 4. Verify all domains are accepted (should be 0 invalid)
 

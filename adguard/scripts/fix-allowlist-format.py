@@ -24,7 +24,8 @@ def extract_allowlist_domains_from_file(filepath: str | Path) -> list[str]:
     return extract_domains_from_file(filepath, action_filter=1)
 
 
-def main():
+def main() -> None:
+    """Generate plain-domain candidates for optional website exclusions."""
     base_dir = Path(environ.get("ADGUARD_LISTS_DIR", Path.home() / "Downloads"))
 
     print("🔧 Fixing Allowlist Format for AdGuard")
@@ -58,7 +59,7 @@ def main():
     allowlist_path = base_dir / "Consolidated-Allowlist-Fixed.txt"
     with open(allowlist_path, "w", encoding="utf-8") as f:
         f.write("# Consolidated Allowlist for AdGuard macOS\n")
-        f.write("# This file contains domains that should NOT be blocked\n")
+        f.write("# Candidate website exclusions, not request-destination rules\n")
         f.write(
             "# Generated from: CD-Control-D-Bypass and legitimate entries from CD-Most-Abused-TLDs\n"
         )
@@ -77,9 +78,9 @@ def main():
     print("✅ New format: domain.com (allowlist format)")
 
     print("\n🚀 Next steps:")
-    print("  1. Delete the old allowlist from AdGuard")
-    print("  2. Import Consolidated-Allowlist-Fixed.txt")
-    print("  3. Verify all domains are accepted")
+    print("  1. Review the candidates and keep any existing exclusions you need.")
+    print("  2. Optionally import only the website exclusions you intend to add.")
+    print("  3. Leave AdGuard unchanged if there are no exclusions you want to add.")
 
 
 if __name__ == "__main__":
