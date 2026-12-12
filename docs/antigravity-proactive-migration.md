@@ -56,10 +56,12 @@ decisions record — is in
   context so later turns stay guarded when the prompt marker is gone.
   The guard checks direct file edits and
   shell write targets against `$HOME/dev` (including relative targets resolved
-  from the tool's possible working directories). Shell substitutions are
+  from the runner's cwd or all plausible workspace roots). Shell substitutions are
   checked as commands rather than treated as quoted text. Shell inspection
   is defense in depth, not a replacement for filesystem sandbox rules:
   computed paths and effects inside arbitrary scripts are not fully visible.
+  The hook inspects `run_command` and the configured write/edit tools. Other
+  tool names register session context but rely on sandbox policy for file writes.
 
   Draft publishing in a sweep requires the hook process to have
   `AGY_PROACTIVE_ALLOW_DRAFT_PR=1` and an explicitly known eligible lens. The

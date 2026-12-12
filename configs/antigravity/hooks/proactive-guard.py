@@ -40,6 +40,7 @@ FILE_TOOLS = frozenset(
 FILE_PATH_KEYS = ("Path", "path", "TargetFile", "targetFile", "filePath", "file_path")
 COMMAND_KEYS = ("CommandLine", "command")
 COMMAND_CWD_KEYS = ("Cwd", "cwd", "WorkingDirectory", "workingDirectory")
+SESSION_STRING_FIELDS = ("cwd", "lastUserInput", "conversationId")
 
 INVALID_PAYLOAD = "Blocked malformed Antigravity PreToolUse payload."
 
@@ -162,11 +163,10 @@ def _active_lens(lenses: set[str]) -> str | None:
 
 
 def _session_policy(
-    payload: dict[str, Any], command_cwd: Path | None = None
+    payload: dict[str, Any], command_cwds: tuple[Path | None, ...] = ()
 ) -> policy.SessionPolicy:
     paths = _session_paths(payload)
-    if command_cwd is not None:
-        paths.append(command_cwd.resolve())
+    paths.extend(path.resolve() for path in command_cwds if path is not None)
     worktrees = policy.worktrees_dir().resolve()
     fresh_signal = _is_proactive_session(payload, paths, worktrees)
     conv_id = payload.get("conversationId", "").strip()
@@ -220,7 +220,7 @@ def _extract_arg_str(args: dict[str, Any], keys: tuple[str, ...]) -> str:
 
 
 def _verify_session_metadata(payload: dict[str, Any]) -> None:
-    for field in ("cwd", "lastUserInput", "conversationId"):
+    for field in SESSION_STRING_FIELDS:
         _checked_string(payload.get(field, ""))
     paths = payload.get("workspacePaths", [])
     if not isinstance(paths, list):
@@ -232,12 +232,28 @@ def _verify_session_metadata(payload: dict[str, Any]) -> None:
 def verify_tool_payload(payload: Any) -> tuple[str, dict[str, Any]]:
     """Validate the envelope and guard-relevant metadata before dispatch."""
     envelope = _checked_object(payload)
-    _verify_session_metadata(envelope)
     tool = _checked_object(envelope.get("toolCall"))
     name = _checked_string(tool.get("name"))
     if not name or name != name.strip():
         raise ValueError("invalid toolCall name")
+    if not _is_guarded_tool(name):
+        _normalize_optional_fields(envelope, tool)
+    _verify_session_metadata(envelope)
     return name, _checked_object(tool.get("args"))
+
+
+def _is_guarded_tool(name: str) -> bool:
+    return name == "run_command" or name in FILE_TOOLS
+
+
+def _normalize_optional_fields(payload: dict[str, Any], tool: dict[str, Any]) -> None:
+    # Read-only and unrelated tools can omit args/default-valued metadata.
+    # Guarded tools keep strict checks for their security-relevant inputs.
+    for field in (*SESSION_STRING_FIELDS, "workspacePaths"):
+        if payload.get(field) is None:
+            payload.pop(field, None)
+    if tool.get("args") is None:
+        tool["args"] = {}
 
 
 def _checked_object(value: Any) -> dict[str, Any]:
@@ -246,43 +262,56 @@ def _checked_object(value: Any) -> dict[str, Any]:
     return value
 
 
-def _hook_cwd(payload: dict[str, Any]) -> Path | None:
-    if payload.get("cwd"):
-        return as_path(payload["cwd"])
-    paths = _session_paths(payload)
-    return paths[0] if len(paths) == 1 else None
+def _hook_cwds(payload: dict[str, Any]) -> tuple[Path | None, ...]:
+    if runner_cwd := as_path(payload.get("cwd", "")):
+        return (runner_cwd,)
+    # Without the runner's authoritative cwd, any mounted workspace root
+    # could be where a relative file write lands.
+    workspaces = tuple(
+        path for value in payload.get("workspacePaths", []) if (path := as_path(value))
+    )
+    return workspaces or (None,)
 
 
 def handle_tool_call(
     payload: dict[str, Any], tool_name: str, args: dict[str, Any]
 ) -> str | None:
     """Dispatch only validated tool calls; a missing guarded operand is invalid."""
-    cwd = _tool_cwd(payload, tool_name, args)
+    cwds = _tool_cwds(payload, tool_name, args)
     # A read-only tool can be the first event in a sweep. Record its context
     # before dispatch so the guard remembers the session on subsequent turns.
-    session = _session_policy(payload, cwd)
+    session = _session_policy(payload, cwds)
     if tool_name in FILE_TOOLS:
-        target = _extract_arg_str(args, FILE_PATH_KEYS)
-        if not target.strip():
-            raise ValueError("missing file target")
-        return policy.check_file_target(target, session.proactive, cwd)
+        return _handle_file_tool(args, session, cwds)
     if tool_name == "run_command":
-        return _handle_run_command(args, session, cwd)
+        return _handle_run_command(args, session, cwds)
     return None
 
 
-def _tool_cwd(
+def _tool_cwds(
     payload: dict[str, Any], tool_name: str, args: dict[str, Any]
-) -> Path | None:
-    cwd = _hook_cwd(payload)
+) -> tuple[Path | None, ...]:
+    candidates = _hook_cwds(payload)
     if tool_name != "run_command":
-        return cwd
+        return candidates
     override = _extract_arg_str(args, COMMAND_CWD_KEYS)
-    return as_path(override, cwd) if override else cwd
+    if not override:
+        return candidates
+    return tuple(dict.fromkeys(as_path(override, cwd) for cwd in candidates))
+
+
+def _handle_file_tool(
+    args: dict[str, Any], session: policy.SessionPolicy, cwds: tuple[Path | None, ...]
+) -> str | None:
+    target = _extract_arg_str(args, FILE_PATH_KEYS)
+    if not target.strip():
+        raise ValueError("missing file target")
+    reasons = (policy.check_file_target(target, session.proactive, cwd) for cwd in cwds)
+    return next(filter(None, reasons), None)
 
 
 def _handle_run_command(
-    args: dict[str, Any], session: policy.SessionPolicy, cwd: Path | None
+    args: dict[str, Any], session: policy.SessionPolicy, cwds: tuple[Path | None, ...]
 ) -> str | None:
     cmd = _extract_arg_str(args, COMMAND_KEYS)
     if not cmd.strip():
@@ -292,7 +321,8 @@ def _handle_run_command(
         raise TypeError("BypassSandbox must be a boolean")
     if session.proactive and bypass:
         return "The sandbox must remain enabled for proactive shell commands."
-    return policy.evaluate_run_command(cmd, session, cwd)
+    reasons = (policy.evaluate_run_command(cmd, session, cwd) for cwd in cwds)
+    return next(filter(None, reasons), None)
 
 
 def main() -> int:
@@ -301,7 +331,15 @@ def main() -> int:
         payload = _read_hook_payload()
         tool_name, args = verify_tool_payload(payload)
         reason = handle_tool_call(payload, tool_name, args)
-    except (TypeError, ValueError, OSError, RuntimeError):
+    except (
+        AttributeError,
+        ArithmeticError,
+        LookupError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ):
         # SECURITY: Antigravity can ignore hook execution errors, so emit an
         # explicit denial instead of raising or exiting nonzero.
         return _emit("deny", INVALID_PAYLOAD)

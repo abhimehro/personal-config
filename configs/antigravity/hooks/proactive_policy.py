@@ -7,6 +7,7 @@ import os
 import re
 import time
 from collections.abc import Iterator
+from itertools import chain
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -33,7 +34,7 @@ READ_ONLY_GIT = frozenset(
     {"status", "log", "show", "diff", "rev-parse", "ls-files", "ls-tree"}
 )
 READ_ONLY_COMMANDS = frozenset(
-    {
+    [
         "cat",
         "cd",
         "diff",
@@ -51,13 +52,41 @@ READ_ONLY_COMMANDS = frozenset(
         "true",
         "wc",
         "which",
-    }
+    ]
 )
 WORKTREE_HELPER_ACTIONS = frozenset(
     {"preflight", "prepare", "check-collisions", "check-throttle", "verify"}
 )
 GH_API_WRITE_OPTIONS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
 GH_API_SHORT_OPTS = frozenset({"-X", "--method", "-f", "-F"})
+GH_PR_VALUE_OPTIONS = frozenset(
+    [
+        "-a",
+        "--assignee",
+        "-B",
+        "--base",
+        "-b",
+        "--body",
+        "-F",
+        "--body-file",
+        "-H",
+        "--head",
+        "-l",
+        "--label",
+        "-m",
+        "--milestone",
+        "-p",
+        "--project",
+        "-r",
+        "--reviewer",
+        "-T",
+        "--template",
+        "-t",
+        "--title",
+        "-R",
+        "--repo",
+    ]
+)
 GH_READ_COMMANDS = {
     "auth": {"status"},
     "issue": {"list", "status", "view"},
@@ -67,6 +96,10 @@ GH_READ_COMMANDS = {
     "search": {"code", "commits", "issues", "prs", "repos"},
     "workflow": {"list", "view"},
 }
+FORWARDING_WRAPPERS = frozenset(
+    {"nohup", "time", "nice", "ionice", "timeout", "xargs", "stdbuf", "setsid", "watch"}
+)
+WATCH_VALUE_OPTIONS = frozenset({"-n", "--interval"})
 PRIMARY_DENIAL = (
     "Blocked direct edit to primary checkout under ~/dev during proactive sweep. "
     "Edit inside the isolated worktree created by proactive-worktree.sh instead."
@@ -317,7 +350,7 @@ def _embedded_path_denial(value: str, is_proactive: bool) -> str | None:
 
 
 def _shell_target_denial(command: ShellCommand, is_proactive: bool) -> str | None:
-    argv, cwd, outputs = command
+    argv, cwd, outputs, inputs = command
     if outputs:
         return _first_denial(
             check_file_target(target, is_proactive, cwd) for target in outputs
@@ -327,22 +360,27 @@ def _shell_target_denial(command: ShellCommand, is_proactive: bool) -> str | Non
     name = os.path.basename(argv[0])
     if _is_read_only(argv, name):
         return None
-    return _shell_mutation_denial(argv, name, cwd, is_proactive)
+    return _shell_mutation_denial(argv, name, cwd, is_proactive, inputs)
 
 
 def _shell_mutation_denial(
-    argv: list[str], name: str, cwd: Path | None, is_proactive: bool
+    argv: list[str],
+    name: str,
+    cwd: Path | None,
+    is_proactive: bool,
+    inputs: tuple[str, ...],
 ) -> str | None:
     effective_cwd = _git_cwd(argv[1:], cwd) if name == "git" else cwd
     if _is_proactive_checkout(effective_cwd, is_proactive):
         return PRIMARY_DENIAL
-    return _shell_operand_denial(argv, effective_cwd, is_proactive)
+    operands = chain(_path_operands(argv), inputs)
+    return _shell_operand_denial(operands, effective_cwd, is_proactive)
 
 
 def _shell_operand_denial(
-    argv: list[str], cwd: Path | None, is_proactive: bool
+    operands: Iterator[str], cwd: Path | None, is_proactive: bool
 ) -> str | None:
-    for target in _path_operands(argv):
+    for target in operands:
         if reason := check_file_target(target, is_proactive, cwd):
             return reason
         if not _is_sentinel_path(Path(target)) and (
@@ -368,42 +406,15 @@ def _is_gh_write_option(args: list[str], idx: int) -> bool:
 
 def _is_draft_pr(args: list[str]) -> bool:
     """Check a real draft option, not text in a title, body, or path."""
-    value_options = {
-        "-a",
-        "--assignee",
-        "-B",
-        "--base",
-        "-b",
-        "--body",
-        "-F",
-        "--body-file",
-        "-H",
-        "--head",
-        "-l",
-        "--label",
-        "-m",
-        "--milestone",
-        "-p",
-        "--project",
-        "-r",
-        "--reviewer",
-        "-T",
-        "--template",
-        "-t",
-        "--title",
-        "-R",
-        "--repo",
-    }
     idx = 0
     draft = False
     while idx < len(args):
         arg = args[idx]
         if arg == "--":
             break
-        opt, value = option_pair(arg, frozenset(value_options))
+        idx, opt, value = consume_option(args, idx, GH_PR_VALUE_OPTIONS)
         if opt in {"-d", "--draft"}:
             draft = value in {"", "true"}
-        idx += 2 if opt in value_options and not value and "=" not in arg else 1
     return draft
 
 
@@ -461,8 +472,38 @@ def _command_denial(command: ShellCommand, policy: SessionPolicy) -> str | None:
     if not command.argv:
         return None
     executable, *args = command.argv
-    evaluate = GIT_AND_GH_EVALUATORS.get(os.path.basename(executable))
+    name = os.path.basename(executable)
+    if name in FORWARDING_WRAPPERS:
+        return _forwarded_command_denial(name, args, policy, command.cwd)
+    return _publish_denial(name, args, policy)
+
+
+def _publish_denial(name: str, args: list[str], policy: SessionPolicy) -> str | None:
+    evaluate = GIT_AND_GH_EVALUATORS.get(name)
     return evaluate(args, policy) if evaluate else None
+
+
+def _forwarded_command_denial(
+    name: str, args: list[str], policy: SessionPolicy, cwd: Path | None
+) -> str | None:
+    # Keep the original wrapper visible to checkout checks (some can write
+    # files), but conservatively inspect the Git/GitHub command it forwards.
+    if name == "watch":
+        return evaluate_run_command(_watch_command(args), policy, cwd)
+    return _first_denial(
+        _publish_denial(os.path.basename(word), args[idx + 1 :], policy)
+        for idx, word in enumerate(args)
+        if os.path.basename(word) in GIT_AND_GH_EVALUATORS
+    )
+
+
+def _watch_command(args: list[str]) -> str:
+    idx = 0
+    while idx < len(args) and args[idx].startswith("-"):
+        if args[idx] == "--":
+            return " ".join(args[idx + 1 :])
+        idx, _, _ = consume_option(args, idx, WATCH_VALUE_OPTIONS)
+    return " ".join(args[idx:])
 
 
 def _evaluate_git_command(args: list[str], policy: SessionPolicy) -> str | None:

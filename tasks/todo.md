@@ -17,6 +17,10 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Preserve GitHub reads and shell closing syntax in the primary checkout.
 - [x] Resolve the Codacy type, documentation, and false-positive literal
   findings without changing the configured quality gates.
+- [x] Check all plausible workspace roots for relative mutations and preserve
+  read-only heredoc input and optional metadata on unguarded events.
+- [x] Preserve Git/GitHub restrictions behind forwarding wrappers and verify
+  that dispatch errors produce explicit denials.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

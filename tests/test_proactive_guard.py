@@ -21,7 +21,7 @@ with patch.object(sys, "path", [str(GUARD.parent), *sys.path]):
     spec.loader.exec_module(guard)
 
 
-class GuardBoundaries(unittest.TestCase):
+class GuardFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -52,6 +52,8 @@ class GuardBoundaries(unittest.TestCase):
         self.assertEqual(result.stderr, b"")
         return json.loads(result.stdout)
 
+
+class GuardBoundaries(GuardFixture):
     def test_malformed_hook_input_emits_explicit_denial(self) -> None:
         valid_call = {"name": "run_command", "args": {"CommandLine": "git status"}}
         cases = [

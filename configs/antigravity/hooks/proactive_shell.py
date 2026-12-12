@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+from collections import deque
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -35,6 +36,7 @@ class ShellCommand(NamedTuple):
     argv: list[str]
     cwd: Path | None
     outputs: list[str]
+    inputs: tuple[str, ...] = ()
 
 
 def home_dir() -> Path:
@@ -147,6 +149,7 @@ class Segment(NamedTuple):
     argv: list[str]
     outputs: list[str]
     scripts: list[str]
+    inputs: list[str]
     separator: str
 
 
@@ -156,6 +159,7 @@ class SegmentDraft(NamedTuple):
     words: list[Token]
     outputs: list[str]
     scripts: list[str]
+    inputs: list[str]
 
 
 class ShellLexer:
@@ -292,15 +296,50 @@ def _writes_redirect(redirect: str, value: str) -> bool:
 
 
 def _shell_segments(cmd: str) -> Iterator[Segment]:
-    draft = SegmentDraft([], [], [])
-    redirect = ""
+    line = ShellLine()
     for token in ShellLexer(cmd).tokens():
-        if token.kind == "separator":
-            yield _finish_segment(draft, token.text)
-            draft, redirect = SegmentDraft([], [], []), ""
-            continue
-        redirect = _add_segment_token(draft, token, redirect)
-    yield _finish_segment(draft, "")
+        if token.kind == "separator" and token.text == "\n":
+            yield from line.finish("\n")
+            line = ShellLine()
+        else:
+            line.add(token)
+    yield from line.finish("")
+
+
+class ShellLine:
+    """Keep redirects attached to their own command until heredocs arrive."""
+
+    def __init__(self) -> None:
+        """Create a buffer for one shell command line."""
+        self.draft = SegmentDraft([], [], [], [])
+        self.heredocs: deque[SegmentDraft] = deque()
+        self.segments: list[tuple[SegmentDraft, str]] = []
+        self.redirect = ""
+
+    def add(self, item: Token) -> None:
+        """Record one token or attach a heredoc to its earlier redirect."""
+        if item.kind == "separator":
+            self.segments.append((self.draft, item.text))
+            self.draft = SegmentDraft([], [], [], [])
+            self.redirect = ""
+            return
+        if item.kind == "body":
+            owner = self.heredocs.popleft()
+            owner.inputs.append(item.text)
+            owner.scripts.extend(item.scripts)
+            return
+        if _is_heredoc_redirect(item):
+            self.heredocs.append(self.draft)
+        self.redirect = _add_segment_token(self.draft, item, self.redirect)
+
+    def finish(self, delimiter: str) -> Iterator[Segment]:
+        """Emit buffered commands in order after the last heredoc body."""
+        self.segments.append((self.draft, delimiter))
+        return (_finish_segment(draft, sep) for draft, sep in self.segments)
+
+
+def _is_heredoc_redirect(item: Token) -> bool:
+    return item.kind == "redirect" and item.text.lstrip("0123456789") in HEREDOCS
 
 
 def _finish_segment(draft: SegmentDraft, delimiter: str) -> Segment:
@@ -308,7 +347,7 @@ def _finish_segment(draft: SegmentDraft, delimiter: str) -> Segment:
         words: list[str] = []
     else:
         words = [word.text for word in draft.words]
-    return Segment(words, draft.outputs, draft.scripts, delimiter)
+    return Segment(words, draft.outputs, draft.scripts, draft.inputs, delimiter)
 
 
 def _is_shell_closer(word: Token) -> bool:
@@ -340,7 +379,7 @@ def _commands_at_cwd(segment: Segment, cwd: Path | None) -> Iterator[ShellComman
     argv, command_cwd = _prefix_argv(segment.argv, cwd)
     if not argv:
         return
-    yield ShellCommand(argv, command_cwd, [])
+    yield ShellCommand(argv, command_cwd, [], tuple(segment.inputs))
     if os.path.basename(argv[0]) in SHELL_WRAPPERS and (
         nested := find_shell_command_arg(argv)
     ):

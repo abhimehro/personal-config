@@ -16,6 +16,8 @@
   type-check the hook entrypoint and its deployed modules together.
 - Inspect Codacy notices as well as errors: the repository's zero-issue gate
   also blocks on a single style notice.
+- Test boundary changes against multi-root payloads, transparent forwarding
+  wrappers, and heredoc data separated from its command by a semicolon.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
