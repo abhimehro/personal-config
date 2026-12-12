@@ -1,3 +1,34 @@
+# #2652 — Antigravity proactive guard
+
+T2+S — Treat hook JSON and shell text as untrusted; resolve leases and primary
+checkout paths locally, and keep draft publishing opt-in and lens-scoped.
+
+- [x] Inspect hook callers and Antigravity's PreToolUse contract.
+- [x] Validate payloads before dispatch; enforce path and draft policy with
+  regression coverage for wrappers, shell writes, and lease containment.
+- [x] Run focused guard tests and complexity checks; review the diff.
+- [x] Address #2898 review: check substitutions, keep possible shell working
+  directories across branches, and deny unlisted GitHub mutations.
+- [x] Split the lexer and policy, and verify deployment with both modules
+  and explicit denial when a module is missing.
+- [x] Cover the scheduled throttle invocation and read-first session tracking.
+- [x] Flatten the remaining CodeScene findings and separate CLI deploy tests
+  from guard policy tests.
+- [x] Preserve GitHub reads and shell closing syntax in the primary checkout.
+- [x] Resolve the Codacy type, documentation, and false-positive literal
+  findings without changing the configured quality gates.
+- [x] Check all plausible workspace roots for relative mutations and preserve
+  read-only heredoc input and optional metadata on unguarded events.
+- [x] Preserve Git/GitHub restrictions behind forwarding wrappers and verify
+  that dispatch errors produce explicit denials.
+- [x] Inspect shell stdin, deny unresolved publishing metadata, and cover
+  implicit and clustered force options plus the two-primary-root case.
+- [x] Fail closed on unrecognized GitHub API flags and short option clusters.
+- [x] Recheck the reported wrapper and omitted-argument cases against the
+  reviewed head, and make the configured launcher deny when the guard crashes.
+- [x] Keep read-first sweep tracking without validating unguarded tools'
+  argument shapes, and document the wildcard matcher and inspection limits.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

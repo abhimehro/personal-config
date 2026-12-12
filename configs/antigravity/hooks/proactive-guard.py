@@ -6,58 +6,45 @@ from __future__ import annotations
 
 import json
 import os
-import re
-import shlex
 import stat
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
+try:
+    import proactive_policy as policy
+    from proactive_shell import as_path, home_dir
+except (ImportError, SyntaxError):
+    # A missing deployment asset must not cause Antigravity to ignore the hook.
+    if __name__ != "__main__":
+        raise
+    sys.stdout.write(
+        json.dumps(
+            {
+                "decision": "deny",
+                "reason": "Proactive guard runtime is incomplete; redeploy the hook.",
+            }
+        )
+        + "\n"
+    )
+    raise SystemExit(0) from None
+
 PROACTIVE_PREFIX = "[PROACTIVE-SWEEP]"
 ONE_DAY_SECONDS = 86400
-SENTINEL_PR_RE = re.compile(r"\b(?:sentinel|cwe-\d+|vulnerability)\b", re.IGNORECASE)
-GH_MUTATE_RE = re.compile(
-    r"(?:^|[;&|()\s`])gh\s+(?:"
-    r"pr\s+(?:create|merge|ready|close|review|edit)"
-    r"|issue\s+create"
-    r"|api\b[^;&|\n]*\s(?:"
-    r"(?:-X(?:\s*|=)|--method(?:\s+|=))(?:POST|PUT|PATCH|DELETE)\b"
-    r"|(?:-f|-F|--(?:raw-)?field|--input)(?:[\s=]|$)"
-    r")"
-    r")",
-    re.IGNORECASE,
-)
-GH_PR_CREATE_RE = re.compile(r"(?:^|[;&|()\s`])gh\s+pr\s+create\b", re.IGNORECASE)
-GH_MERGE_RE = re.compile(r"(?:^|[;&|()\s`])gh\s+pr\s+merge\b", re.IGNORECASE)
-SENTINEL_CMD_RE = re.compile(r"\.jules/sentinel\.md\b")
-SENTINEL_GIT_CMD_RE = re.compile(r"\bgit\b[^\n]*\b(?:add|commit|checkout)\b")
-PROTECTED_BRANCH_RE = re.compile(r"(?:^|:)(?:refs/heads/)?(?:main|master|trunk)$")
-
-SHELL_WRAPPERS = frozenset({"agent-zsh", "agent-bash", "bash", "zsh", "sh"})
-SHELL_SENTINEL_OPS = (">", "tee ", "sed -i", "cp ", "mv ", "install ")
-GIT_OPTS_TAKING_VAL = frozenset(
-    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
-)
+DRAFT_LENSES = frozenset({"bolt", "palette", "code-health"})
+LENSES = DRAFT_LENSES | {"sentinel"}
+UNRESOLVED_LENS = "unresolved"
+LENS_OBSERVATIONS = LENSES | {UNRESOLVED_LENS}
 FILE_TOOLS = frozenset(
     {"write_file", "edit_file", "multi_edit_file", "replace_file_content"}
 )
+FILE_PATH_KEYS = ("Path", "path", "TargetFile", "targetFile", "filePath", "file_path")
+COMMAND_KEYS = ("CommandLine", "command")
+COMMAND_CWD_KEYS = ("Cwd", "cwd", "WorkingDirectory", "workingDirectory")
+SESSION_STRING_FIELDS = ("cwd", "lastUserInput", "conversationId")
 
-
-def _home_dir() -> Path:
-    return Path(os.environ.get("HOME") or str(Path.home()))
-
-
-def _reports_dir() -> Path:
-    return _home_dir() / ".gemini" / "antigravity" / "proactive-reports"
-
-
-def _worktrees_dir() -> Path:
-    return _home_dir() / ".gemini" / "antigravity" / "worktrees"
-
-
-def _dev_root() -> Path:
-    return _home_dir() / "dev"
+INVALID_PAYLOAD = "Blocked malformed Antigravity PreToolUse payload."
 
 
 def _emit(decision: str, reason: str = "") -> int:
@@ -66,23 +53,6 @@ def _emit(decision: str, reason: str = "") -> int:
         out["reason"] = reason
     sys.stdout.write(json.dumps(out) + "\n")
     return 0
-
-
-def _emit_verdict(verdict: tuple[str, str] | None) -> int:
-    if verdict is None:
-        return _emit("allow")
-    return _emit(verdict[0], verdict[1])
-
-
-def _load_json_dict(path: Path) -> dict[str, Any]:
-    """Read a JSON object, returning {} for a missing file, I/O error, or invalid JSON."""
-    if not path.is_file():
-        return {}
-    try:
-        obj = json.loads(path.read_text(encoding="utf-8"))
-        return obj if isinstance(obj, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
 
 
 def _save_private_json(path: Path, data: dict[str, Any]) -> None:
@@ -108,382 +78,282 @@ def _save_private_json(path: Path, data: dict[str, Any]) -> None:
         pass
 
 
-def _prune_active_conversations(reg: dict[str, Any], now: float) -> dict[str, Any]:
-    """Return conversation registry entries newer than 24 hours."""
+def _has_worktree_workspace(paths: list[Path], worktrees: Path) -> bool:
+    return any(policy.is_under_root(path, worktrees) for path in paths)
+
+
+def _worktrees_dir() -> Path:
+    return home_dir() / ".gemini" / "antigravity" / "worktrees"
+
+
+def _active_worktree_lens(path: Path, worktrees: Path) -> str | None:
+    """Distinguish unresolved worktree metadata from paths with no active candidate."""
+    if worktrees not in path.parents:
+        return None
+    worktree = worktrees / path.relative_to(worktrees).parts[0]
+    git_file = worktree / ".git"
+    try:
+        # Only linked worktrees created by prepare carry this metadata.
+        if not git_file.is_file():
+            return UNRESOLVED_LENS
+        link = git_file.read_text(encoding="utf-8").strip()
+        if not link.startswith("gitdir: "):
+            return UNRESOLVED_LENS
+        git_dir = worktree / link.removeprefix("gitdir: ")
+        backlink = (git_dir / "gitdir").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return UNRESOLVED_LENS
+    if (git_dir / backlink).resolve() != git_file:
+        return UNRESOLVED_LENS
+    lens = policy.load_json_dict(git_dir / "proactive-meta.json").get("lens")
+    return lens if isinstance(lens, str) and lens in LENSES else UNRESOLVED_LENS
+
+
+def _timestamp(entry: Any) -> Any:
+    return entry.get("timestamp") if isinstance(entry, dict) else entry
+
+
+def _is_recent(entry: Any, now: float) -> bool:
+    ts = _timestamp(entry)
+    return type(ts) in (int, float) and now - ONE_DAY_SECONDS < ts <= now
+
+
+def _recorded_lenses(entry: Any) -> set[str]:
+    lenses = entry.get("lenses") if isinstance(entry, dict) else None
+    if not isinstance(lenses, list):
+        return set()
     return {
-        conv: ts
-        for conv, ts in reg.items()
-        if isinstance(ts, (int, float)) and now - float(ts) < ONE_DAY_SECONDS
+        lens for lens in lenses if isinstance(lens, str) and lens in LENS_OBSERVATIONS
     }
 
 
-def _is_path_under_root(raw_ws: Any, root: Path) -> bool:
-    """Return True when a workspace entry resolves inside or equal to root."""
-    if not isinstance(raw_ws, str) or not raw_ws.strip():
-        return False
-    cleaned = raw_ws.removeprefix("file://")
-    try:
-        resolved_ws = Path(cleaned).expanduser().resolve(strict=False)
-    except OSError:
-        return False
-    return resolved_ws == root or root in resolved_ws.parents
-
-
-def _has_worktree_workspace(payload: dict[str, Any]) -> bool:
-    """Return True when any payload workspacePath lives under the worktrees root."""
-    ws_paths = payload.get("workspacePaths")
-    if not isinstance(ws_paths, list):
-        return False
-    wt_resolved = _worktrees_dir().resolve(strict=False)
-    return any(_is_path_under_root(raw_ws, wt_resolved) for raw_ws in ws_paths)
-
-
-def _starts_with_proactive_prefix(payload: dict[str, Any]) -> bool:
-    """Return True when lastUserInput begins with the proactive sweep marker."""
-    last_input = str(payload.get("lastUserInput") or "").lstrip()
-    return last_input.startswith(PROACTIVE_PREFIX)
-
-
-def _record_proactive_conversation(
-    reg_path: Path, active_convs: dict[str, Any], conv_id: str, now: float
-) -> None:
-    """Persist conv_id in the 24-hour active sweep conversation registry."""
-    if conv_id:
-        active_convs[conv_id] = now
-        _save_private_json(reg_path, active_convs)
-
-
-def _is_proactive_session(payload: dict[str, Any]) -> bool:
-    """Detect a sweep using the environment, workspace, prompt, or 24h conversation registry."""
-    if os.environ.get("AGY_PROACTIVE_SESSION") == "1":
-        return True
-
-    conv_id = str(payload.get("conversationId") or "").strip()
-    reg_path = _reports_dir() / ".sweep-conversations.json"
-    now = time.time()
-    active_convs = _prune_active_conversations(_load_json_dict(reg_path), now)
-
-    if _has_worktree_workspace(payload) or _starts_with_proactive_prefix(payload):
-        _record_proactive_conversation(reg_path, active_convs, conv_id, now)
-        return True
-
-    return bool(conv_id and conv_id in active_convs)
-
-
-def _is_repo_sentinel_path(target_path: Path, repo_name: str) -> bool:
-    """Return True when target_path points to <repo_name>/.jules/sentinel.md."""
-    parts = target_path.expanduser().parts
-    return len(parts) >= 3 and parts[-3:] == (repo_name, ".jules", "sentinel.md")
-
-
-def _has_valid_sentinel_lease(
-    target_hint: str, target_path: Path | None = None
+def _is_proactive_session(
+    payload: dict[str, Any], session_paths: list[Path], worktrees: Path
 ) -> bool:
-    """Check that an unexpired lease names the target repository or sentinel path."""
-    lease_path = _reports_dir() / ".sentinel-post-merge-lease.json"
-    lease = _load_json_dict(lease_path)
-    expires_at = float(lease.get("expires_at") or 0.0)
-    repo_name = str(lease.get("repo_name") or "").strip()
-    if not repo_name or time.time() >= expires_at:
-        return False
-    if target_path is not None:
-        return _is_repo_sentinel_path(target_path, repo_name)
-    pattern = rf"(?:/dev/|(?:^|\s)-C\s+[^;\n]*/){re.escape(repo_name)}(?=/|\s|$|[\"'])"
-    return bool(re.search(pattern, target_hint))
-
-
-def _tokenize_segment(segment: str) -> list[str]:
-    """Split a command segment using shlex, falling back to whitespace split."""
-    try:
-        return shlex.split(segment, comments=True)
-    except ValueError:
-        return segment.split()
-
-
-def _is_env_assignment(token: str) -> bool:
-    """Return True when token is a VAR=value shell assignment."""
-    return "=" in token and not token.startswith("-")
-
-
-def _strip_leading_env_vars(tokens: list[str]) -> list[str]:
-    """Drop leading VAR=val assignments from a tokenized shell command."""
-    for idx, token in enumerate(tokens):
-        if not _is_env_assignment(token):
-            return tokens[idx:]
-    return []
-
-
-def _is_short_c_flag(token: str) -> bool:
-    """Return True for short option clusters containing -c (excluding --long)."""
-    return token.startswith("-") and not token.startswith("--") and "c" in token[1:]
-
-
-def _find_shell_command_arg(tokens: list[str]) -> str | None:
-    """Extract the inline script argument following a shell -c option cluster."""
-    for idx in range(1, len(tokens) - 1):
-        if _is_short_c_flag(tokens[idx]):
-            return tokens[idx + 1]
-    return None
-
-
-def _collect_segment_git_invocations(segment: str) -> list[list[str]]:
-    """Return tokenized git invocations extracted from a single command segment."""
-    cmd_tokens = _strip_leading_env_vars(_tokenize_segment(segment))
-    if not cmd_tokens:
-        return []
-    base = os.path.basename(cmd_tokens[0])
-    if base == "git":
-        return [cmd_tokens[1:]]
-    if base not in SHELL_WRAPPERS:
-        return []
-    nested = _find_shell_command_arg(cmd_tokens)
-    return _iter_git_invocations(nested) if nested is not None else []
-
-
-def _iter_git_invocations(cmd: str) -> list[list[str]]:
-    """Extract tokenized git invocations across command segments and shell -c wrappers."""
-    invocations: list[list[str]] = []
-    for segment in re.split(r"[;&|\n]+", cmd):
-        invocations.extend(_collect_segment_git_invocations(segment))
-    return invocations
-
-
-def _is_push_alias_assignment(cfg_value: str) -> bool:
-    """Return True when a -c config entry defines a git alias involving push."""
-    lowered = cfg_value.lower()
-    return lowered.startswith("alias.") and "push" in lowered
-
-
-def _consume_git_global_option(git_args: list[str], idx: int) -> tuple[int, bool]:
-    """Advance past one global git option at idx and report any push alias config."""
-    tok = git_args[idx]
-    if tok in GIT_OPTS_TAKING_VAL:
-        has_alias = (
-            tok == "-c"
-            and idx + 1 < len(git_args)
-            and _is_push_alias_assignment(git_args[idx + 1])
-        )
-        return idx + 2, has_alias
-    if any(tok.startswith(f"{opt}=") for opt in GIT_OPTS_TAKING_VAL):
-        lowered = tok.lower()
-        has_alias = (
-            lowered.startswith("-c") and "alias." in lowered and "push" in lowered
-        )
-        return idx + 1, has_alias
-    return idx + 1, False
-
-
-def _git_subcommand_and_args(git_args: list[str]) -> tuple[str, list[str], bool]:
-    """Return (subcommand, remaining_args, has_push_alias) after global git flags."""
-    has_push_alias = False
-    idx = 0
-    while idx < len(git_args):
-        tok = git_args[idx]
-        if tok == "--":
-            return "", [], has_push_alias
-        if not tok.startswith("-"):
-            return tok, git_args[idx + 1 :], has_push_alias
-        idx, saw_alias = _consume_git_global_option(git_args, idx)
-        has_push_alias = has_push_alias or saw_alias
-    return "", [], has_push_alias
-
-
-def _is_any_git_push(cmd: str) -> bool:
-    """Detect any git push (named remote, explicit URL, -C <dir> push, or -c alias=push)."""
-    for git_args in _iter_git_invocations(cmd):
-        sub, _rest, has_push_alias = _git_subcommand_and_args(git_args)
-        if sub == "push" or has_push_alias:
-            return True
-    return False
-
-
-def _is_force_flag(tok: str) -> bool:
-    """Return True for git push force flags."""
-    return tok in ("-f", "--force") or tok.startswith(
-        ("--force-with-lease", "--force-if-includes")
-    )
-
-
-def _is_plus_refspec(tok: str) -> bool:
-    """Return True for a forced +refspec token."""
-    return tok.startswith("+") and len(tok) > 1 and not tok.startswith("+-")
-
-
-def _targets_protected_branch(tok: str) -> bool:
-    """Return True when a refspec targets main, master, or trunk."""
-    return bool(PROTECTED_BRANCH_RE.search(tok.lstrip("+")))
-
-
-def _is_protected_force_push_args(rest: list[str], has_push_alias: bool) -> bool:
-    """Return True when push arguments represent a protected force push."""
-    if any(_is_plus_refspec(tok) for tok in rest):
-        return True
-    if not any(_is_force_flag(tok) for tok in rest):
-        return False
-    return (
-        has_push_alias
-        or len(rest) <= 2
-        or any(_targets_protected_branch(tok) for tok in rest)
-    )
-
-
-def _is_protected_force_push_invocation(git_args: list[str]) -> bool:
-    """Return True when a single git invocation is a protected force push."""
-    sub, rest, has_push_alias = _git_subcommand_and_args(git_args)
-    if sub != "push" and not has_push_alias:
-        return False
-    return _is_protected_force_push_args(rest, has_push_alias)
-
-
-def _is_force_push_to_protected(cmd: str) -> bool:
-    """Detect force pushes to protected branches and pushes with +refspecs."""
+    """Identify a fresh proactive signal, independently of draft authorization."""
     return any(
-        _is_protected_force_push_invocation(git_args)
-        for git_args in _iter_git_invocations(cmd)
+        (
+            os.environ.get("AGY_PROACTIVE_SESSION") == "1",
+            bool(os.environ.get("AGY_PROACTIVE_LENS")),
+            _has_worktree_workspace(session_paths, worktrees),
+            payload.get("lastUserInput", "").lstrip().startswith(PROACTIVE_PREFIX),
+        )
     )
 
 
-def _line_mutates_sentinel(line: str) -> bool:
-    """Return True when a single shell line modifies or stages .jules/sentinel.md."""
-    if not SENTINEL_CMD_RE.search(line):
-        return False
-    return any(op in line for op in SHELL_SENTINEL_OPS) or bool(
-        SENTINEL_GIT_CMD_RE.search(line)
+def _session_paths(payload: dict[str, Any]) -> list[Path]:
+    paths = [*payload.get("workspacePaths", []), payload.get("cwd", "")]
+    return [path.resolve() for value in paths if value and (path := as_path(value))]
+
+
+def _active_conversations(reg_path: Path, now: float) -> dict[str, Any]:
+    return {
+        conv: entry
+        for conv, entry in policy.load_json_dict(reg_path).items()
+        if _is_recent(entry, now)
+    }
+
+
+def _current_lenses(paths: list[Path], worktrees: Path) -> set[str]:
+    lenses = {
+        lens for path in paths if (lens := _active_worktree_lens(path, worktrees))
+    }
+    env_lens = os.environ.get("AGY_PROACTIVE_LENS")
+    if env_lens in LENSES:
+        lenses.add(env_lens)
+    return lenses
+
+
+def _active_lens(lenses: set[str]) -> str | None:
+    if "sentinel" in lenses:
+        return "sentinel"
+    eligible = lenses & LENSES
+    return next(iter(eligible)) if len(lenses) == len(eligible) == 1 else None
+
+
+def _session_policy(
+    payload: dict[str, Any], command_cwds: tuple[Path | None, ...] = ()
+) -> policy.SessionPolicy:
+    paths = _session_paths(payload)
+    paths.extend(path.resolve() for path in command_cwds if path is not None)
+    worktrees = _worktrees_dir().resolve()
+    fresh_signal = _is_proactive_session(payload, paths, worktrees)
+    conv_id = payload.get("conversationId", "").strip()
+    reg_path = policy.reports_dir() / ".sweep-conversations.json"
+    now = time.time()
+    active = _active_conversations(reg_path, now)
+    # Keep prior restrictions for the whole sweep. Switching to another lens
+    # in the same conversation must not erase a Sentinel context.
+    lenses = _recorded_lenses(active.get(conv_id)) | _current_lenses(paths, worktrees)
+    if fresh_signal and conv_id:
+        active[conv_id] = {"timestamp": now, "lenses": sorted(lenses)}
+        _save_private_json(reg_path, active)
+
+    lens = _active_lens(lenses)
+    return policy.SessionPolicy(
+        fresh_signal or conv_id in active, lens, _draft_pr_opt_in(lens)
     )
 
 
-def _mutates_sentinel_in_shell(cmd: str) -> bool:
-    """Check whether any shell line/segment writes, edits, copies, or stages .jules/sentinel.md."""
-    return any(_line_mutates_sentinel(line) for line in cmd.splitlines())
+def _draft_pr_opt_in(lens: str | None) -> bool:
+    env_lens = os.environ.get("AGY_PROACTIVE_LENS")
+    return (
+        os.environ.get("AGY_PROACTIVE_ALLOW_DRAFT_PR") == "1"
+        and (env_lens is None or env_lens in LENSES)
+        and lens in DRAFT_LENSES
+    )
 
 
-def _is_sentinel_path(norm: Path) -> bool:
-    """Return True when norm ends with .jules/sentinel.md."""
-    parts = norm.parts
-    return len(parts) >= 2 and parts[-2:] == (".jules", "sentinel.md")
+def _read_hook_payload() -> Any:
+    return json.load(
+        sys.stdin,
+        parse_constant=policy.reject_json_constant,
+        object_pairs_hook=policy.unique_json_object,
+    )
 
 
-def _is_under_dev_root(norm: Path) -> bool:
-    """Return True when norm resolves inside or equal to ~/dev."""
-    try:
-        real_path = Path(os.path.realpath(str(norm)))
-        dev_real = Path(os.path.realpath(str(_dev_root())))
-    except OSError:
-        return False
-    return real_path == dev_real or dev_real in real_path.parents
-
-
-def _check_file_target(path_str: str, is_proactive: bool) -> tuple[str, str] | None:
-    """Return a denial tuple for restricted sentinel or ~/dev file targets, or None."""
-    if not path_str:
-        return None
-    norm = Path(path_str.removeprefix("file://")).expanduser()
-    if _is_sentinel_path(norm) and not _has_valid_sentinel_lease(
-        str(norm), target_path=norm
-    ):
-        reason = (
-            "Blocked pre-merge write to .jules/sentinel.md in a public repo. "
-            "Write Sentinel findings to ~/.gemini/antigravity/proactive-reports/ "
-            "and unlock post-merge updates via antigravity-proactive-ctl.sh sentinel-post-merge."
-        )
-        return ("deny", reason)
-    if is_proactive and _is_under_dev_root(norm):
-        reason = (
-            "Blocked direct edit to primary checkout under ~/dev during "
-            "proactive sweep. Edit inside the isolated worktree created by "
-            "proactive-worktree.sh instead."
-        )
-        return ("deny", reason)
-    return None
-
-
-def _read_hook_payload() -> dict[str, Any] | None:
-    """Read and decode a JSON object hook payload from stdin."""
-    raw = sys.stdin.read()
-    if not raw.strip():
-        return None
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return payload if isinstance(payload, dict) else None
+def _checked_string(value: Any) -> str:
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError("expected string")
+    value.encode("utf-8")  # JSON can decode unpaired surrogates, which are not paths.
+    return value
 
 
 def _extract_arg_str(args: dict[str, Any], keys: tuple[str, ...]) -> str:
-    """Return the first non-empty string value from args across candidate keys."""
-    for key in keys:
-        val = args.get(key)
-        if val:
-            return str(val)
-    return ""
+    values = {_checked_string(args[key]) for key in keys if key in args}
+    if not values:
+        return ""
+    if len(values) != 1:
+        raise ValueError("conflicting argument aliases")
+    return values.pop()
 
 
-def _evaluate_proactive_command(
-    cmd: str, allow_draft_pr: bool
-) -> tuple[str, str] | None:
-    """Return a denial verdict for restricted commands inside proactive sessions."""
-    if GH_MERGE_RE.search(cmd):
-        return ("deny", "Blocked autonomous PR merge during proactive sweep.")
-    if allow_draft_pr:
-        return None
-    if _is_any_git_push(cmd) or GH_MUTATE_RE.search(cmd):
-        reason = (
-            "Blocked remote push/PR mutation during local-only (2B) proactive pilot."
-        )
-        return ("deny", reason)
-    return None
+def _verify_session_metadata(payload: dict[str, Any]) -> None:
+    for field in SESSION_STRING_FIELDS:
+        _checked_string(payload.get(field, ""))
+    paths = payload.get("workspacePaths", [])
+    if not isinstance(paths, list):
+        raise TypeError("workspacePaths must be an array")
+    for path in paths:
+        _checked_string(path)
 
 
-def _evaluate_run_command(
-    cmd: str, is_proactive: bool, allow_draft_pr: bool
-) -> tuple[str, str] | None:
-    """Evaluate a run_command payload against universal and proactive guardrails."""
-    if _is_force_push_to_protected(cmd):
-        return ("deny", "Blocked force-push or +refspec push to protected branch.")
-    if _mutates_sentinel_in_shell(cmd) and not _has_valid_sentinel_lease(cmd):
-        return ("deny", "Blocked pre-merge modification/staging of .jules/sentinel.md.")
-    if GH_PR_CREATE_RE.search(cmd) and SENTINEL_PR_RE.search(cmd):
-        reason = (
-            "Blocked public PR creation for Sentinel security finding; "
-            "use GitHub Security Advisories or keep local-only."
-        )
-        return ("deny", reason)
-    if is_proactive:
-        return _evaluate_proactive_command(cmd, allow_draft_pr)
-    return None
+def verify_tool_payload(payload: Any) -> tuple[str, dict[str, Any]]:
+    """Validate the envelope and guard-relevant metadata before dispatch."""
+    envelope = _checked_object(payload)
+    tool = _checked_object(envelope.get("toolCall"))
+    name = _checked_string(tool.get("name"))
+    if not name or name != name.strip():
+        raise ValueError("invalid toolCall name")
+    guarded = _is_guarded_tool(name)
+    if not guarded:
+        _normalize_optional_fields(envelope)
+    _verify_session_metadata(envelope)
+    # Other tools are observed for session tracking only. Their argument
+    # schemas are owned by the tool provider, not this guard.
+    args = _checked_object(tool.get("args")) if guarded else {}
+    return name, args
 
 
-def _evaluate_tool_call(
-    tool_name: str, args: dict[str, Any], is_proactive: bool
-) -> tuple[str, str] | None:
-    """Evaluate a parsed toolCall entry and return a denial verdict or None."""
+def _is_guarded_tool(name: str) -> bool:
+    return name == "run_command" or name in FILE_TOOLS
+
+
+def _normalize_optional_fields(payload: dict[str, Any]) -> None:
+    # Read-only and unrelated tools can omit default-valued session metadata.
+    for field in (*SESSION_STRING_FIELDS, "workspacePaths"):
+        if payload.get(field) is None:
+            payload.pop(field, None)
+
+
+def _checked_object(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise TypeError("expected a JSON object")
+    return value
+
+
+def _hook_cwds(payload: dict[str, Any]) -> tuple[Path | None, ...]:
+    if runner_cwd := as_path(payload.get("cwd", "")):
+        return (runner_cwd,)
+    # Without the runner's authoritative cwd, any mounted workspace root
+    # could be where a relative file write lands.
+    workspaces = tuple(
+        path for value in payload.get("workspacePaths", []) if (path := as_path(value))
+    )
+    return workspaces or (None,)
+
+
+def handle_tool_call(
+    payload: dict[str, Any], tool_name: str, args: dict[str, Any]
+) -> str | None:
+    """Dispatch only validated tool calls; a missing guarded operand is invalid."""
+    cwds = _tool_cwds(payload, tool_name, args)
+    # A read-only tool can be the first event in a sweep. Record its context
+    # before dispatch so the guard remembers the session on subsequent turns.
+    session = _session_policy(payload, cwds)
     if tool_name in FILE_TOOLS:
-        target_path = _extract_arg_str(
-            args, ("Path", "path", "TargetFile", "targetFile", "filePath", "file_path")
-        )
-        return _check_file_target(target_path, is_proactive)
+        return _handle_file_tool(args, session, cwds)
     if tool_name == "run_command":
-        cmd = _extract_arg_str(args, ("CommandLine", "command"))
-        allow_draft_pr = os.environ.get("AGY_PROACTIVE_ALLOW_DRAFT_PR") == "1"
-        return _evaluate_run_command(cmd, is_proactive, allow_draft_pr)
+        return _handle_run_command(args, session, cwds)
     return None
+
+
+def _tool_cwds(
+    payload: dict[str, Any], tool_name: str, args: dict[str, Any]
+) -> tuple[Path | None, ...]:
+    candidates = _hook_cwds(payload)
+    if tool_name != "run_command":
+        return candidates
+    override = _extract_arg_str(args, COMMAND_CWD_KEYS)
+    if not override:
+        return candidates
+    return tuple(dict.fromkeys(as_path(override, cwd) for cwd in candidates))
+
+
+def _handle_file_tool(
+    args: dict[str, Any], session: policy.SessionPolicy, cwds: tuple[Path | None, ...]
+) -> str | None:
+    target = _extract_arg_str(args, FILE_PATH_KEYS)
+    if not target.strip():
+        raise ValueError("missing file target")
+    reasons = (policy.check_file_target(target, session.proactive, cwd) for cwd in cwds)
+    return next(filter(None, reasons), None)
+
+
+def _handle_run_command(
+    args: dict[str, Any], session: policy.SessionPolicy, cwds: tuple[Path | None, ...]
+) -> str | None:
+    cmd = _extract_arg_str(args, COMMAND_KEYS)
+    if not cmd.strip():
+        raise ValueError("missing shell command")
+    bypass = args.get("BypassSandbox", False)
+    if not isinstance(bypass, bool):
+        raise TypeError("BypassSandbox must be a boolean")
+    if session.proactive and bypass:
+        return "The sandbox must remain enabled for proactive shell commands."
+    reasons = (policy.evaluate_run_command(cmd, session, cwd) for cwd in cwds)
+    return next(filter(None, reasons), None)
 
 
 def main() -> int:
-    """Read a PreToolUse hook payload from stdin and emit an allow/deny verdict."""
-    payload = _read_hook_payload()
-    if payload is None:
-        return _emit("allow")
-
-    is_proactive = _is_proactive_session(payload)
-    tool_call = payload.get("toolCall")
-    if not isinstance(tool_call, dict):
-        return _emit("allow")
-
-    tool_name = str(tool_call.get("name") or "")
-    raw_args = tool_call.get("args")
-    args = raw_args if isinstance(raw_args, dict) else {}
-    return _emit_verdict(_evaluate_tool_call(tool_name, args, is_proactive))
+    """Read PreToolUse stdin and emit a decision Antigravity will honor."""
+    try:
+        payload = _read_hook_payload()
+        tool_name, args = verify_tool_payload(payload)
+        reason = handle_tool_call(payload, tool_name, args)
+    except (
+        AttributeError,
+        ArithmeticError,
+        LookupError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ):
+        # SECURITY: Antigravity can ignore hook execution errors, so emit an
+        # explicit denial instead of raising or exiting nonzero.
+        return _emit("deny", INVALID_PAYLOAD)
+    return _emit("deny", reason) if reason else _emit("allow")
 
 
 if __name__ == "__main__":

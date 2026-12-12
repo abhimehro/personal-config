@@ -1,5 +1,35 @@
 # Lessons Learned
 
+## Antigravity shell guard: do not infer execution from lexical order
+
+- Shell commands can execute inside substitutions; quoted data must not be
+  mistaken for commands. Test both executable and literal forms.
+- A parsed `cd` is not proof the parent shell changed directories. Retain the
+  previous directory as a possibility across branches and pipelines.
+- A local-only policy should allow known read-only CLI operations, rather than
+  grow a list of known remote mutations.
+- Test the exact scheduled helper invocations and a read-first conversation:
+  discovering the sweep must not depend on the first tool mutating state.
+- Run read-only command tests from the protected checkout too. Filesystem
+  and publishing checks should agree on which operations are read-only.
+- Fail closed if hook imports fail without leaving optional module globals;
+  type-check the hook entrypoint and its deployed modules together.
+- Inspect Codacy notices as well as errors: the repository's zero-issue gate
+  also blocks on a single style notice.
+- Test boundary changes against multi-root payloads, transparent forwarding
+  wrappers, and heredoc data separated from its command by a semicolon.
+- Pass the parsed command object to policy helpers instead of unpacking it
+  into a long parameter list.
+- Review stdin scripts as well as inline shell arguments. Test Git's implicit
+  force modes and short option clusters, and never let a cached publishing
+  decision outlive unresolved worktree metadata.
+- Enforce API read-only policy by allowlisting options; unknown short
+  clusters must not silently fall through as reads.
+- Test the configured PreToolUse launcher as well as Python dispatch:
+  Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
+- A wildcard hook used for session tracking must ignore arguments for tools
+  it does not inspect. Test both a read-first turn and the later guarded call.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

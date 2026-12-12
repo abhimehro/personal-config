@@ -113,10 +113,10 @@ assert_decision "allows normal feature branch push in interactive session" "allo
 }'
 
 # 4. Permanent block on public Sentinel PRs even in 2A Draft PR mode
-AGY_PROACTIVE_ALLOW_DRAFT_PR=1 assert_decision "blocks Sentinel Draft PR even in 2A mode" "deny" '{
+AGY_PROACTIVE_LENS=sentinel AGY_PROACTIVE_ALLOW_DRAFT_PR=1 assert_decision "blocks Sentinel Draft PR even in 2A mode" "deny" '{
   "conversationId": "conv-sweep-2a",
   "lastUserInput": "[PROACTIVE-SWEEP] Audit ctrld-sync",
-  "toolCall": {"name": "run_command", "args": {"CommandLine": "gh pr create --draft --title \"sentinel: fix CWE-78 command injection\""}}
+  "toolCall": {"name": "run_command", "args": {"CommandLine": "gh pr create --draft --title \"Maintenance fix\""}}
 }'
 
 # 5. Public repo Sentinel journal leak prevention (lease file required; ambient env var ignored)

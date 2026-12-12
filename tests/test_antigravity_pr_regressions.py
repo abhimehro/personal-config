@@ -1,121 +1,20 @@
 """Focused regression tests for the Antigravity proactive migration."""
 
-import importlib.util
+from __future__ import annotations
+
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / "configs/antigravity/hooks/proactive-guard.py"
 WORKTREE = ROOT / "scripts/proactive-worktree.sh"
 CTL = ROOT / "scripts/antigravity-proactive-ctl.sh"
 SYNC = ROOT / "scripts/sync_all_configs.sh"
-spec = importlib.util.spec_from_file_location("proactive_guard", GUARD)
-guard = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(guard)
-
-
-class GuardBoundaries(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.home = Path(self.temp.name)
-        self.env = patch.dict(os.environ, {"HOME": str(self.home)}, clear=True)
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        self.clock = patch.object(guard.time, "time", return_value=100_000)
-        self.clock.start()
-        self.addCleanup(self.clock.stop)
-
-    def test_conversation_registry_expires_after_one_day(self) -> None:
-        registry = guard._reports_dir() / ".sweep-conversations.json"
-        registry.parent.mkdir(parents=True)
-        registry.write_text(json.dumps({"fresh": 13_601, "expired": 13_600}))
-        self.assertTrue(guard._is_proactive_session({"conversationId": "fresh"}))
-        self.assertFalse(guard._is_proactive_session({"conversationId": "expired"}))
-        self.assertFalse(guard._is_proactive_session({"conversationId": "unknown"}))
-
-    def test_workspace_must_be_inside_worktree_root(self) -> None:
-        root = guard._worktrees_dir()
-        for workspace, expected in [
-            (root / "child", True),
-            (Path(str(root) + "-other"), False),
-        ]:
-            with self.subTest(workspace=workspace):
-                self.assertEqual(
-                    guard._is_proactive_session(
-                        {"workspacePaths": [None, f"file://{workspace}"]}
-                    ),
-                    expected,
-                )
-
-    def test_lease_expiry_and_repository_boundary(self) -> None:
-        lease = guard._reports_dir() / ".sentinel-post-merge-lease.json"
-        lease.parent.mkdir(parents=True)
-        target = self.home / "dev/example/.jules/sentinel.md"
-        for expires, repo, expected in [
-            (100_001, "example", True),
-            (100_000, "example", False),
-            (100_001, "example-other", False),
-        ]:
-            with self.subTest(expires=expires, repo=repo):
-                lease.write_text(json.dumps({"repo_name": repo, "expires_at": expires}))
-                self.assertEqual(
-                    guard._has_valid_sentinel_lease(str(target), target), expected
-                )
-        lease.write_text("not json")
-        self.assertFalse(guard._has_valid_sentinel_lease(str(target), target))
-
-    def test_command_classification(self) -> None:
-        for command, push, force in [
-            ("git status && git -C /repo push origin feature", True, False),
-            ("bash -ec 'git push origin HEAD:refs/heads/trunk --force'", True, True),
-            ("git push origin feature --force", True, False),
-            ("git push origin +HEAD:feature", True, True),
-            ("git log --oneline", False, False),
-        ]:
-            with self.subTest(command=command):
-                self.assertEqual(guard._is_any_git_push(command), push)
-                self.assertEqual(guard._is_force_push_to_protected(command), force)
-
-    def test_sentinel_read_is_allowed_but_mutations_require_lease(self) -> None:
-        self.assertFalse(guard._mutates_sentinel_in_shell("cat .jules/sentinel.md"))
-        for command in (
-            "echo x >> .jules/sentinel.md",
-            "git add .jules/sentinel.md",
-            "cp x .jules/sentinel.md",
-        ):
-            with self.subTest(command=command):
-                self.assertTrue(guard._mutates_sentinel_in_shell(command))
-                self.assertFalse(guard._has_valid_sentinel_lease(command))
-
-    def test_gh_api_mutations_blocked_while_get_allowed(self) -> None:
-        for cmd, expected in [
-            (
-                "gh api repos/o/r/issues -f title=x",
-                (
-                    "deny",
-                    "Blocked remote push/PR mutation during local-only (2B) proactive pilot.",
-                ),
-            ),
-            (
-                "gh api repos/o/r/issues --field title=x",
-                (
-                    "deny",
-                    "Blocked remote push/PR mutation during local-only (2B) proactive pilot.",
-                ),
-            ),
-            ("gh api repos/o/r", None),
-        ]:
-            with self.subTest(cmd=cmd):
-                self.assertEqual(
-                    guard._evaluate_run_command(cmd, True, False),
-                    expected,
-                )
 
 
 class ProactiveCliRegressions(unittest.TestCase):
@@ -142,6 +41,7 @@ class ProactiveCliRegressions(unittest.TestCase):
             text=True,
             capture_output=True,
             timeout=20,
+            check=False,
         )
 
     def test_collision_gate_fails_closed_at_list_limit(self) -> None:
@@ -250,27 +150,7 @@ class ProactiveCliRegressions(unittest.TestCase):
                 repo = case_root / "repo"
                 home = case_root / "home"
                 home.mkdir(parents=True)
-                skills = repo / "configs/antigravity/skills"
-                for name in (
-                    "proactive-sentinel",
-                    "proactive-bolt",
-                    "proactive-palette",
-                    "proactive-code-health",
-                    "proactive-repo-sweep",
-                ):
-                    (skills / name).mkdir(parents=True)
-                    (skills / name / "SKILL.md").write_text(f"# {name}\n")
-                (repo / "configs/antigravity/hooks").mkdir(parents=True)
-                (repo / "configs/antigravity/hooks/proactive-guard.py").write_text(
-                    "print('{}')\n"
-                )
-                (repo / "configs/antigravity/hooks.json").write_text("{}\n")
-                scripts_dir = repo / "scripts"
-                scripts_dir.mkdir(parents=True)
-                for src in (CTL, WORKTREE):
-                    dst = scripts_dir / src.name
-                    dst.write_text(src.read_text())
-                    dst.chmod(script_mode)
+                self.stage_sync_sources(repo, script_mode)
                 self.env["REPO_ROOT"] = str(repo)
                 self.env["HOME"] = str(home)
                 try:
@@ -289,9 +169,52 @@ class ProactiveCliRegressions(unittest.TestCase):
                 self.assertTrue(
                     (config / "proactive/scripts/proactive-worktree.sh").is_file()
                 )
-                self.assertTrue(
-                    (config / "proactive/hooks/proactive-guard.py").is_file()
+                installed_guard = config / "proactive/hooks/proactive-guard.py"
+
+                self.assertEqual(
+                    self.installed_guard_decision(installed_guard, home), "allow"
                 )
+                # If an installation is partial, still emit an explicit deny.
+                installed_guard.with_name("proactive_shell.py").unlink()
+                self.assertEqual(
+                    self.installed_guard_decision(installed_guard, home), "deny"
+                )
+
+    def stage_sync_sources(self, repo: Path, script_mode: int) -> None:
+        skills = repo / "configs/antigravity/skills"
+        for name in (
+            "proactive-sentinel",
+            "proactive-bolt",
+            "proactive-palette",
+            "proactive-code-health",
+            "proactive-repo-sweep",
+        ):
+            (skills / name).mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(f"# {name}\n")
+        hook_sources = repo / "configs/antigravity/hooks"
+        hook_sources.mkdir(parents=True)
+        for src in GUARD.parent.glob("proactive*.py"):
+            (hook_sources / src.name).write_text(src.read_text())
+        (repo / "configs/antigravity/hooks.json").write_text("{}\n")
+        scripts_dir = repo / "scripts"
+        scripts_dir.mkdir(parents=True)
+        for src in (CTL, WORKTREE):
+            dst = scripts_dir / src.name
+            dst.write_text(src.read_text())
+            dst.chmod(script_mode)
+
+    def installed_guard_decision(self, installed_guard: Path, home: Path) -> str:
+        call = {"toolCall": {"name": "run_command", "args": {"CommandLine": "pwd"}}}
+        result = subprocess.run(
+            [sys.executable, str(installed_guard)],
+            input=json.dumps(call),
+            env={**self.env, "HOME": str(home)},
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        return json.loads(result.stdout)["decision"]
 
     def test_sync_refuses_to_activate_deployed_configs_when_ctl_missing(self) -> None:
         repo = self.root / "repo"

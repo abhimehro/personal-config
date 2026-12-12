@@ -43,15 +43,36 @@ decisions record — is in
     runs, open-PR file collision checks, and dual `2B` + `2A` throttling.
 - **Safety Hook (`configs/antigravity/hooks.json` -> copied to
   `$HOME/.gemini/config/hooks.json`):** Prefers
-  `$HOME/.gemini/config/proactive/hooks/proactive-guard.py` (copied from
-  `configs/antigravity/hooks/proactive-guard.py`, decoupled from the repo
-  working tree), falls back to
+  `$HOME/.gemini/config/proactive/hooks/proactive-guard.py` (copied alongside
+  its `proactive_shell.py` and `proactive_policy.py` modules, decoupled from
+  the repo working tree), falls back to
   `$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py`
-  during pre-install legacy symlink upgrades, and exits `2` fail-closed if
-  neither exists. Runs on `PreToolUse` to block force pushes, protect primary
-  checkouts under `$HOME/dev/` during sweep sessions, block unmerged
-  `.jules/sentinel.md` writes without a verified post-merge lease, and block
-  remote `git push` / `gh pr` mutations in `2B` mode.
+  during pre-install legacy symlink upgrades. If neither candidate exists or
+  the guard process fails, the launcher emits an explicit denial and exits `0`
+  so Antigravity honors it. The `.*` PreToolUse matcher starts one guard process
+  per tool call so a sweep is recorded even if its first call is a read. Later
+  turns stay guarded when the prompt marker is gone. The hook validates the
+  envelope and session metadata, but only validates arguments for `run_command`
+  and the configured write/edit tools. Other tools register session context and
+  keep their own argument handling and sandbox permissions.
+
+  The guard checks direct file edits and identifiable shell write targets
+  against `$HOME/dev`, resolving relative targets from the runner's working
+  directory or the plausible workspace roots. It blocks unleased Sentinel
+  journal writes, recognized force-push forms, and recognized remote Git and
+  GitHub CLI mutations in `2B` mode. It inspects common wrappers, executable
+  substitutions and inline shell input, but cannot reliably see through
+  arbitrary shell indirection, computed paths, or the effects of external
+  scripts. Keep the filesystem sandbox and GitHub protections enabled.
+
+  Draft publishing in a sweep requires the hook process to have
+  `AGY_PROACTIVE_ALLOW_DRAFT_PR=1` and an explicitly known eligible lens. The
+  guard reads the active worktree's `proactive-meta.json` or the trusted
+  launcher can set `AGY_PROACTIVE_LENS` for one conversation. Do not set a
+  default lens globally. Unknown or conflicting lens metadata stays
+  local-only, Sentinel remains blocked even if the conversation changes
+  lenses, and an eligible session must still pass `--draft` to `gh pr create`.
+  Other `gh` operations are limited to known read-only commands in a sweep.
 - **Worktree & Verification Runner (`scripts/proactive-worktree.sh`):** Creates
   collision-proof worktrees (`21`-day TTL preserving dirty and unmerged
   candidate commits, plus `cleanup --prune-merged` to remove clean
