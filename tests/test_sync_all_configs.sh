@@ -47,6 +47,25 @@ grep -Fxq 'existing SSH config' "$HOME/.ssh"/config.backup.*
 grep -Fxq 'existing Fish config' "$HOME/.config"/fish.backup.*/old.conf
 "$verify"
 
+# Report failures from separate sections in one pass without inspecting a
+# Fish config reached through a link that did not pass verification.
+unlink "$HOME/.ssh/config"
+unlink "$fish_link"
+mkdir "$test_dir/unverified-fish"
+printf 'set NM_ROOT unexpected\n' >"$test_dir/unverified-fish/config.fish"
+ln -s "$test_dir/unverified-fish" "$fish_link"
+expect_failure 'To fix issues, run: ./scripts/sync_all_configs.sh' "$verify"
+grep -Fq '2 configuration symlink check(s) failed.' "$out"
+grep -Fq "Expected a symlink: $HOME/.ssh/config" "$out"
+grep -Fq "Symlink does not point to $fish_dir: $fish_link" "$out"
+if grep -Fq 'NM_ROOT environment variable found' "$out"; then
+	echo 'Verified Fish content through a rejected link' >&2
+	exit 1
+fi
+unlink "$fish_link"
+ln -s "$fish_dir" "$fish_link"
+ln -s "$REPO_ROOT/configs/ssh/config" "$HOME/.ssh/config"
+
 # stat reports ownership of the symlink inode, not of its readable target.
 # Use deterministic fake metadata so the test need not run chown as root.
 export REAL_STAT FOREIGN_UID OWNER_TEST_LINK
@@ -55,7 +74,7 @@ FOREIGN_UID=$((EUID + 1))
 cat >"$mock_bin/stat" <<'STUB'
 #!/usr/bin/env bash
 for arg; do last="$arg"; done
-if [[ $last == "$OWNER_TEST_LINK" ]]; then
+if [[ $last == "$OWNER_TEST_LINK" && (-z ${OWNER_TEST_MARKER:-} || -e $OWNER_TEST_MARKER) ]]; then
 	printf '%s:1:1\n' "$FOREIGN_UID"
 else
 	exec "$REAL_STAT" "$@"
@@ -190,5 +209,41 @@ OWNER_TEST_LINK="$HOME/.zshrc"
 expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zsh_sync"
 mv "$REPO_ROOT/configs/.zshrc" "$test_dir/zshrc"
 expect_failure 'Local .zshrc is missing or unreadable' "$zsh_sync"
+
+# Inject a link replacement after the import but before Zsh's recheck. An
+# owned target change and a foreign owner must produce different diagnostics.
+export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET
+REAL_CP="$(command -v cp)"
+OWNER_TEST_MARKER="$test_dir/zsh-link-replaced"
+CHANGED_ZSH_TARGET="$test_dir/other-zshrc"
+touch "$CHANGED_ZSH_TARGET"
+cat >"$mock_bin/cp" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_CP" "$@"
+if [[ $1 == -L && $2 == "$HOME/.zshrc" ]]; then
+	unlink "$2"
+	ln -s "$CHANGED_ZSH_TARGET" "$2"
+	touch "$OWNER_TEST_MARKER"
+fi
+STUB
+chmod +x "$mock_bin/cp"
+for OWNER_TEST_LINK in '' "$HOME/.zshrc"; do
+	unlink "$HOME/.zshrc"
+	ln -s "$test_dir/zshrc" "$HOME/.zshrc"
+	if [[ -e $OWNER_TEST_MARKER ]]; then
+		unlink "$OWNER_TEST_MARKER"
+	fi
+	if [[ -n $OWNER_TEST_LINK ]]; then
+		expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zsh_sync"
+		if grep -Fq 'Local .zshrc symlink changed during sync' "$out"; then
+			echo 'Zsh sync misreported an ownership failure as a target change' >&2
+			exit 1
+		fi
+	else
+		expect_failure 'Local .zshrc symlink changed during sync' env PATH="$mock_bin:$PATH" "$zsh_sync"
+	fi
+	[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
+done
 
 echo 'Config sync regression tests passed.'

@@ -26,6 +26,8 @@ success() { printf '%b\n' "${GREEN}[OK]${NC} $*"; }
 warn() { printf '%b\n' "${YELLOW}[WARN]${NC} $*"; }
 error() { printf '%b\n' "${RED}[ERROR]${NC} $*" >&2; }
 
+failures=0
+
 # Performance Optimization: Detect stat command format once
 # Avoids forking a failing process on every check for cross-platform support
 if stat -f %Mp%Lp . >/dev/null 2>&1; then
@@ -91,8 +93,8 @@ echo ""
 
 # 1. SSH Configuration
 echo "== SSH Configuration =="
-verify_file_link "$HOME/.ssh/config" "$REPO_ROOT/configs/ssh/config" "$HOME/.ssh/config" "600"
-verify_file_link "$HOME/.ssh/agent.toml" "$REPO_ROOT/configs/ssh/agent.toml" "$HOME/.ssh/agent.toml" "600"
+verify_file_link "$HOME/.ssh/config" "$REPO_ROOT/configs/ssh/config" "$HOME/.ssh/config" "600" || ((++failures))
+verify_file_link "$HOME/.ssh/agent.toml" "$REPO_ROOT/configs/ssh/agent.toml" "$HOME/.ssh/agent.toml" "600" || ((++failures))
 
 # Check SSH control directory
 if [[ -d "$HOME/.ssh/control" ]]; then
@@ -115,23 +117,28 @@ fi
 # 2. Fish Shell Configuration
 echo ""
 echo "== Fish Shell Configuration =="
-verify_dir_link "$HOME/.config/fish" "$REPO_ROOT/configs/.config/fish" "$HOME/.config/fish"
+fish_verified=false
+if verify_dir_link "$HOME/.config/fish" "$REPO_ROOT/configs/.config/fish" "$HOME/.config/fish"; then
+	fish_verified=true
+else
+	((++failures))
+fi
 
 # 2b. Starship Prompt Configuration
 echo ""
 echo "== Starship Prompt Configuration =="
-verify_file_link "$HOME/.config/starship.toml" "$REPO_ROOT/configs/.config/starship.toml" "$HOME/.config/starship.toml"
-
-if [[ -f "$HOME/.config/starship.toml" ]]; then
+if verify_file_link "$HOME/.config/starship.toml" "$REPO_ROOT/configs/.config/starship.toml" "$HOME/.config/starship.toml"; then
 	if grep -q '^palette = "dracula"' "$HOME/.config/starship.toml" 2>/dev/null; then
 		success "Starship Dracula palette configured"
 	else
 		warn "Starship Dracula palette not found in starship.toml"
 	fi
+else
+	((++failures))
 fi
 
 # Check if NM_ROOT is set in fish config
-if [[ -f "$HOME/.config/fish/config.fish" ]]; then
+if [[ $fish_verified == true && -f "$HOME/.config/fish/config.fish" ]]; then
 	if grep -q "NM_ROOT" "$HOME/.config/fish/config.fish" 2>/dev/null; then
 		success "NM_ROOT environment variable found in fish config"
 	else
@@ -140,7 +147,7 @@ if [[ -f "$HOME/.config/fish/config.fish" ]]; then
 fi
 
 # Check if Control D functions exist
-if [[ -d "$HOME/.config/fish/functions" ]]; then
+if [[ $fish_verified == true && -d "$HOME/.config/fish/functions" ]]; then
 	function_count=0
 	for func in nm-browse nm-privacy nm-gaming nm-vpn nm-status nm-regress nm-cd-status; do
 		if [[ -f "$HOME/.config/fish/functions/$func.fish" ]]; then
@@ -196,22 +203,22 @@ fi
 # 3. Cursor Configuration
 echo ""
 echo "== Cursor IDE Configuration =="
-verify_dir_link "$HOME/.cursor" "$REPO_ROOT/.cursor" "$HOME/.cursor"
+verify_dir_link "$HOME/.cursor" "$REPO_ROOT/.cursor" "$HOME/.cursor" || ((++failures))
 
 # 4. VS Code Configuration
 echo ""
 echo "== VS Code Configuration =="
-verify_dir_link "$HOME/.vscode" "$REPO_ROOT/.vscode" "$HOME/.vscode"
+verify_dir_link "$HOME/.vscode" "$REPO_ROOT/.vscode" "$HOME/.vscode" || ((++failures))
 
 # 5. Git Configuration (if exists)
 echo ""
 echo "== Git Configuration =="
 if [[ -e "$REPO_ROOT/configs/.gitconfig" || -L "$REPO_ROOT/configs/.gitconfig" ]]; then
-	verify_file_link "$HOME/.gitconfig" "$REPO_ROOT/configs/.gitconfig" "$HOME/.gitconfig"
+	verify_file_link "$HOME/.gitconfig" "$REPO_ROOT/configs/.gitconfig" "$HOME/.gitconfig" || ((++failures))
 	verify_file_link \
 		"$HOME/.config/git/commit-template.personal-config.txt" \
 		"$REPO_ROOT/.gitmessage" \
-		"$HOME/.config/git/commit-template.personal-config.txt"
+		"$HOME/.config/git/commit-template.personal-config.txt" || ((++failures))
 else
 	log "No .gitconfig in repository (skipping)"
 fi
@@ -220,12 +227,17 @@ fi
 echo ""
 echo "== Local Configuration =="
 if [[ -e "$REPO_ROOT/configs/.local" || -L "$REPO_ROOT/configs/.local" ]]; then
-	verify_dir_link "$HOME/.local" "$REPO_ROOT/configs/.local" "$HOME/.local"
+	verify_dir_link "$HOME/.local" "$REPO_ROOT/configs/.local" "$HOME/.local" || ((++failures))
 else
 	log "No .local directory in repository (skipping)"
 fi
 
 echo ""
 echo "=========================================="
+if ((failures > 0)); then
+	error "$failures configuration symlink check(s) failed."
+	printf '%s\n' 'To fix issues, run: ./scripts/sync_all_configs.sh' >&2
+	exit 1
+fi
 success "All configuration symlinks verified successfully!"
 echo "=========================================="

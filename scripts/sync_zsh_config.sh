@@ -146,8 +146,12 @@ fi
 # Step 3: Create symlink (unless --no-symlink or --extract-only)
 # =============================================================================
 if [[ $CREATE_SYMLINK -eq 1 ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	if [[ -n $link_target || -L $LOCAL_ZSHRC ]] &&
-		[[ $(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') != "$link_target" ]]; then
+	current_link_target=''
+	if [[ -L $LOCAL_ZSHRC ]]; then
+		# Preserve ownership/read errors rather than comparing failed output.
+		current_link_target=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') || exit 1
+	fi
+	if [[ $current_link_target != "$link_target" ]]; then
 		error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
 		exit 1
 	fi
