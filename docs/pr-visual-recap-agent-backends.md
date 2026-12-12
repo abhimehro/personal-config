@@ -126,7 +126,9 @@ executables, and Playwright's library. The workflow reads the manifest and lock
 from the repository's default branch, installs with `npm ci --ignore-scripts` in runner
 temporary storage, and invokes those copies. `RECAP_CLI_VERSION` is no longer
 read. Recaps do not fall back to floating versions if the default branch lacks
-the lockfile. On upgrades, change the exact versions in `package.json`, regenerate
+the lockfile. The read-only Recap tool smoke test in Code Quality checks PR
+lockfiles before merge without using provider credentials. On upgrades, change
+the exact versions in `package.json`, regenerate
 the lock with `npm install --package-lock-only --ignore-scripts`, and verify
 each executable path and its `--version` (or recap CLI `recap --help`).
 Screenshots use Chrome supplied by the Ubuntu runner rather than downloading a
