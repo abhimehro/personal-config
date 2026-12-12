@@ -30,6 +30,17 @@ SENTINEL_PATH = Path(".jules/sentinel.md")
 GIT_VALUE_OPTIONS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 )
+GIT_PUSH_VALUE_OPTIONS = frozenset(
+    {
+        "-o",
+        "--push-option",
+        "--repo",
+        "--receive-pack",
+        "--exec",
+        "--recurse-submodules",
+    }
+)
+GIT_PUSH_CLUSTER = re.compile(r"-([dfnquv]*)(o.*)?$")
 READ_ONLY_GIT = frozenset(
     {"status", "log", "show", "diff", "rev-parse", "ls-files", "ls-tree"}
 )
@@ -124,11 +135,6 @@ class SessionPolicy(NamedTuple):
 def reports_dir() -> Path:
     """Return the directory used for local digests and guard state."""
     return home_dir() / ".gemini" / "antigravity" / "proactive-reports"
-
-
-def worktrees_dir() -> Path:
-    """Return the default root for isolated sweep worktrees."""
-    return home_dir() / ".gemini" / "antigravity" / "worktrees"
 
 
 def _dev_root() -> Path:
@@ -262,20 +268,56 @@ def _is_git_push(git_args: list[str]) -> bool:
     return sub == "push" or push_alias
 
 
-def _is_force_flag(token: str) -> bool:
-    return token in ("-f", "--force") or token.startswith(
-        ("--force-with-lease", "--force-if-includes")
-    )
+def _is_force_flag(arg: str) -> bool:
+    if arg.startswith("--"):
+        return arg.partition("=")[0] in {
+            "--force",
+            "--force-with-lease",
+            "--force-if-includes",
+        }
+    cluster = GIT_PUSH_CLUSTER.fullmatch(arg)
+    return bool(cluster and "f" in cluster[1])
+
+
+def _push_options_and_operands(args: list[str]) -> tuple[list[str], list[str]]:
+    options: list[str] = []
+    operands: list[str] = []
+    idx = 0
+    while idx < len(args) and args[idx] != "--":
+        idx = _read_push_argument(args, idx, options, operands)
+    return options, operands + args[idx + 1 :]
+
+
+def _read_push_argument(
+    args: list[str], idx: int, options: list[str], operands: list[str]
+) -> int:
+    if not args[idx].startswith("-"):
+        operands.append(args[idx])
+        return idx + 1
+    next_idx, option = _consume_push_option(args, idx)
+    options.append(option)
+    return next_idx
+
+
+def _consume_push_option(args: list[str], idx: int) -> tuple[int, str]:
+    cluster = GIT_PUSH_CLUSTER.fullmatch(args[idx])
+    # An o at the end of a short cluster consumes the next word. If it has
+    # attached text, every character after o belongs to the option value.
+    if cluster and cluster[2] == "o":
+        return idx + 2, args[idx]
+    next_idx, option, _ = consume_option(args, idx, GIT_PUSH_VALUE_OPTIONS)
+    return next_idx, option
 
 
 def _is_protected_force_push_args(args: list[str], has_push_alias: bool) -> bool:
-    if any(map(_is_plus_refspec, args)):
+    options, operands = _push_options_and_operands(args)
+    # A mirror update is forced even without a separate --force option.
+    if "--mirror" in options or any(map(_is_plus_refspec, operands)):
         return True
-    if not any(map(_is_force_flag, args)):
+    if not any(map(_is_force_flag, options)):
         return False
-    if has_push_alias or {"--all", "--branches", "--mirror"}.intersection(args):
+    if has_push_alias or {"--all", "--branches"}.intersection(options):
         return True
-    operands = [arg for arg in args if not arg.startswith("-")]
     return len(operands) <= 1 or any(map(_is_protected_refspec, operands))
 
 

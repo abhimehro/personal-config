@@ -21,6 +21,8 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
   read-only heredoc input and optional metadata on unguarded events.
 - [x] Preserve Git/GitHub restrictions behind forwarding wrappers and verify
   that dispatch errors produce explicit denials.
+- [x] Inspect shell stdin, deny unresolved publishing metadata, and cover
+  implicit and clustered force options plus the two-primary-root case.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

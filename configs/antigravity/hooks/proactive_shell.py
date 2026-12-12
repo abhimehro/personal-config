@@ -359,14 +359,16 @@ def _add_segment_token(draft: SegmentDraft, token: Token, redirect: str) -> str:
     if token.kind == "redirect":
         return token.text
     if redirect and token.kind == "word":
-        return _record_redirect(draft.outputs, redirect, token.text)
+        return _record_redirect(draft, redirect, token.text)
     draft.words.append(token)
     return redirect
 
 
-def _record_redirect(outputs: list[str], redirect: str, target: str) -> str:
+def _record_redirect(draft: SegmentDraft, redirect: str, target: str) -> str:
     if _writes_redirect(redirect, target):
-        outputs.append(target)
+        draft.outputs.append(target)
+    if redirect.lstrip("0123456789") == "<<<":
+        draft.inputs.append(target)
     return ""
 
 
@@ -380,10 +382,16 @@ def _commands_at_cwd(segment: Segment, cwd: Path | None) -> Iterator[ShellComman
     if not argv:
         return
     yield ShellCommand(argv, command_cwd, [], tuple(segment.inputs))
-    if os.path.basename(argv[0]) in SHELL_WRAPPERS and (
-        nested := find_shell_command_arg(argv)
-    ):
+    for nested in _shell_scripts(argv, segment.inputs):
         yield from iter_shell_commands(nested, command_cwd)
+
+
+def _shell_scripts(argv: list[str], stdin: list[str]) -> list[str]:
+    if os.path.basename(argv[0]) not in SHELL_WRAPPERS:
+        return []
+    if inline := find_shell_command_arg(argv):
+        return [inline]
+    return stdin
 
 
 def _cd_target(argv: list[str], cwd: Path | None) -> Path | None:

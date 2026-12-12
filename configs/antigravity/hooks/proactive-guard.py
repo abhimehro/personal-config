@@ -14,7 +14,7 @@ from typing import Any
 
 try:
     import proactive_policy as policy
-    from proactive_shell import as_path
+    from proactive_shell import as_path, home_dir
 except (ImportError, SyntaxError):
     # A missing deployment asset must not cause Antigravity to ignore the hook.
     if __name__ != "__main__":
@@ -34,6 +34,8 @@ PROACTIVE_PREFIX = "[PROACTIVE-SWEEP]"
 ONE_DAY_SECONDS = 86400
 DRAFT_LENSES = frozenset({"bolt", "palette", "code-health"})
 LENSES = DRAFT_LENSES | {"sentinel"}
+UNRESOLVED_LENS = "unresolved"
+LENS_OBSERVATIONS = LENSES | {UNRESOLVED_LENS}
 FILE_TOOLS = frozenset(
     {"write_file", "edit_file", "multi_edit_file", "replace_file_content"}
 )
@@ -80,8 +82,12 @@ def _has_worktree_workspace(paths: list[Path], worktrees: Path) -> bool:
     return any(policy.is_under_root(path, worktrees) for path in paths)
 
 
+def _worktrees_dir() -> Path:
+    return home_dir() / ".gemini" / "antigravity" / "worktrees"
+
+
 def _active_worktree_lens(path: Path, worktrees: Path) -> str | None:
-    """Read prepare's metadata through Git's linked-worktree pointer and backlink."""
+    """Distinguish unresolved worktree metadata from paths with no active candidate."""
     if worktrees not in path.parents:
         return None
     worktree = worktrees / path.relative_to(worktrees).parts[0]
@@ -89,18 +95,18 @@ def _active_worktree_lens(path: Path, worktrees: Path) -> str | None:
     try:
         # Only linked worktrees created by prepare carry this metadata.
         if not git_file.is_file():
-            return None
+            return UNRESOLVED_LENS
         link = git_file.read_text(encoding="utf-8").strip()
         if not link.startswith("gitdir: "):
-            return None
+            return UNRESOLVED_LENS
         git_dir = worktree / link.removeprefix("gitdir: ")
         backlink = (git_dir / "gitdir").read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError):
-        return None
+        return UNRESOLVED_LENS
     if (git_dir / backlink).resolve() != git_file:
-        return None
+        return UNRESOLVED_LENS
     lens = policy.load_json_dict(git_dir / "proactive-meta.json").get("lens")
-    return lens if isinstance(lens, str) and lens in LENSES else None
+    return lens if isinstance(lens, str) and lens in LENSES else UNRESOLVED_LENS
 
 
 def _timestamp(entry: Any) -> Any:
@@ -116,7 +122,9 @@ def _recorded_lenses(entry: Any) -> set[str]:
     lenses = entry.get("lenses") if isinstance(entry, dict) else None
     if not isinstance(lenses, list):
         return set()
-    return {lens for lens in lenses if isinstance(lens, str) and lens in LENSES}
+    return {
+        lens for lens in lenses if isinstance(lens, str) and lens in LENS_OBSERVATIONS
+    }
 
 
 def _is_proactive_session(
@@ -159,7 +167,8 @@ def _current_lenses(paths: list[Path], worktrees: Path) -> set[str]:
 def _active_lens(lenses: set[str]) -> str | None:
     if "sentinel" in lenses:
         return "sentinel"
-    return next(iter(lenses)) if len(lenses) == 1 else None
+    eligible = lenses & LENSES
+    return next(iter(eligible)) if len(lenses) == len(eligible) == 1 else None
 
 
 def _session_policy(
@@ -167,7 +176,7 @@ def _session_policy(
 ) -> policy.SessionPolicy:
     paths = _session_paths(payload)
     paths.extend(path.resolve() for path in command_cwds if path is not None)
-    worktrees = policy.worktrees_dir().resolve()
+    worktrees = _worktrees_dir().resolve()
     fresh_signal = _is_proactive_session(payload, paths, worktrees)
     conv_id = payload.get("conversationId", "").strip()
     reg_path = policy.reports_dir() / ".sweep-conversations.json"

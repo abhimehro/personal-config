@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 from unittest.mock import patch
 
 from tests import test_proactive_guard as base
@@ -10,9 +11,21 @@ guard = base.guard
 
 
 class DispatchBoundaries(base.GuardFixture):
+    def test_two_primary_workspaces_are_both_checked(self) -> None:
+        payload = {
+            "lastUserInput": "[PROACTIVE-SWEEP] audit",
+            "workspacePaths": [str(self.home / f"dev/{repo}") for repo in ("a", "b")],
+        }
+        for name, args in (
+            ("write_file", {"Path": "README.md"}),
+            ("run_command", {"CommandLine": "printf x > README.md"}),
+        ):
+            payload["toolCall"] = {"name": name, "args": args}
+            self.assertEqual(self.pretool(json.dumps(payload))["decision"], "deny")
+
     def test_mixed_workspaces_cannot_hide_relative_writes(self) -> None:
         primary = self.home / "dev/example"
-        worktree = guard.policy.worktrees_dir() / "candidate"
+        worktree = guard._worktrees_dir() / "candidate"
         context = {"workspacePaths": [f"file://{worktree}", str(primary)]}
         calls = (
             {"name": "edit_file", "args": {"Path": "app.py"}},
@@ -84,3 +97,45 @@ class DispatchBoundaries(base.GuardFixture):
                 self.assertIsNotNone(run(command, session))
         self.assertIsNone(run("nohup gh pr view 1", session))
         self.assertIsNotNone(run("nohup git push --force origin main", self.session()))
+
+    def test_shell_stdin_is_inspected_but_literal_cat_data_is_not(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in (
+            "bash <<'EOF'\ngit push origin HEAD\nEOF\n",
+            "bash <<< 'git push origin HEAD'",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(run(command, session), guard.policy.LOCAL_ONLY_DENIAL)
+        self.assertIsNone(run("cat <<'EOF'\ngit push origin HEAD\nEOF\n", session))
+
+    def test_interactive_push_guard_handles_mirror_and_short_clusters(self) -> None:
+        session = self.session()
+        run = guard.policy.evaluate_run_command
+        for command in (
+            "git push --mirror origin",
+            "git push -uf origin main",
+            "git push -ufo server-flag origin refs/heads/trunk",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNotNone(run(command, session))
+        for command in (
+            "git push -uf origin feature",
+            "git push -uof origin main",
+            "git push -uo -f origin main",
+            "git push --push-option --mirror origin main",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(run(command, session))
+
+    def test_unresolved_candidate_cannot_inherit_a_publishing_lens(self) -> None:
+        context = {"conversationId": "move-to-unresolved"}
+        worktrees = guard._worktrees_dir()
+        with patch.dict(os.environ, {"AGY_PROACTIVE_ALLOW_DRAFT_PR": "1"}):
+            with patch.dict(os.environ, {"AGY_PROACTIVE_LENS": "bolt"}):
+                initial = self.session(**context, cwd=str(worktrees))
+                self.assertTrue(initial.can_publish_drafts)
+            moved = self.session(**context, cwd=str(worktrees / "uncatalogued"))
+            self.assertFalse(moved.can_publish_drafts)
+            later = self.session(**context)
+            self.assertFalse(later.can_publish_drafts)

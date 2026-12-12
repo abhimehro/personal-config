@@ -119,7 +119,7 @@ class GuardBoundaries(GuardFixture):
         )
 
     def test_workspace_must_be_inside_worktree_root(self) -> None:
-        root = guard.policy.worktrees_dir()
+        root = guard._worktrees_dir()
         for workspace, expected in [
             (root / "child", True),
             (Path(str(root) + "-other"), False),
@@ -298,7 +298,7 @@ class GuardBoundaries(GuardFixture):
 
     def test_control_flow_does_not_discard_possible_primary_cwd(self) -> None:
         primary = self.home / "dev/example"
-        worktree = guard.policy.worktrees_dir() / "candidate"
+        worktree = guard._worktrees_dir() / "candidate"
         for path in (primary, worktree):
             path.mkdir(parents=True)
         local = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
@@ -380,7 +380,7 @@ class GuardBoundaries(GuardFixture):
         )
 
     def test_lens_can_come_from_linked_worktree_metadata(self) -> None:
-        worktree = guard.policy.worktrees_dir() / "candidate"
+        worktree = guard._worktrees_dir() / "candidate"
         git_dir = self.home / "dev/example/.git/worktrees/candidate"
         worktree.mkdir(parents=True)
         git_dir.mkdir(parents=True)
@@ -403,7 +403,7 @@ class GuardBoundaries(GuardFixture):
         interactive = self.session()
         primary = self.home / "dev/example"
         primary.mkdir(parents=True)
-        worktree = guard.policy.worktrees_dir() / "candidate"
+        worktree = guard._worktrees_dir() / "candidate"
         worktree.mkdir(parents=True)
         move = self.home / "alias"
         move.symlink_to(primary, target_is_directory=True)

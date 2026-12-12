@@ -20,6 +20,9 @@
   wrappers, and heredoc data separated from its command by a semicolon.
 - Pass the parsed command object to policy helpers instead of unpacking it
   into a long parameter list.
+- Review stdin scripts as well as inline shell arguments. Test Git's implicit
+  force modes and short option clusters, and never let a cached publishing
+  decision outlive unresolved worktree metadata.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
