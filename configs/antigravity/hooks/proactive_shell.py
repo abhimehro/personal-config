@@ -7,10 +7,12 @@ import re
 import shlex
 from collections import deque
 from collections.abc import Iterator
+from itertools import dropwhile
 from pathlib import Path
 from typing import NamedTuple
 
 ENV_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+SHELL_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SHELL_WRAPPERS = frozenset({"agent-zsh", "agent-bash", "bash", "zsh", "sh"})
 PREFIX_VALUE_OPTIONS = {
     "command": "",
@@ -23,7 +25,9 @@ PREFIX_VALUE_OPTIONS = {
 PREFIX_DIRECTORY_OPTIONS = {"env": {"--chdir", "-C"}, "sudo": {"--chdir", "-D"}}
 MAX_CWD_STATES = 16
 HOME_PREFIX = re.compile(r"(?:~|\$HOME|\$\{HOME\})(?=/|$)")
-SHELL_C_OPTION = re.compile(r"-[^-]*c[^-]*")
+SHELL_C_OPTION = re.compile(r"-[^-oO]*c[^-]*")
+SHELL_VALUE_CLUSTER = re.compile(r"[-+][^-oO]+[oO]")
+SHELL_VALUE_OPTIONS = frozenset({"-o", "+o", "-O", "+O", "--init-file", "--rcfile"})
 SHELL_COMMAND_PREFIXES = frozenset(
     {"if", "elif", "then", "while", "until", "do", "else", "{", "!"}
 )
@@ -76,15 +80,32 @@ def consume_option(
 
 def _prefix_argv(argv: list[str], cwd: Path | None) -> tuple[list[str], Path | None]:
     """Peel common command prefixes without interpreting their environment."""
-    while argv:
-        if ENV_ASSIGNMENT_RE.match(argv[0]) or argv[0] in SHELL_COMMAND_PREFIXES:
-            argv = argv[1:]
-            continue
-        wrapper = os.path.basename(argv[0])
-        if wrapper not in PREFIX_VALUE_OPTIONS:
-            break
-        argv, cwd = _unwrap_prefix(wrapper, argv[1:], cwd)
+    while argv and (unwrapped := _unwrap_command_prefix(argv, cwd)) is not None:
+        argv, cwd = unwrapped
     return argv, cwd
+
+
+def _unwrap_command_prefix(
+    argv: list[str], cwd: Path | None
+) -> tuple[list[str], Path | None] | None:
+    if ENV_ASSIGNMENT_RE.match(argv[0]) or argv[0] in SHELL_COMMAND_PREFIXES:
+        return argv[1:], cwd
+    wrapper = os.path.basename(argv[0])
+    if wrapper == "time":
+        args = _timed_pipeline(argv[1:])
+        return (args, cwd) if args is not None else None
+    if wrapper in PREFIX_VALUE_OPTIONS:
+        return _unwrap_prefix(wrapper, argv[1:], cwd)
+    return None
+
+
+def _timed_pipeline(args: list[str]) -> list[str] | None:
+    args = args[1:] if args[:1] == ["-p"] else args
+    if args[:1] == ["--"]:
+        return args[1:]
+    # External time supports output-file options. Leave such invocations
+    # visible to checkout checks instead of silently consuming their options.
+    return None if args and args[0].startswith("-") else args
 
 
 def _unwrap_prefix(
@@ -108,16 +129,23 @@ def _unwrap_prefix(
 
 def find_shell_command_arg(argv: list[str]) -> str | None:
     """Extract the inline script after a shell -c flag or short option cluster."""
-    for idx, token in enumerate(argv[1:-1], start=1):
-        if not _is_shell_flag(token):
-            break
-        if SHELL_C_OPTION.fullmatch(token):
+    idx = 1
+    while idx < len(argv) - 1 and _is_shell_flag(argv[idx]):
+        if SHELL_C_OPTION.fullmatch(argv[idx]):
             return argv[idx + 1]
+        idx = _next_shell_option(argv, idx)
     return None
 
 
+def _next_shell_option(argv: list[str], idx: int) -> int:
+    if SHELL_VALUE_CLUSTER.fullmatch(argv[idx]):
+        return idx + 2
+    next_idx, _, _ = consume_option(argv, idx, SHELL_VALUE_OPTIONS)
+    return next_idx
+
+
 def _is_shell_flag(flag: str) -> bool:
-    return flag.startswith("-") and flag != "--"
+    return flag.startswith(("-", "+")) and flag != "--"
 
 
 # Keep shell operators distinct from their quoted equivalents. Word scanning
@@ -127,11 +155,16 @@ OPERATORS = re.compile(
     r"|(?P<redirect>(?:[0-9]+)?(?:<<<|<<-|<<|<>|>>|>\||>&|<&|[<>])|&>>?)"
     r"|(?P<separator>&&|\|\||\|&|[;&|()\n])"
 )
-UNQUOTED = re.compile(r"""(?:'[^']*'|\\.|\$(?!\()|[^\s'";&|()<>\\`$]+)+""", re.DOTALL)
-DOUBLE_QUOTED = re.compile(r"""(?:\\.|\$(?!\()|[^"\\`$]+)+""", re.DOTALL)
+DOLLAR_PARENS = re.compile(r"\$(?:\\\n)*\(")
+ARITHMETIC_OPEN = re.compile(r"(?:\\\n)*\(")
+ARITHMETIC_CLOSE = re.compile(r"(?:\\\n)*\)")
+UNQUOTED = re.compile(
+    r"""(?:'[^']*'|\\.|\$(?!(?:\\\n)*\()|[^\s'";&|()<>\\`$]+)+""", re.DOTALL
+)
+DOUBLE_QUOTED = re.compile(r"""(?:\\.|\$(?!(?:\\\n)*\()|[^"\\`$]+)+""", re.DOTALL)
 BACKTICKS = re.compile(r"`((?:\\.|[^`\\])*)`", re.DOTALL)
 HEREDOCS = frozenset({"<<", "<<-"})
-HEREDOC_EXPANSION = re.compile(r"\\.|\$\(|`", re.DOTALL)
+HEREDOC_EXPANSION = re.compile(r"\\.|" + DOLLAR_PARENS.pattern + r"|`", re.DOTALL)
 
 
 class Token(NamedTuple):
@@ -179,7 +212,8 @@ class ShellLexer:
         word, scripts = self._word()
         if self.pos == start:
             raise ValueError("unrecognized shell syntax")
-        raw = self.source[start : self.pos]
+        # A removed continuation is not quote protection on a heredoc delimiter.
+        raw = self.source[start : self.pos].replace("\\\n", "")
         value = shlex.split(word.replace("\\\n", ""))[0]
         return Token("word", value, scripts, raw != value)
 
@@ -197,8 +231,8 @@ class ShellLexer:
         if chunk := pattern.match(self.source, self.pos):
             self.pos = chunk.end()
             return chunk[0], []
-        if script := self.take_substitution():
-            return "$SUBSTITUTION", [script]
+        if (scripts := self.take_substitution()) is not None:
+            return "$SUBSTITUTION", scripts
         if not quoted and self.source.startswith('"', self.pos):
             return self._double_quote()
         return None
@@ -211,20 +245,26 @@ class ShellLexer:
         self.pos += 1
         return f'"{word}"', scripts
 
-    def take_substitution(self) -> str | None:
-        """Consume a substitution starting at the scanner's current position."""
-        if self.source.startswith("$(", self.pos):
-            return self._dollar_parens()
+    def take_substitution(self) -> list[str] | None:
+        """Consume an expansion and return the scripts it executes, if any."""
+        if opener := DOLLAR_PARENS.match(self.source, self.pos):
+            self.pos = opener.end()
+            return self._parenthesis_expansion()
         if self.source.startswith("`", self.pos):
             match = BACKTICKS.match(self.source, self.pos)
             if not match:
                 raise ValueError("unterminated backtick substitution")
             self.pos = match.end()
-            return re.sub(r"\\([`$\\])", r"\1", match[1]) or " "
+            return [re.sub(r"\\([`$\\])", r"\1", match[1]) or " "]
         return None
 
-    def _dollar_parens(self) -> str:
-        self.pos += 2
+    def _parenthesis_expansion(self) -> list[str]:
+        if opener := ARITHMETIC_OPEN.match(self.source, self.pos):
+            self.pos = opener.end()
+            return self._arithmetic_scripts()
+        return [self._command_substitution()]
+
+    def _command_substitution(self) -> str:
         start = self.pos
         depth = 1
         for token in self.tokens():
@@ -234,6 +274,32 @@ class ShellLexer:
             if not depth:
                 return self.source[start : self.pos - 1] or " "
         raise ValueError("unterminated command substitution")
+
+    def _arithmetic_scripts(self) -> list[str]:
+        """Treat arithmetic operators as data, not shell command boundaries."""
+        depth = 1
+        scripts: list[str] = []
+        for mark, nested in self._arithmetic_parts():
+            scripts.extend(nested)
+            depth += int(mark == "(") - int(mark == ")")
+            if not depth:
+                self._close_arithmetic()
+                return scripts
+        raise ValueError("unterminated arithmetic expansion")
+
+    def _arithmetic_parts(self) -> Iterator[tuple[str, list[str]]]:
+        while self.pos < len(self.source):
+            if part := self._word_part(quoted=False):
+                yield "", part[1]
+                continue
+            mark = self.source[self.pos]
+            self.pos += 1
+            yield mark, []
+
+    def _close_arithmetic(self) -> None:
+        if not (closer := ARITHMETIC_CLOSE.match(self.source, self.pos)):
+            raise ValueError("unterminated arithmetic expansion")
+        self.pos = closer.end()
 
     def tokens(self) -> Iterator[Token]:
         """Yield tokens, attaching scripts from expanding heredoc bodies."""
@@ -282,8 +348,8 @@ def _heredoc_substitutions(body: str) -> list[str]:
     scripts: list[str] = []
     while match := HEREDOC_EXPANSION.search(body, lexer.pos):
         lexer.pos = match.start()
-        if script := lexer.take_substitution():
-            scripts.append(script)
+        if (nested := lexer.take_substitution()) is not None:
+            scripts.extend(nested)
         else:
             lexer.pos = match.end()  # Escaped syntax: not a substitution.
     return scripts
@@ -343,15 +409,43 @@ def _is_heredoc_redirect(item: Token) -> bool:
 
 
 def _finish_segment(draft: SegmentDraft, delimiter: str) -> Segment:
-    if len(draft.words) == 1 and _is_shell_closer(draft.words[0]):
+    if _is_structural_segment(draft.words):
         words: list[str] = []
     else:
         words = [word.text for word in draft.words]
     return Segment(words, draft.outputs, draft.scripts, draft.inputs, delimiter)
 
 
+def _is_structural_segment(words: list[Token]) -> bool:
+    if len(words) == 1:
+        return _is_shell_closer(words[0])
+    return _is_for_header(words)
+
+
 def _is_shell_closer(word: Token) -> bool:
     return word.kind == "word" and not word.quoted and word.text in SHELL_CLOSERS
+
+
+def _is_for_header(words: list[Token]) -> bool:
+    header = list(dropwhile(_is_syntax_prefix, words))
+    if len(header) < 2:
+        return False
+    keyword, variable, *tail = header
+    if not _is_keyword(keyword, "for"):
+        return False
+    if variable.quoted or not SHELL_IDENTIFIER.fullmatch(variable.text):
+        return False
+    # Header expansions are already in draft.scripts; only the header's
+    # literal words are omitted from executable argv.
+    return not tail or _is_keyword(tail[0], "in")
+
+
+def _is_syntax_prefix(word: Token) -> bool:
+    return not word.quoted and word.text in SHELL_COMMAND_PREFIXES
+
+
+def _is_keyword(word: Token, keyword: str) -> bool:
+    return not word.quoted and word.text == keyword
 
 
 def _add_segment_token(draft: SegmentDraft, token: Token, redirect: str) -> str:
@@ -381,16 +475,18 @@ def _commands_at_cwd(segment: Segment, cwd: Path | None) -> Iterator[ShellComman
     argv, command_cwd = _prefix_argv(segment.argv, cwd)
     if not argv:
         return
-    yield ShellCommand(argv, command_cwd, [], tuple(segment.inputs))
-    for nested in _shell_scripts(argv, segment.inputs):
+    command = ShellCommand(argv, command_cwd, [], tuple(segment.inputs))
+    yield command
+    for nested in shell_scripts(argv, command.inputs):
         yield from iter_shell_commands(nested, command_cwd)
 
 
-def _shell_scripts(argv: list[str], stdin: list[str]) -> list[str]:
+def shell_scripts(argv: list[str], stdin: tuple[str, ...]) -> tuple[str, ...]:
+    """Return scripts passed inline or fed to a known interpreter as input."""
     if os.path.basename(argv[0]) not in SHELL_WRAPPERS:
-        return []
-    if inline := find_shell_command_arg(argv):
-        return [inline]
+        return ()
+    if (inline := find_shell_command_arg(argv)) is not None:
+        return (inline,)
     return stdin
 
 

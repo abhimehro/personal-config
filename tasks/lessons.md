@@ -29,6 +29,10 @@
   Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
 - A wildcard hook used for session tracking must ignore arguments for tools
   it does not inspect. Test both a read-first turn and the later guarded call.
+- Parse shell structure separately from executable words: arithmetic and loop
+  headers can contain executable substitutions but are not commands themselves.
+  Remove line continuations before interpreting expansion openers or heredoc
+  quoting, and inspect explicit forwarded executables without executing them.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

@@ -78,7 +78,7 @@ class DispatchBoundaries(base.GuardFixture):
         session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
         primary = self.home / "dev/example"
         run = guard.policy.evaluate_run_command
-        self.assertIsNone(run("cat <<'EOF';\nhello\nEOF\n", session, primary))
+        self.assertIsNone(run("cat <<'EOF';\nhello\nEOF", session, primary))
         self.assertEqual(
             run("cat <<EOF;\n$(gh pr merge 1)\nEOF\n", session, self.home),
             "Blocked autonomous PR merge during proactive sweep.",
@@ -95,6 +95,7 @@ class DispatchBoundaries(base.GuardFixture):
         for command in (
             "nohup gh pr merge 1",
             "time gh pr merge 1",
+            "time -p gh pr merge 1",
             "timeout 5 gh pr merge 1",
             "xargs gh pr merge",
             "echo 1 | xargs gh pr merge",
@@ -118,7 +119,40 @@ class DispatchBoundaries(base.GuardFixture):
                 }
                 self.assertEqual(self.pretool(json.dumps(payload))["decision"], "deny")
         self.assertIsNone(run("nohup gh pr view 1", session))
+        self.assertIsNone(run("time -p git status", session, self.home / "dev/example"))
         self.assertIsNotNone(run("nohup git push --force origin main", self.session()))
+
+    def test_explicit_commands_behind_unlisted_wrappers_are_inspected(self) -> None:
+        local_only = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        for command in (
+            "flock /tmp/x.lock gh pr merge 1",
+            "taskset -c 0 gh pr merge 1",
+            "timeout 30 bash -c 'echo ready; gh pr merge 1'",
+            "flock /tmp/x.lock zsh -c 'gh pr merge 1'",
+            "flock /tmp/x.lock sh <<'EOF'\ngh pr merge 1\nEOF",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    run(command, local_only),
+                    "Blocked autonomous PR merge during proactive sweep.",
+                )
+        self.assertIsNotNone(
+            run("chrt -f 10 git push --force origin main", self.session())
+        )
+        self.assertIsNone(run("flock /tmp/x.lock gh pr view 1", local_only))
+        self.assertIsNone(run("printf '%s' git push --force origin main", local_only))
+
+    def test_shell_options_with_operands_do_not_hide_inline_scripts(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        for options in ("-o pipefail", "+o history", "-eo pipefail", "--rcfile rc"):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    guard.policy.evaluate_run_command(
+                        f"bash {options} -c 'git push origin HEAD'", session
+                    ),
+                    guard.policy.LOCAL_ONLY_DENIAL,
+                )
 
     def test_shell_stdin_is_inspected_but_literal_cat_data_is_not(self) -> None:
         session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
@@ -130,6 +164,63 @@ class DispatchBoundaries(base.GuardFixture):
             with self.subTest(command=command):
                 self.assertEqual(run(command, session), guard.policy.LOCAL_ONLY_DENIAL)
         self.assertIsNone(run("cat <<'EOF'\ngit push origin HEAD\nEOF\n", session))
+        body = " <<'EOF'\ngh pr merge 42\nEOF"
+        for shell in ("bash", "sh", "zsh"):
+            with self.subTest(shell=shell):
+                self.assertEqual(
+                    run(shell + body, session),
+                    "Blocked autonomous PR merge during proactive sweep.",
+                )
+        self.assertIsNone(run("cat" + body, session, self.home / "dev/example"))
+
+    def test_arithmetic_is_data_but_nested_expansions_are_checked(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        primary = self.home / "dev/example"
+        run = guard.policy.evaluate_run_command
+        for command in ("echo $((1+2))", "x=$((1+2))", 'echo "$(((1+2) << 1))"'):
+            with self.subTest(command=command):
+                self.assertIsNone(run(command, session, primary))
+        for expansion in ("$(gh pr merge 1)", "`gh pr merge 1`"):
+            with self.subTest(expansion=expansion):
+                self.assertEqual(
+                    run(f'echo "$((1 + ({expansion})))"', session, primary),
+                    guard.policy.PRIMARY_DENIAL,
+                )
+                self.assertEqual(
+                    run(f"x=$((1 + {expansion}))", session, self.home),
+                    "Blocked autonomous PR merge during proactive sweep.",
+                )
+
+    def test_line_continuations_do_not_hide_expansions(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        continuation = "\\\n"
+        for command in (
+            f"cat <<E{continuation}OF\n$(gh pr merge 1)\nEOF",
+            f'echo "${continuation}(gh pr merge 1)"',
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    run(command, session),
+                    "Blocked autonomous PR merge during proactive sweep.",
+                )
+
+    def test_loop_headers_are_structural_but_expansion_and_body_run(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        primary = self.home / "dev/example"
+        run = guard.policy.evaluate_run_command
+        self.assertIsNone(
+            run('for f in README.md; do cat "$f"; done', session, primary)
+        )
+        self.assertIsNone(run('for f; do cat "$f"; done', session, primary))
+        self.assertEqual(
+            run('for f in README.md; do echo a > "$f"; done', session, primary),
+            guard.policy.PRIMARY_DENIAL,
+        )
+        self.assertEqual(
+            run('for f in $(gh pr merge 1); do cat "$f"; done', session),
+            "Blocked autonomous PR merge during proactive sweep.",
+        )
 
     def test_interactive_push_guard_handles_mirror_and_short_clusters(self) -> None:
         session = self.session()
@@ -137,6 +228,9 @@ class DispatchBoundaries(base.GuardFixture):
         for command in (
             "git push --mirror origin",
             "git push -uf origin main",
+            "git push -vf origin main",
+            "git push -fu origin main",
+            "time -p git push -fu origin main",
             "git push -ufo server-flag origin refs/heads/trunk",
         ):
             with self.subTest(command=command):

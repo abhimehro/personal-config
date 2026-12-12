@@ -20,6 +20,7 @@ from proactive_shell import (
     find_shell_command_arg,
     home_dir,
     iter_shell_commands,
+    shell_scripts,
 )
 
 REPO_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -126,9 +127,6 @@ GH_READ_COMMANDS = {
     "search": {"code", "commits", "issues", "prs", "repos"},
     "workflow": {"list", "view"},
 }
-FORWARDING_WRAPPERS = frozenset(
-    {"nohup", "time", "nice", "ionice", "timeout", "xargs", "stdbuf", "setsid", "watch"}
-)
 WATCH_VALUE_OPTIONS = frozenset({"-n", "--interval"})
 PRIMARY_DENIAL = (
     "Blocked direct edit to primary checkout under ~/dev during proactive sweep. "
@@ -533,29 +531,39 @@ def _command_denial(command: ShellCommand, policy: SessionPolicy) -> str | None:
         return reason
     if not command.argv:
         return None
-    executable, *args = command.argv
-    name = os.path.basename(executable)
-    if name in FORWARDING_WRAPPERS:
-        return _forwarded_command_denial(name, args, policy, command.cwd)
-    return _publish_denial(name, args, policy)
+    return _dispatch_executable(command, policy)
 
 
-def _publish_denial(name: str, args: list[str], policy: SessionPolicy) -> str | None:
-    evaluate = GIT_AND_GH_EVALUATORS.get(name)
-    return evaluate(args, policy) if evaluate else None
+def _dispatch_executable(command: ShellCommand, policy: SessionPolicy) -> str | None:
+    name = os.path.basename(command.argv[0])
+    if evaluate := GIT_AND_GH_EVALUATORS.get(name):
+        return evaluate(command.argv[1:], policy)
+    if name == "watch":
+        return evaluate_run_command(
+            _watch_command(command.argv[1:]), policy, command.cwd
+        )
+    if name in SHELL_WRAPPERS or _is_read_only(command.argv, name):
+        return None  # The walker inspects direct shell scripts separately.
+    return _first_denial(
+        _forwarded_command_denial(command.argv[idx:], command, policy)
+        for idx, word in enumerate(command.argv[1:], 1)
+        if os.path.basename(word) in FORWARDED_EXECUTABLES
+    )
 
 
 def _forwarded_command_denial(
-    name: str, args: list[str], policy: SessionPolicy, cwd: Path | None
+    argv: list[str], command: ShellCommand, policy: SessionPolicy
 ) -> str | None:
-    # Keep the original wrapper visible to checkout checks (some can write
-    # files), but conservatively inspect the Git/GitHub command it forwards.
+    # Keep the original wrapper visible to checkout checks (some write
+    # files). Inspect explicit forwarded executables even for unknown wrappers.
+    name = os.path.basename(argv[0])
+    if evaluate := GIT_AND_GH_EVALUATORS.get(name):
+        return evaluate(argv[1:], policy)
     if name == "watch":
-        return evaluate_run_command(_watch_command(args), policy, cwd)
+        return evaluate_run_command(_watch_command(argv[1:]), policy, command.cwd)
     return _first_denial(
-        _publish_denial(os.path.basename(word), args[idx + 1 :], policy)
-        for idx, word in enumerate(args)
-        if os.path.basename(word) in GIT_AND_GH_EVALUATORS
+        evaluate_run_command(script, policy, command.cwd)
+        for script in shell_scripts(argv, command.inputs)
     )
 
 
@@ -581,6 +589,7 @@ def _is_local_only(policy: SessionPolicy) -> bool:
 
 
 GIT_AND_GH_EVALUATORS = {"git": _evaluate_git_command, "gh": _evaluate_gh_command}
+FORWARDED_EXECUTABLES = SHELL_WRAPPERS | GIT_AND_GH_EVALUATORS.keys() | {"watch"}
 
 
 def reject_json_constant(_: str) -> Any:
