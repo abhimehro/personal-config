@@ -55,7 +55,7 @@ used to generate rules without changing the output formats or vendored snapshots
       separators, retain strict rule formatting, and run AdGuard and shell
       lint checks before replying and resolving.
 
-# #2652 — Antigravity proactive guard
+## #2652 — Antigravity proactive guard
 
 T2+S — Treat hook JSON and shell text as untrusted; resolve leases and primary
 checkout paths locally, and keep draft publishing opt-in and lens-scoped.
