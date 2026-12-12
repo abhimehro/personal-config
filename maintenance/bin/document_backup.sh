@@ -46,63 +46,85 @@ echo "💾 Starting Document Backup..."
 echo "=================================="
 
 mkdir -p "$BACKUP_DIR"
+# Never write into a staging tree left by another run.
+mkdir -m 700 -- "$FULL_BACKUP_PATH"
 
 echo "📁 Backup location: $FULL_BACKUP_PATH"
 echo ""
 
 backup_directory() {
-	local source_dir="$1"
-	local backup_subdir="$2"
-	if [ -d "$source_dir" ]; then
-		echo "📂 Backing up $source_dir..."
-		mkdir -p "$FULL_BACKUP_PATH/$backup_subdir"
-		rsync -av --exclude='.DS_Store' --exclude='*.tmp' "$source_dir/" "$FULL_BACKUP_PATH/$backup_subdir/" >/dev/null 2>&1 || true
-		local file_count
-		file_count=$(find "$source_dir" -type f | wc -l | xargs)
-		local size
-		size=$(du -sh "$source_dir" 2>/dev/null | cut -f1)
-		echo "   ✅ $file_count files ($size) backed up"
-	else
+	local source_dir="$1" staged_dir="$FULL_BACKUP_PATH/$2"
+	local pending file_count
+	local excludes=(--exclude=.DS_Store '--exclude=*.tmp')
+	if [[ ! -d $source_dir ]]; then
 		echo "   ⚠️  Directory $source_dir not found, skipping"
+		return 0
+	fi
+	echo "📂 Backing up $source_dir..."
+	if ! mkdir -p -- "$staged_dir" ||
+		! rsync -a "${excludes[@]}" -- "$source_dir/" "$staged_dir/" >/dev/null; then
+		printf 'ERROR: copy failed for %q\n' "$source_dir" >&2
+		return 1
+	fi
+	# A checksum comparison with the same exclusions catches missing, changed,
+	# and extra staged entries before retention can discard a good archive.
+	if ! pending=$(rsync -ac --dry-run --delete --itemize-changes "${excludes[@]}" -- "$source_dir/" "$staged_dir/") ||
+		[[ -n $pending ]]; then
+		printf 'ERROR: staged backup did not verify for %q\n' "$source_dir" >&2
+		return 1
+	fi
+	file_count=$(find "$staged_dir" -type f -print0 | LC_ALL=C tr -cd '\000' | wc -c) || return 1
+	echo "   ✅ $((file_count)) staged files verified"
+}
+
+copy_backup_file() {
+	local backup_source="$1" backup_dest="$2"
+	if [[ -f $backup_source ]]; then
+		cp -- "$backup_source" "$backup_dest/" && cmp -s -- "$backup_source" "$backup_dest/${backup_source##*/}"
 	fi
 }
 
+copy_failed=0
 # Core folders
-backup_directory "$HOME/Documents" "Documents"
-backup_directory "$HOME/Desktop" "Desktop"
-backup_directory "$HOME/Scripts" "Scripts"
+backup_directory "$HOME/Documents" "Documents" || copy_failed=1
+backup_directory "$HOME/Desktop" "Desktop" || copy_failed=1
+backup_directory "$HOME/Scripts" "Scripts" || copy_failed=1
 
 echo ""
 echo "⚙️  Backing up application preferences..."
 
 # Raycast settings
 if [ -d "$HOME/Library/Application Support/com.raycast.macos" ]; then
-	backup_directory "$HOME/Library/Application Support/com.raycast.macos" "AppData/Raycast"
+	backup_directory "$HOME/Library/Application Support/com.raycast.macos" "AppData/Raycast" || copy_failed=1
 fi
 
 # SSH keys (public + config only)
 if [ -d "$HOME/.ssh" ]; then
 	echo "🔑 Backing up SSH config and public keys..."
 	mkdir -p "$FULL_BACKUP_PATH/Config/ssh"
-	cp "$HOME/.ssh/config" "$FULL_BACKUP_PATH/Config/ssh/" 2>/dev/null || true
-	cp "$HOME/.ssh/"*.pub "$FULL_BACKUP_PATH/Config/ssh/" 2>/dev/null || true
+	for key_file in "$HOME/.ssh/config" "$HOME/.ssh/"*.pub; do
+		copy_backup_file "$key_file" "$FULL_BACKUP_PATH/Config/ssh" || copy_failed=1
+	done
 fi
 
 # Git configuration
 if [ -f "$HOME/.gitconfig" ]; then
 	echo "🌿 Backing up Git configuration..."
 	mkdir -p "$FULL_BACKUP_PATH/Config"
-	cp "$HOME/.gitconfig" "$FULL_BACKUP_PATH/Config/" 2>/dev/null || true
+	copy_backup_file "$HOME/.gitconfig" "$FULL_BACKUP_PATH/Config" || copy_failed=1
 fi
 
 # Shell configurations
 echo "🐚 Backing up shell configurations..."
 mkdir -p "$FULL_BACKUP_PATH/Config/shell"
 for config_file in .zshrc .bashrc .bash_profile .profile .vimrc .tmux.conf; do
-	if [ -f "$HOME/$config_file" ]; then
-		cp "$HOME/$config_file" "$FULL_BACKUP_PATH/Config/shell/" 2>/dev/null || true
-	fi
+	copy_backup_file "$HOME/$config_file" "$FULL_BACKUP_PATH/Config/shell" || copy_failed=1
 done
+
+if ((copy_failed)); then
+	printf 'ERROR: backup copy failed or could not be verified; retaining uncompressed staging at %q\n' "$FULL_BACKUP_PATH" >&2
+	exit 1
+fi
 
 # Create compressed archive
 echo ""

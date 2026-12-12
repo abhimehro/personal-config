@@ -142,7 +142,25 @@ if [[ -d ${CACHE_DIR} ]]; then
 fi
 
 # 2) Clean TMPDIR and /tmp files older than TMP_CLEAN_DAYS
-for TDIR in "${TMPDIR:-/tmp}" "/tmp"; do
+TEMP_ROOTS=("/tmp")
+configured_temp="${TMPDIR:-/tmp}"
+if [[ $configured_temp != "/tmp" && -d $configured_temp && ! -L ${configured_temp%/} ]] &&
+	configured_tmp=$(cd -- "$configured_temp" && pwd -P) &&
+	system_tmp=$(cd "/tmp" && pwd -P); then
+	case "$configured_tmp/" in
+	"$system_tmp/"*)
+		# macOS /tmp can be a symlink that find would not descend into.
+		[[ ! -L "/tmp" ]] || TEMP_ROOTS=("$configured_tmp")
+		;;
+	*)
+		case "$system_tmp/" in
+		"$configured_tmp/"*) TEMP_ROOTS=("$configured_tmp") ;;
+		*) TEMP_ROOTS+=("$configured_tmp") ;;
+		esac
+		;;
+	esac
+fi
+for TDIR in "${TEMP_ROOTS[@]}"; do
 	if [[ -d $TDIR ]]; then
 		log_info "Cleaning temporary files older than ${TMP_CLEAN_DAYS:-7} days in $TDIR"
 		# launchd does not set USER; derive it so `set -u` cannot abort here.
@@ -165,7 +183,15 @@ if [[ -d ${DDIR} ]]; then
 	XCODE_CLEANED=$(
 		{ find "$DDIR" -mindepth 1 -maxdepth 1 -mtime +"${XCODE_DERIVEDDATA_KEEP_DAYS}" -print0 2>/dev/null ||
 			log_warn "Could not scan all Xcode DerivedData" >&2; } |
-			destructive_remove_paths -rf | wc -l | tr -d ' '
+			while IFS= read -r -d '' candidate; do
+				if [[ -d $candidate && ! -L $candidate ]] &&
+					! destructive_tree_is_stale "$candidate" "$XCODE_DERIVEDDATA_KEEP_DAYS"; then
+					continue
+				fi
+				printf '%s\0' "$candidate"
+			done |
+			{ destructive_remove_paths -rf || log_warn "Could not remove all stale DerivedData" >&2; } |
+			wc -l | tr -d ' '
 	)
 	if [[ $XCODE_CLEANED -gt 0 ]]; then
 		if destructive_is_dry_run; then
@@ -379,7 +405,7 @@ log_info "Disk usage after cleanup: ${DISK_AFTER}% (saved: ${DISK_SAVED}%)"
 
 # Final status
 if destructive_is_dry_run; then
-	log_info "Preview complete: ${CLEANED_ITEMS} items matched; no changes made"
+	log_info "Preview complete: ${CLEANED_ITEMS} per-sweep matches (cache/log sweeps can overlap); no changes made"
 	exit 0
 fi
 STATUS_MSG="Cleaned ${CLEANED_ITEMS} items, saved ${DISK_SAVED}% disk space"

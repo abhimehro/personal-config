@@ -12,6 +12,8 @@ LOG_DIR="$HOME/Library/Logs/maintenance"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 # Script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/foreground_timeout.sh
+source "$SCRIPT_DIR/../lib/foreground_timeout.sh"
 
 # Load shared state-tracking library
 if [[ -f "$SCRIPT_DIR/../lib/state.sh" ]]; then
@@ -54,28 +56,28 @@ percent_used() {
 run_with_timeout() {
 	local timeout_seconds="$1"
 	shift
-	local cmd="$*"
+	local timeout_command
 
-	# Use timeout if available (installed via homebrew coreutils)
-	if command -v gtimeout >/dev/null 2>&1; then
-		gtimeout "$timeout_seconds" bash -c "$cmd" 2>/dev/null || echo ""
+	# Time the probe itself, not a subshell that can leave descendants behind.
+	if timeout_command=$(maintenance_foreground_timeout_command); then
+		"$timeout_command" --foreground "$timeout_seconds" "$@" 2>/dev/null
 	else
 		# Fallback: use background process with kill
 		local output_file
 		output_file=$(mktemp)
-		bash -c "$cmd" >"$output_file" 2>/dev/null &
+		"$@" >"$output_file" 2>/dev/null &
 		local pid=$!
 		local count=0
 		while kill -0 "$pid" 2>/dev/null && [ "$count" -lt "$timeout_seconds" ]; do
 			sleep 1
 			count=$((count + 1))
 		done
-		if kill -0 $pid 2>/dev/null; then
-			kill -9 $pid 2>/dev/null || true
-			wait $pid 2>/dev/null || true
+		if kill -0 "$pid" 2>/dev/null; then
+			kill -9 "$pid" 2>/dev/null || true
+			wait "$pid" 2>/dev/null || true
 			echo ""
 		else
-			wait $pid 2>/dev/null || true
+			wait "$pid" 2>/dev/null || true
 			cat "$output_file" 2>/dev/null || echo ""
 		fi
 		rm -f "$output_file"
@@ -229,9 +231,13 @@ if [[ -d $PANIC_DIR ]]; then
 			# IMPORTANT: Use timeout to prevent hanging
 			log_info "Searching system logs for panic messages (this may take up to 10 seconds)..."
 
-			PANIC_SEARCH_CMD='log show --predicate '"'"'eventMessage CONTAINS "kernel panic" OR eventMessage CONTAINS "panic(cpu"'"'"' --last "'"${HOURS}"'h" 2>/dev/null | wc -l'
-			REAL_KPANIC=$(run_with_timeout 10 "$PANIC_SEARCH_CMD" | count_clean || echo "0")
-			REAL_KPANIC=$(to_int "$REAL_KPANIC")
+			if ! REAL_KPANIC=$(
+				run_with_timeout 10 log show --predicate \
+					'eventMessage CONTAINS "kernel panic" OR eventMessage CONTAINS "panic(cpu"' --last "${HOURS}h" |
+					wc -l | count_clean
+			); then
+				REAL_KPANIC=0
+			fi
 
 			if [[ -z $REAL_KPANIC ]] || [[ $REAL_KPANIC == "0" ]]; then
 				log_info "Log search completed (or timed out) - no panic messages found"
@@ -245,8 +251,10 @@ if [[ -d $PANIC_DIR ]]; then
 		if ((REAL_KPANIC > 0)); then
 			if [[ $panic_from_cache -ne 1 ]]; then
 				# Try to get panic details with timeout
-				PANIC_LOG_CMD='log show --predicate '"'"'eventMessage CONTAINS "kernel panic"'"'"' --last "'"${HOURS}"'h" --style compact 2>/dev/null | head -5'
-				PANIC_LOG_SAMPLE=$(run_with_timeout 5 "$PANIC_LOG_CMD" || echo "")
+				PANIC_LOG_SAMPLE=$(
+					run_with_timeout 5 log show --predicate 'eventMessage CONTAINS "kernel panic"' \
+						--last "${HOURS}h" --style compact | awk 'NR <= 5' || true
+				)
 
 				if [[ -n $PANIC_LOG_SAMPLE ]]; then
 					PANIC_TIMESTAMP=$(echo "$PANIC_LOG_SAMPLE" | head -1 | awk '{print $1, $2}' || echo "unknown")

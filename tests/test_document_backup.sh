@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # Unit tests for maintenance/bin/document_backup.sh
-# Mocks rsync and tar; verifies backup invocation, exclusion flags,
+# Wraps rsync and mocks tar; verifies backup invocation, exclusion flags,
 # missing-source handling, archive creation, and old-backup pruning.
 #
 # Pattern: $MOCK_BIN PATH injection + mock HOME isolation (docs/TESTING.md)
-# rsync and tar are intercepted via $MOCK_BIN; no real filesystem backup runs.
+# rsync copies only between fixture paths; tar writes a fake archive.
 
 set -euo pipefail
 
@@ -53,7 +53,14 @@ TAR_LOG="$TEST_DIR/tar.log"
 cat >"$MOCK_BIN/rsync" <<MOCK
 #!/usr/bin/env bash
 echo "RSYNC: \$*" >> "$RSYNC_LOG"
-exit 0
+case "\${RSYNC_MODE:-copy}" in
+	fail) exit 23 ;;
+	incomplete)
+		# Pretend the copy succeeded, then use real rsync to verify the empty stage.
+		[[ " \$* " == *" --dry-run "* ]] || exit 0
+		;;
+esac
+exec /usr/bin/rsync "\$@"
 MOCK
 chmod +x "$MOCK_BIN/rsync"
 
@@ -199,6 +206,27 @@ if [[ -d $(find "$FAILED_HOME/Backups" -type d -name shell -print -quit) ]]; the
 else
 	check_fail "uncompressed backup is missing"
 fi
+
+# ---- Test 11: both failed and incomplete rsync block publication/retention ----
+for rsync_mode in fail incomplete; do
+	copy_home="$TEST_DIR/rsync-$rsync_mode"
+	mkdir -p "$copy_home/Backups" "$copy_home/Documents"
+	printf 'document\n' >"$copy_home/Documents/source.txt"
+	for day in 1 2 3 4 5; do
+		printf 'old archive\n' >"$copy_home/Backups/documents_backup_2020010${day}_000000.tar.gz"
+	done
+	: >"$TAR_LOG"
+	rc=0
+	RSYNC_MODE="$rsync_mode" PATH="$MOCK_BIN:$PATH" HOME="$copy_home" \
+		bash "$SCRIPT" >"$TEST_DIR/rsync-$rsync_mode.log" 2>&1 || rc=$?
+	if ((rc != 0)) && [[ ! -s $TAR_LOG ]] &&
+		[[ $(find "$copy_home/Backups" -maxdepth 1 -type f | wc -l) -eq 5 ]]; then
+		check_pass "$rsync_mode rsync blocked archive creation and retained all archives"
+	else
+		check_fail "$rsync_mode rsync did not block publication" "exit=$rc"
+		cat "$TEST_DIR/rsync-$rsync_mode.log"
+	fi
+done
 
 # ---- Summary ----
 echo ""
