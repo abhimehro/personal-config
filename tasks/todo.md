@@ -41,6 +41,8 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Cover the #2898 review cases for shell stdin, continuations, arithmetic,
   loop headers, inline-shell options, forwarding wrappers, and push clusters.
 - [x] Verify the shell review fixes with hook tests, lint, and complexity checks.
+- [x] Merge `main` without rewriting #2898 and verify AO's exact command forms
+  through the hook in interactive, local-only, and opt-in sweep contexts.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

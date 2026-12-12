@@ -10,6 +10,76 @@ from tests import test_proactive_guard as base
 guard = base.guard
 
 
+class HookPublishingRegressions(base.GuardFixture):
+    """Run the hook with JSON payloads; never execute the command strings."""
+
+    def run_hook(self, command: str, *, sweep: bool = True) -> dict[str, str]:
+        marker = "[PROACTIVE-SWEEP] audit" if sweep else ""
+        return self.pretool(
+            json.dumps(
+                {
+                    "lastUserInput": marker,
+                    "cwd": str(self.home),
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": {"CommandLine": command},
+                    },
+                }
+            )
+        )
+
+    def test_timing_prefix_does_not_allow_merge_in_either_sweep_mode(self) -> None:
+        for draft_enabled in ("0", "1"):
+            env = {
+                "AGY_PROACTIVE_ALLOW_DRAFT_PR": draft_enabled,
+                "AGY_PROACTIVE_LENS": "bolt",
+            }
+            with patch.dict(os.environ, env):
+                self._check_timed_merges(draft_enabled == "1")
+
+    def _check_timed_merges(self, draft_enabled: bool) -> None:
+        decision = "allow" if draft_enabled else "deny"
+        self.assertEqual(
+            self.run_hook("time gh pr create --draft")["decision"], decision
+        )
+        expected = {
+            "decision": "deny",
+            "reason": "Blocked autonomous PR merge during proactive sweep.",
+        }
+        for prefix in ("time", "time -p"):
+            with self.subTest(prefix=prefix, draft_enabled=draft_enabled):
+                self.assertEqual(self.run_hook(f"{prefix} gh pr merge 42"), expected)
+
+    def test_unquoted_heredoc_is_executable_only_for_the_receiving_shell(self) -> None:
+        heredoc = " <<EOF\ngh pr merge 42\nEOF"
+        self.assertEqual(self.run_hook("cat" + heredoc), {"decision": "allow"})
+        self.assertEqual(
+            self.run_hook("bash" + heredoc),
+            {
+                "decision": "deny",
+                "reason": "Blocked autonomous PR merge during proactive sweep.",
+            },
+        )
+
+    def test_implicit_and_clustered_force_reach_the_protected_push_guard(self) -> None:
+        env = {"AGY_PROACTIVE_ALLOW_DRAFT_PR": "1", "AGY_PROACTIVE_LENS": "bolt"}
+        self._check_protected_pushes(sweep=False)
+        with patch.dict(os.environ, env):
+            self.assertEqual(
+                self.run_hook("git push origin feature"), {"decision": "allow"}
+            )
+            self._check_protected_pushes(sweep=True)
+
+    def _check_protected_pushes(self, *, sweep: bool) -> None:
+        expected = {
+            "decision": "deny",
+            "reason": "Blocked force-push or +refspec push to protected branch.",
+        }
+        for command in ("git push --mirror origin", "git push -uf origin main"):
+            with self.subTest(command=command, sweep=sweep):
+                self.assertEqual(self.run_hook(command, sweep=sweep), expected)
+
+
 class DispatchBoundaries(base.GuardFixture):
     def test_two_primary_workspaces_are_both_checked(self) -> None:
         payload = {
