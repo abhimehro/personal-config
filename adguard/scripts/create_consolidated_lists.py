@@ -2,9 +2,9 @@
 """
 AdGuard List Consolidation Script.
 
-This script consolidates various ad-blocking lists into two comprehensive sets:
-1. Denylist - All tracker blocking rules
-2. Allowlist - Essential bypass rules and legitimate TLDs
+This script consolidates the literal-domain subset of selected exports:
+1. Denylist - Selected tracker blocking rules
+2. Allowlist - Selected bypass rules and permitted domains
 
 Usage: python3 create_consolidated_lists.py
 """
@@ -13,32 +13,10 @@ import json
 import os
 from pathlib import Path
 
-
-def extract_domains_from_file(filepath, action_filter=None):
-    """Extract domains from a JSON file with optional action filtering."""
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        if not data or "rules" not in data:
-            return []
-
-        # ⚡ Bolt Optimization: Use list comprehension instead of generator and use direct dict lookups
-        if action_filter is None:
-            return [rule["PK"] for rule in data["rules"] if "PK" in rule]
-
-        return [
-            rule["PK"]
-            for rule in data["rules"]
-            if "PK" in rule
-            and "action" in rule
-            and isinstance(rule["action"], dict)
-            and "do" in rule["action"]
-            and rule["action"]["do"] == action_filter
-        ]
-    except Exception as e:
-        print(f"Error reading {filepath}: {e}")
-        return []
+if __package__:
+    from .controld_rules import CUSTOM_FILTER_FILENAME, extract_domains_from_file
+else:
+    from controld_rules import CUSTOM_FILTER_FILENAME, extract_domains_from_file
 
 
 def process_allowlist_files(base_dir):
@@ -149,6 +127,18 @@ def write_text_files(base_dir, sorted_denylist, sorted_allowlist):
     print(f"✅ Created: {allowlist_txt_path}")
 
 
+def write_custom_filter(base_dir: Path, domains: list[str]) -> None:
+    """Write request-blocking rules anchored to each validated domain."""
+    path = base_dir / CUSTOM_FILTER_FILENAME
+    with path.open("w", encoding="utf-8") as output:
+        output.write(
+            "! AdGuard Custom Filter: literal domains from Control D exports\n"
+        )
+        if domains:
+            output.write("\n".join(f"||{domain}^" for domain in domains) + "\n")
+    print(f"✅ Created: {path}")
+
+
 def write_json_files(base_dir, sorted_denylist, sorted_allowlist):
     """Write consolidated JSON reference files."""
     print("\n💾 Creating JSON reference files...")
@@ -189,7 +179,7 @@ def write_json_files(base_dir, sorted_denylist, sorted_allowlist):
     print(f"✅ Created: {allowlist_json_path}")
 
 
-def print_summary(num_denylist, num_allowlist):
+def print_summary(num_denylist: int, num_allowlist: int) -> None:
     """Print the final summary output."""
     print("\n" + "=" * 50)
     print("🎉 CONSOLIDATION COMPLETE!")
@@ -199,17 +189,21 @@ def print_summary(num_denylist, num_allowlist):
     print(f"📊 Total processed: {num_denylist + num_allowlist:,} domains")
 
     print("\n📁 Files created:")
-    print("  • Consolidated-Denylist.txt (Text format for AdGuard import)")
-    print("  • Consolidated-Allowlist.txt (Text format for AdGuard import)")
+    print(f"  • {CUSTOM_FILTER_FILENAME} (Anchored Custom Filter)")
+    print("  • Consolidated-Denylist.txt (Legacy plain-domain export)")
+    print("  • Consolidated-Allowlist.txt (Legacy @@ format, not a domain allowlist)")
     print("  • Consolidated-Denylist.json (JSON reference)")
     print("  • Consolidated-Allowlist.json (JSON reference)")
 
     print("\n🚀 Next steps:")
-    print("  1. Import Consolidated-Denylist.txt into AdGuard as your denylist")
-    print("  2. Import Consolidated-Allowlist.txt into AdGuard as your allowlist")
+    print(f"  1. Import {CUSTOM_FILTER_FILENAME} as a Custom Filter")
+    print(
+        "  2. Optional: use fix-allowlist-format.py to generate candidate website exclusions."
+    )
+    print(
+        "     Review the candidates before importing; keep any existing exclusions you need."
+    )
     print("  3. Test your configuration to ensure proper functionality")
-    print("\n📝 Note: AdGuard macOS only supports one denylist and one allowlist.")
-    print("    Importing additional lists will override existing ones.")
 
 
 def main():
@@ -231,6 +225,7 @@ def main():
 
     # 3. CREATE CONSOLIDATED TEXT FILES
     write_text_files(base_dir, sorted_denylist, sorted_allowlist)
+    write_custom_filter(base_dir, sorted_denylist)
 
     # 4. CREATE JSON VERSIONS (for reference)
     write_json_files(base_dir, sorted_denylist, sorted_allowlist)
