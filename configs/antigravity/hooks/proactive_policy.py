@@ -20,7 +20,6 @@ from proactive_shell import (
     find_shell_command_arg,
     home_dir,
     iter_shell_commands,
-    option_pair,
 )
 
 REPO_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -68,8 +67,28 @@ READ_ONLY_COMMANDS = frozenset(
 WORKTREE_HELPER_ACTIONS = frozenset(
     {"preflight", "prepare", "check-collisions", "check-throttle", "verify"}
 )
-GH_API_WRITE_OPTIONS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
-GH_API_SHORT_OPTS = frozenset({"-X", "--method", "-f", "-F"})
+GH_API_METHOD_OPTIONS = frozenset({"-X", "--method"})
+GH_API_VALUE_OPTIONS = GH_API_METHOD_OPTIONS | {
+    "-H",
+    "-p",
+    "-q",
+    "-t",
+    "--cache",
+    "--header",
+    "--hostname",
+    "--jq",
+    "--preview",
+    "--template",
+}
+GH_API_READ_OPTIONS = GH_API_VALUE_OPTIONS | {
+    "-h",
+    "-i",
+    "--help",
+    "--include",
+    "--paginate",
+    "--silent",
+    "--slurp",
+}
 GH_PR_VALUE_OPTIONS = frozenset(
     [
         "-a",
@@ -431,17 +450,20 @@ def _shell_operand_denial(
 
 
 def _is_gh_api_read_only(args: list[str]) -> bool:
-    return not any(_is_gh_write_option(args, idx) for idx in range(len(args)))
+    idx = 0
+    while idx < len(args) and args[idx] != "--":
+        idx, opt, value = consume_option(args, idx, GH_API_VALUE_OPTIONS)
+        if _is_gh_write_option(opt, value):
+            return False
+    return True
 
 
-def _is_gh_write_option(args: list[str], idx: int) -> bool:
-    opt, value = option_pair(args[idx], GH_API_SHORT_OPTS)
-    if opt in GH_API_WRITE_OPTIONS:
-        return True
-    if opt not in {"-X", "--method"}:
-        return False
-    method = value or next(iter(args[idx + 1 :]), "")
-    return method.upper() not in {"GET", "HEAD"}
+def _is_gh_write_option(opt: str, value: str) -> bool:
+    if opt in GH_API_METHOD_OPTIONS:
+        return value.upper() not in {"GET", "HEAD"}
+    # Unknown short clusters can conceal a method, field, or body option.
+    # Do not let an unrecognized option establish that the request is a read.
+    return opt.startswith("-") and opt not in GH_API_READ_OPTIONS
 
 
 def _is_draft_pr(args: list[str]) -> bool:

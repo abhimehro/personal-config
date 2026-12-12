@@ -128,6 +128,19 @@ class DispatchBoundaries(base.GuardFixture):
             with self.subTest(command=command):
                 self.assertIsNone(run(command, session))
 
+    def test_gh_api_short_clusters_do_not_pass_as_read_options(self) -> None:
+        session = self.session(lastUserInput="[PROACTIVE-SWEEP] audit")
+        run = guard.policy.evaluate_run_command
+        prefix = "gh api repos/o/r/issues "
+        for options in ("-iXPOST", "-iX PATCH", "-if title=x", "-iF title=x"):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    run(prefix + options, session), guard.policy.LOCAL_ONLY_DENIAL
+                )
+        for options in ("-i -XGET", "--method HEAD", "-q '.[].title' --paginate"):
+            with self.subTest(options=options):
+                self.assertIsNone(run(prefix + options, session))
+
     def test_unresolved_candidate_cannot_inherit_a_publishing_lens(self) -> None:
         context = {"conversationId": "move-to-unresolved"}
         worktrees = guard._worktrees_dir()

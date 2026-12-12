@@ -23,6 +23,7 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
   that dispatch errors produce explicit denials.
 - [x] Inspect shell stdin, deny unresolved publishing metadata, and cover
   implicit and clustered force options plus the two-primary-root case.
+- [x] Fail closed on unrecognized GitHub API flags and short option clusters.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
