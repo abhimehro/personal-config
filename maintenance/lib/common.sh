@@ -17,7 +17,9 @@ MNT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Logging setup
 LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
-mkdir -p "$LOG_DIR" "$MNT_ROOT/tmp"
+if [[ ${1-} != --defer-log-init ]]; then
+	mkdir -p "$LOG_DIR" "$MNT_ROOT/tmp"
+fi
 
 # shellcheck source=maintenance/lib/config.sh
 source "$SCRIPT_DIR/config.sh" || return 1

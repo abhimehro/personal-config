@@ -133,12 +133,15 @@ destructive_rm_rf() {
 
 # Consume an existing NUL-delimited selection from find/fd.
 destructive_remove_paths() {
-	local path
+	local path failed=0
 	while IFS= read -r -d '' path; do
 		if destructive_remove "$1" "$path"; then
 			printf '1\n'
+		else
+			failed=1
 		fi
 	done
+	return "$failed"
 }
 
 # Callers provide only find paths/predicates (no actions). Emit one line per
@@ -148,7 +151,9 @@ destructive_find_delete() {
 	if destructive_is_dry_run; then
 		find_action=(-depth -print0)
 	else
-		find_action=(-delete -print0)
+		# GNU find only prints after a successful -delete; BSD always
+		# evaluates it as true. Emit the path in both cases on either OS.
+		find_action=(\( -delete -print0 -o -print0 \))
 	fi
 	if ! find "$@" "${find_action[@]}" 2>/dev/null | while IFS= read -r -d '' path; do
 		if [[ $DRY_RUN == 1 ]]; then
@@ -163,4 +168,12 @@ destructive_find_delete() {
 	done; then
 		destructive_audit 'Incomplete scan or deletion under' "$1"
 	fi
+}
+
+# Removal requires a successful scan with no recent descendants. A failed
+# traversal (permissions, I/O, etc.) is not evidence that a tree is stale.
+destructive_tree_is_stale() {
+	local recent
+	recent=$(find "$1" -mindepth 1 -mtime "-$2" -print -quit 2>/dev/null) || return 1
+	[[ -z $recent ]]
 }

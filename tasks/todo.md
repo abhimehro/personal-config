@@ -1,5 +1,10 @@
 # #846 — Maintenance safety guardrails
 
+- [x] Verify and triage 15 review threads on PR #2899.
+- [x] Prevent publication of incomplete backups; align cleanup previews and failure audits.
+- [x] Preserve recently used build data; keep timed probes and spinner in the managed lifecycle.
+- [x] Run lint and touched maintenance suites, including PTY and timed cancellation checks.
+
 - [x] Trace cleanup, config loading, launchd privilege, and trap callers.
 - [x] Preserve scheduled behavior; add read-only previews and path-level audit records.
 - [x] Reject untrusted shell config; keep privileged checks non-interactive and traps scoped.

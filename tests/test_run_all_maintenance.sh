@@ -256,15 +256,19 @@ fi
 # ---- Test 13: parent-only TERM cancels jobs before releasing the lock ----
 run_signal_test() {
 	local mode="$1" task="$2"
-	local signal_dir="$TEST_DIR/signal-$mode" parent attempt rc=0
+	local signal_dir="$TEST_DIR/signal-$mode" parent attempt second_run="" rc=0
 	mkdir -p "$signal_dir"
 	cat >"$MOCK_DIR/$task" <<'MOCK'
 #!/usr/bin/env bash
 on_term() {
-	# Cleanup takes a moment; a second orchestrator must stay locked out.
-	sleep 0.2
-	if [[ -d $TEST_LOCK ]]; then
-		: >"$SIGNAL_DIR/lock-was-held"
+	# Wait for the test to attempt another run during cleanup.
+	: >"$SIGNAL_DIR/cleaning"
+	for ((attempt = 0; attempt < 30; attempt++)); do
+		[[ -e $SIGNAL_DIR/allow-exit ]] && break
+		sleep 0.05
+	done
+	if [[ -e $SIGNAL_DIR/allow-exit && -d $TEST_LOCK ]]; then
+		: >"$SIGNAL_DIR/finished-cleanup"
 	fi
 	exit 0
 }
@@ -275,6 +279,17 @@ sleep 10
 MOCK
 	chmod +x "$MOCK_DIR/$task"
 
+	if [[ $mode == health ]]; then
+		mv "$MOCK_DIR/$task" "$signal_dir/timed-probe"
+		cp "$REPO_ROOT/maintenance/lib/foreground_timeout.sh" "$signal_dir/"
+		cat >"$MOCK_DIR/$task" <<'MOCK'
+#!/bin/bash
+source "$SIGNAL_DIR/foreground_timeout.sh"
+maintenance_foreground_timeout 15 "$SIGNAL_DIR/timed-probe"
+MOCK
+		chmod +x "$MOCK_DIR/$task"
+	fi
+
 	SIGNAL_DIR="$signal_dir" TEST_LOCK="$LOG_TMP/run_all_maintenance.lock" \
 		bash "$MOCK_DIR/run_all_maintenance.sh" "$mode" >"$signal_dir/parent.log" 2>&1 &
 	parent=$!
@@ -284,9 +299,18 @@ MOCK
 	done
 	# Signal only the orchestrator PID, not its process group.
 	kill -TERM "$parent" 2>/dev/null || true
+	for ((attempt = 0; attempt < 20; attempt++)); do
+		[[ -e $signal_dir/cleaning ]] && break
+		sleep 0.05
+	done
+	if [[ -e $signal_dir/cleaning ]]; then
+		second_run=$(bash "$MOCK_DIR/run_all_maintenance.sh" health 2>&1 || true)
+	fi
+	: >"$signal_dir/allow-exit"
 	wait "$parent" || rc=$?
 
-	if [[ $rc -eq 143 && -f $signal_dir/lock-was-held &&
+	if [[ $rc -eq 143 && $second_run == *"already running"* &&
+		-f $signal_dir/finished-cleanup &&
 		! -e $signal_dir/completed-job && ! -d $LOG_TMP/run_all_maintenance.lock ]]; then
 		echo "PASS: parent-only TERM stopped $mode work before unlocking"
 		PASS=$((PASS + 1))
@@ -302,6 +326,42 @@ MOCK
 }
 run_signal_test quick quick_cleanup.sh
 run_signal_test monthly system_cleanup.sh
+
+# Run the same cancellation test through a real GNU timeout when available.
+# shellcheck source=maintenance/lib/foreground_timeout.sh
+source "$REPO_ROOT/maintenance/lib/foreground_timeout.sh"
+if maintenance_foreground_timeout_command >/dev/null; then
+	run_signal_test health health_check.sh
+fi
+
+# Compare one fast task and a deliberately slow scheduler.
+make_mock_ok health_check.sh
+cat >"$MOCK_DIR/smart_scheduler.sh" <<'MOCK'
+#!/bin/bash
+sleep 2
+MOCK
+chmod +x "$MOCK_DIR/smart_scheduler.sh"
+bash "$MOCK_DIR/run_all_maintenance.sh" health >"$TEST_DIR/timing.log" 2>&1
+check_grep "execution time excludes scheduler delay" "health_check.sh completed in [01]s" "$TEST_DIR/timing.log"
+
+# Test the wait helper's return value directly; callers log each task separately.
+sed -n '/^wait_for_pids() {/,/^}/p' "$SCRIPT" >"$TEST_DIR/wait_for_pids.sh"
+rc=0
+CI=true bash -c '
+	source "$1"
+	(exit 7) &
+	first=$!
+	(exit 9) &
+	second=$!
+	wait_for_pids test "$first" "$second"
+' _ "$TEST_DIR/wait_for_pids.sh" || rc=$?
+if ((rc == 7)); then
+	echo "PASS: wait_for_pids returns the first failure status"
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: wait_for_pids returned $rc instead of 7"
+	FAIL=$((FAIL + 1))
+fi
 
 # ---- Summary ----
 echo ""

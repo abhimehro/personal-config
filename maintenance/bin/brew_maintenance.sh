@@ -232,7 +232,7 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 			for leftover in "$dir"/*.upgrading; do
 				[[ -e $leftover ]] || continue
 				log_warn "Removing leftover upgrade staging dir for ${token}: ${leftover}"
-				destructive_rm_rf "$leftover"
+				destructive_rm_rf "$leftover" || log_warn "Could not remove upgrade staging directory for $token"
 			done
 			continue
 		fi
@@ -241,7 +241,7 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 			continue
 		fi
 		log_warn "Removing Caskroom leftover without valid metadata: ${token}"
-		destructive_rm_rf "$dir"
+		destructive_rm_rf "$dir" || log_warn "Could not remove Caskroom leftover for $token"
 	done
 	shopt -u nullglob
 fi

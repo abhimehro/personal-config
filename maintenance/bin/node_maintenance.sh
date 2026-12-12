@@ -7,6 +7,8 @@ set -euo pipefail
 
 # Load config
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/foreground_timeout.sh
+source "$SCRIPT_DIR/../lib/foreground_timeout.sh"
 # shellcheck source=maintenance/lib/destructive_ops.sh
 source "$SCRIPT_DIR/../lib/destructive_ops.sh"
 destructive_parse_preview_args "$@"
@@ -37,6 +39,7 @@ log_warn() {
 clean_node_modules() {
 	[[ -n ${REPO_SEARCH_PATHS-} && ${NODE_MODULES_MAX_GB:-0} -gt 0 ]] || return 0
 	local search_path node_modules_dir size_kb size_gb
+	local age_days="${NODE_MODULES_MAX_AGE_DAYS:-90}"
 	local -a search_paths
 	IFS=' ' read -ra search_paths <<<"$REPO_SEARCH_PATHS"
 	for search_path in "${search_paths[@]}"; do
@@ -46,10 +49,10 @@ clean_node_modules() {
 			size_kb=$(du -sk "$node_modules_dir" 2>/dev/null | cut -f1) || continue
 			[[ $size_kb =~ ^[0-9]+$ ]] || continue
 			size_gb=$((size_kb / 1024 / 1024))
-			if ((size_gb > NODE_MODULES_MAX_GB)); then
+			if ((size_gb > NODE_MODULES_MAX_GB)) && destructive_tree_is_stale "$node_modules_dir" "$age_days"; then
 				destructive_rm_rf "$node_modules_dir" || true
 			fi
-		done < <(find "$search_path" -name node_modules -type d -prune -mtime +"${NODE_MODULES_MAX_AGE_DAYS:-90}" -print0 2>/dev/null)
+		done < <(find "$search_path" -name node_modules -type d -prune -mtime +"$age_days" -print0 2>/dev/null)
 	done
 }
 
@@ -153,17 +156,17 @@ if command -v corepack >/dev/null 2>&1; then
 	log_info "Checking package manager toolchains with corepack..."
 
 	# Use timeout to prevent hanging
-	if timeout 30 corepack enable 2>/dev/null; then
+	if maintenance_foreground_timeout 30 corepack enable 2>/dev/null; then
 		log_info "Corepack enabled successfully"
 
 		# Log available package manager versions with timeout
 		if command -v yarn >/dev/null 2>&1; then
-			YARN_VER=$(timeout 10 yarn --version 2>/dev/null || echo "not available")
+			YARN_VER=$(maintenance_foreground_timeout 10 yarn --version 2>/dev/null || echo "not available")
 			log_info "Yarn: $YARN_VER"
 		fi
 
 		if command -v pnpm >/dev/null 2>&1; then
-			PNPM_VER=$(timeout 10 pnpm --version 2>/dev/null || echo "not available")
+			PNPM_VER=$(maintenance_foreground_timeout 10 pnpm --version 2>/dev/null || echo "not available")
 			log_info "pnpm: $PNPM_VER"
 		fi
 	else
@@ -178,7 +181,7 @@ fi
 
 # Security audit (non-blocking, with timeout)
 log_info "Running npm security audit..."
-if timeout 60 npm audit --audit-level=moderate 2>/dev/null >/dev/null; then
+if maintenance_foreground_timeout 60 npm audit --audit-level=moderate 2>/dev/null >/dev/null; then
 	log_info "No moderate+ security vulnerabilities found"
 else
 	log_warn "Security audit found issues or timed out. Consider running 'npm audit' manually if needed."

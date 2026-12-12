@@ -56,14 +56,13 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=maintenance/lib/destructive_ops.sh
 source "$SCRIPT_DIR/../lib/destructive_ops.sh"
-# Common logging initializes directories, so never load it during preview.
-if destructive_is_live; then
-	__execute_cleanup_dry_run="$DRY_RUN"
-	# shellcheck source=maintenance/lib/common.sh
-	source "$SCRIPT_DIR/../lib/common.sh"
-	DRY_RUN="$__execute_cleanup_dry_run"
-	destructive_setup_logging "$LOG_DIR/execute_cleanup.log"
-fi
+# Use identical validated configuration and paths in both modes, but defer
+# directory creation until destructive_setup_logging sees a live run.
+destructive_capture_dry_run_override
+# shellcheck source=maintenance/lib/common.sh
+source "$SCRIPT_DIR/../lib/common.sh" --defer-log-init
+destructive_restore_dry_run_override
+destructive_setup_logging "$LOG_DIR/execute_cleanup.log"
 
 percent_used() {
 	local path="${1:-/}"
