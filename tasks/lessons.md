@@ -25,6 +25,8 @@
   decision outlive unresolved worktree metadata.
 - Enforce API read-only policy by allowlisting options; unknown short
   clusters must not silently fall through as reads.
+- Test the configured PreToolUse launcher as well as Python dispatch:
+  Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 

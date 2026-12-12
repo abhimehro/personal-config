@@ -85,6 +85,11 @@ class DispatchBoundaries(base.GuardFixture):
         for command in (
             "nohup gh pr merge 1",
             "time gh pr merge 1",
+            "timeout 5 gh pr merge 1",
+            "xargs gh pr merge",
+            "echo 1 | xargs gh pr merge",
+            "nice gh pr create",
+            "nohup gh issue create",
             "nice -n 5 gh pr merge 1",
             "ionice -c 3 gh pr merge 1",
             "xargs gh pr merge <<< 1",
@@ -94,7 +99,14 @@ class DispatchBoundaries(base.GuardFixture):
             "watch -n 3 'gh pr merge 1'",
         ):
             with self.subTest(command=command):
-                self.assertIsNotNone(run(command, session))
+                payload = {
+                    "lastUserInput": "[PROACTIVE-SWEEP] audit",
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": {"CommandLine": command},
+                    },
+                }
+                self.assertEqual(self.pretool(json.dumps(payload))["decision"], "deny")
         self.assertIsNone(run("nohup gh pr view 1", session))
         self.assertIsNotNone(run("nohup git push --force origin main", self.session()))
 

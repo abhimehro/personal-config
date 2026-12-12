@@ -24,6 +24,8 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Inspect shell stdin, deny unresolved publishing metadata, and cover
   implicit and clustered force options plus the two-primary-root case.
 - [x] Fail closed on unrecognized GitHub API flags and short option clusters.
+- [x] Recheck the reported wrapper and omitted-argument cases against the
+  reviewed head, and make the configured launcher deny when the guard crashes.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

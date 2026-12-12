@@ -47,11 +47,12 @@ decisions record — is in
   its `proactive_shell.py` and `proactive_policy.py` modules, decoupled from
   the repo working tree), falls back to
   `$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py`
-  during pre-install legacy symlink upgrades, and exits `2` fail-closed if
-  neither exists. Runs on `PreToolUse` to block force pushes, protect primary
-  checkouts under `$HOME/dev/` during sweep sessions, block unmerged
-  `.jules/sentinel.md` writes without a verified post-merge lease, and block
-  remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
+  during pre-install legacy symlink upgrades. If neither candidate exists or
+  the guard process fails, the launcher emits an explicit denial and exits `0`
+  so Antigravity honors it. Runs on `PreToolUse` to block force pushes,
+  protect primary checkouts under `$HOME/dev/` during sweep sessions, block
+  unmerged `.jules/sentinel.md` writes without a verified post-merge lease, and
+  block remote `git push` / `gh pr` mutations in `2B` mode. Invalid PreToolUse
   payloads are denied before dispatch. Valid read calls also record sweep
   context so later turns stay guarded when the prompt marker is gone.
   The guard checks direct file edits and

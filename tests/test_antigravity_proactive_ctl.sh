@@ -888,7 +888,7 @@ check "disable removes managed staged research triage sidecar" test ! -e "${RES_
 check "disable preserves unrelated proactive-sweep-* sidecar.json" test -f "${UNRELATED_DIR}/sidecar.json"
 check "disable preserves unrelated proactive-sweep-* user_config.json" test -f "${UNRELATED_DIR}/user_config.json"
 
-# 11. configs/antigravity/hooks.json prefers deployed guard, falls back to repo checkout, and fails closed (exit 2)
+# 11. The configured hook prefers the deployed guard and emits deny with exit 0 on failure.
 HOOK_HOME="${TEST_DIR}/hook-fallback-home"
 mkdir -p "${HOOK_HOME}/.gemini/config/proactive/hooks" "${HOOK_HOME}/dev/personal-config/configs/antigravity/hooks"
 HOOK_CMD="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["proactive-safety-guard"]["PreToolUse"][0]["hooks"][0]["command"])' "${REPO_ROOT}/configs/antigravity/hooks.json")"
@@ -905,13 +905,23 @@ check_exit "hooks.json command succeeds when deployed guard exists" 0 \
 	env HOME="${HOOK_HOME}" sh -c "${HOOK_CMD}" </dev/null
 check_grep "hooks.json prefers deployed guard over repo checkout" "from-deployed" "${TEST_DIR}/check.log"
 
+cat >"${HOOK_HOME}/.gemini/config/proactive/hooks/proactive-guard.py" <<'PY'
+print('{"decision":"allow","reason":"partial-output"}', flush=True)
+raise Exception("synthetic trace detail")
+PY
+check_exit "hooks.json returns a denial if the deployed guard crashes" 0 \
+	env HOME="${HOOK_HOME}" sh -c "${HOOK_CMD}" </dev/null
+check_grep "hooks.json emits a machine-readable denial after a crash" '^\{"decision":"deny","reason":"proactive-guard\.py failed to return a decision"\}$' "${TEST_DIR}/check.log"
+check "hooks.json discards failed output instead of approving or disclosing a traceback" \
+	bash -c '! grep -Eq "partial-output|synthetic trace detail|from-repo-fallback" "$1"' _ "${TEST_DIR}/check.log"
+
 rm -f "${HOOK_HOME}/.gemini/config/proactive/hooks/proactive-guard.py"
 check_exit "hooks.json command succeeds via repo fallback when deployed guard is missing" 0 \
 	env HOME="${HOOK_HOME}" sh -c "${HOOK_CMD}" </dev/null
 check_grep "hooks.json falls back to repo checkout guard" "from-repo-fallback" "${TEST_DIR}/check.log"
 
 rm -f "${HOOK_HOME}/dev/personal-config/configs/antigravity/hooks/proactive-guard.py"
-check_exit "hooks.json fails closed with exit 2 when both deployed and repo guards are missing" 2 \
+check_exit "hooks.json returns a denial with exit 0 when both guard paths are missing" 0 \
 	env HOME="${HOOK_HOME}" sh -c "${HOOK_CMD}" </dev/null
 check_grep "hooks.json prints clear missing-guard error" "proactive-guard\.py missing" "${TEST_DIR}/check.log"
 
@@ -1097,10 +1107,10 @@ check "stage-repo leaves custom triage sidecar untouched on collision" grep -q "
 check "stage-repo does not write sweep sidecar when triage sidecar collides" \
 	test ! -e "${HOME}/.gemini/config/sidecars/proactive-sweep-ctrld-sync/sidecar.json"
 
-# [24] hooks.json missing-guard branch emits machine-readable deny JSON on stdout + stderr + exit 2
+# [24] The missing-guard branch emits deny JSON on stdout, logs stderr, and exits 0.
 rc_hook_json=0
 env HOME="${HOOK_HOME}" sh -c "${HOOK_CMD}" </dev/null >"${TEST_DIR}/hook-missing.out" 2>"${TEST_DIR}/hook-missing.err" || rc_hook_json=$?
-check "hooks.json missing-guard exits 2" test "${rc_hook_json}" -eq 2
+check "hooks.json missing-guard exits 0 so Antigravity honors the denial" test "${rc_hook_json}" -eq 0
 check "hooks.json missing-guard emits valid deny JSON on stdout" python3 - "${TEST_DIR}/hook-missing.out" <<'PYTEST'
 import json, pathlib, sys
 doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
