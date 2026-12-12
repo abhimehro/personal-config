@@ -1,3 +1,11 @@
+# GitHub #847 — Media streaming credential handling
+
+- [ ] Confirm scope for credential-handling changes; use dummy credentials only.
+- [x] Trace the media scripts, launch agents, and approval queues that use rclone.
+- [ ] Keep credentials out of command arguments and create private files before writing.
+- [ ] Validate listing entries and sidecars before any transfer; preserve valid names.
+- [ ] Run focused shell regressions and lint, then open a PR for review.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
