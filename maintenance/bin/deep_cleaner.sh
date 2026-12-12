@@ -214,7 +214,12 @@ fi
 if any_modified "deep_cleaner_localizations" "/Applications"; then
 	append "=== LOCALIZATION FILES ==="
 	log_info "Scanning for unused language files..."
-	LANG_FILES=$(maintenance_foreground_timeout 60 find /Applications -name "*.lproj" 2>/dev/null | grep -E "(Japanese|Korean|Chinese|French|German|Spanish|Italian)" | wc -l | tr -d ' ' || echo "0")
+	if ! LANG_FILES=$(
+		maintenance_foreground_timeout 60 find /Applications -name "*.lproj" 2>/dev/null |
+			{ grep -Ec '(Japanese|Korean|Chinese|French|German|Spanish|Italian)' || true; }
+	); then
+		LANG_FILES=0
+	fi
 	append "Non-English localization directories found: ${LANG_FILES}"
 	append "Consider using tools like Monolingual to remove unused languages"
 	append ""
