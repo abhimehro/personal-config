@@ -1,3 +1,13 @@
+# #842 — GitHub Actions supply-chain hardening
+
+- [x] Inventory active workflows, composite actions, and archived gh-aw sources.
+- [x] Verify release downloads before extraction and remove installer cache restores.
+- [x] Pin GitHub MCP images in source and regenerate archived workflow locks.
+- [x] Set bounded retention for remaining automation uploads.
+- [x] Run actionlint, the pin gate, and installer regression tests.
+- [x] Cover workflow-script changes and fail early on non-executable recap pins.
+- [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
+
 # #2652 — Antigravity proactive guard
 
 T2+S — Treat hook JSON and shell text as untrusted; resolve leases and primary
