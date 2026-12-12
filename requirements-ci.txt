@@ -1,9 +1,9 @@
 # Constraints for Python 3.12 GitHub Actions tooling. Each job installs
 # only the tools it invokes, using the versions below.
 # Radon: complexity; Ruff: lint; Bandit and Safety: security scans.
-# Safety 3.8.1 requires filelock<4. Leave filelock unpinned rather than locking
-# in a known-vulnerable 3.x release (GHSA-v4x8-3wr5-3wq8). Revisit when Safety
-# supports a patched release; the scanner currently retains this upstream risk.
+# Safety 3.8.1 requires filelock>=3.16.1,<4.0. No compatible release is free of
+# known advisories, including GHSA-v4x8-3wr5-3wq8 for newer 3.x releases. Leave
+# it unpinned and retain the existing scan behavior; see issue #843 in tasks/todo.md.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0

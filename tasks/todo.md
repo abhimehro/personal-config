@@ -8,6 +8,11 @@
 - [x] Confirm `docker build --check` for both Dockerfiles in CI.
 - [x] Enforce wheel-only CI installs and hash-check the Linux test dependency lock.
 - [x] Add a CI build and runtime smoke test for the container virtual environment.
+- [x] Require wheels for Docker Python installs and verify availability on amd64
+      and arm64.
+- [x] Compare the shared requirements and CI wheel lock before CI installs.
+- [ ] Upgrade Safety once it supports `filelock>=4`; select and pin a patched
+      Filelock release after checking current advisories.
 
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 

@@ -42,10 +42,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     less \
     && rm -rf /var/lib/apt/lists/*
 
-# Keep pip-managed tools out of Ubuntu's externally managed system Python.
+# Keep pip-managed tools out of Ubuntu's system Python and reject source builds.
 COPY requirements.txt requirements-docker.txt ./
 RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/python -m pip install --no-cache-dir -r requirements-docker.txt \
+    && /opt/venv/bin/python -m pip install --no-cache-dir --only-binary=:all: \
+        -r requirements-docker.txt \
     && /opt/venv/bin/python -m pip check
 
 # Stage 2: Runtime - Tools needed by the Compose services
