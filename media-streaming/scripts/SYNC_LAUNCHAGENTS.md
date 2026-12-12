@@ -54,11 +54,17 @@ To update it after changing the template, run
 3. If different (or destination is a symlink/missing):
    - `launchctl bootout gui/$UID/<label>` then wait for the label to clear.
    - Copy the rendered plist to the destination (mode 644).
-   - `launchctl bootstrap gui/$UID <plist>`, falls back to `launchctl load -w`
-     if bootstrap fails.
+   - `launchctl bootstrap gui/$UID <plist>`. If it fails, remove the stale
+     label and retry before falling back to `launchctl load -w`.
    - `launchctl enable gui/$UID/<label>`.
 4. Writes a TSV manifest at `~/.local/state/sync-launchagents/manifest.tsv` for
    diff tracking.
+
+The sync targets launchd labels rather than killing processes by command-line
+pattern. A pattern can match unrelated jobs, especially when paths contain
+regex characters. If a surviving process still causes bootstrap to report
+`EIO 5` after the retry, inspect that specific label and its logs instead of
+terminating every process that references the script.
 
 `gaming-mode on` records suspension so a normal sync can refresh the plist
 files without loading paused jobs. If the stack was paused with an older

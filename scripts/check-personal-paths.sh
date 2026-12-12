@@ -12,12 +12,37 @@ esac
 
 # Match bare homes as well as paths beneath them. Do not match shell variables,
 # globs, placeholder components, or an account-like prefix of a longer name.
-pattern="/Users/[[:alnum:]_][[:alnum:]_.@-]*([]/[:space:]\"'\`:,;)}<>]|$)"
+# Encoded values can escape a closing quote or another delimiter.
+boundary="[]/[:space:]\"'\`:,;)}<>]"
+pattern="/Users/[[:alnum:]_][[:alnum:]_.@-]*(\\\\*$boundary|$)"
+repo_root="$(git rev-parse --show-toplevel)"
+cd -- "$repo_root"
 matches="$(mktemp 2>/dev/null || mktemp -t 'personal-paths')"
 trap 'rm -f "$matches"' EXIT
 
+grep_paths() {
+	# Scan text only: binary data and LFS payloads are outside this guard's scope.
+	git --literal-pathspecs grep --no-color -I --full-name -n -o -z -E -e "$pattern" "$@"
+}
+
+scan_staged() {
+	local path paths=()
+	# Collect paths from the commit's index, including alternate indexes used by
+	# partial commits. Disable rename detection so the destination is an addition.
+	git diff --cached --name-only --no-renames --diff-filter=AMT -z -- >"$matches" || return 2
+	[[ -s $matches ]] || return 1
+	while IFS= read -r -d '' path; do
+		paths+=("$path")
+	done <"$matches"
+	grep_paths --cached -- "${paths[@]}" >"$matches"
+}
+
 scan_status=0
-git grep --no-color -I --full-name -n -o -z -E "$@" -e "$pattern" -- :/ >"$matches" || scan_status=$?
+if [[ ${1:-} == --cached ]]; then
+	scan_staged || scan_status=$?
+else
+	grep_paths -- >"$matches" || scan_status=$?
+fi
 case "$scan_status" in
 1) exit 0 ;; # no matches
 0) ;;
@@ -33,9 +58,10 @@ while IFS= read -r -d '' filename; do
 		printf 'Unexpected output from the personal path scan.\n' >&2
 		exit 2
 	fi
-	case "$match" in
+	account="${match#/Users/}"
+	case "${account%%[![:alnum:]_.@-]*}" in
 	# Shared is a macOS system directory, not an account.
-	/Users/Shared | /Users/Shared[![:alnum:]_.@-]) continue ;;
+	Shared) continue ;;
 	*)
 		printf '%q:%s: personal home path\n' "$filename" "$line_number" >&2
 		failed=1

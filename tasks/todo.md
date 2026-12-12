@@ -1,4 +1,6 @@
-# #844 — Portable home paths and LaunchAgents
+# Tasks
+
+## #844 — Portable home paths and LaunchAgents
 
 T2+S — Keep machine-specific paths out of Git without changing launchd labels,
 schedules, cleanup protections, or shell/credential-hook behavior.
@@ -9,11 +11,23 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Scan tracked and staged content, with no blanket fixture/archive exclusions.
 - [x] Verify custom checkout/home paths, launchd arguments, installer idempotence, and rejection of staged regressions.
 - [x] Keep the login job alive during prune and preserve Gaming Mode across plist updates.
-- [x] Verify the CI scan with the historical comment match excluded by exact fingerprint only.
+- [x] Verify the CI scan with the historical comment match excluded by exact line and file only.
 - [x] Fix static-analysis findings; retest a failed bootstrap retry and full-home path values.
 - [x] Verify the renderer rejects paths and symlinks outside its own checkout.
 
-# #842 — GitHub Actions supply-chain hardening
+### PR #2894 review follow-up
+
+- [x] Verify and classify all 13 review threads against the current head.
+- [x] Correct the scanner and renderer; add regression coverage.
+- [x] Update the install and exclusion examples and verify the Antigravity hook.
+- [x] Verify current and squash-equivalent Gitleaks results without the old fingerprint.
+- [x] Run focused tests and lint; prepare issue-by-issue reply evidence.
+- [ ] Merge the latest main without rewriting the published branch.
+- [ ] Test explicit migration of a legacy suspension separately from bootstrap retry.
+- [ ] Base toggle on live job state and cover a stale marker after login.
+- [ ] Verify LaunchAgent tests, path checks, and shell lint after the merge.
+
+## #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
 - [x] Verify release downloads before extraction and remove installer cache restores.
@@ -23,7 +37,7 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Cover workflow-script changes and fail early on non-executable recap pins.
 - [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
 
-# Issue #848 — AdGuard list validation and attribution
+## Issue #848 — AdGuard list validation and attribution
 
 T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
 used to generate rules without changing the output formats or vendored snapshots.
@@ -106,7 +120,7 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Merge `main` without rewriting #2898 and verify AO's exact command forms
   through the hook in interactive, local-only, and opt-in sweep contexts.
 
-# GPA-7 — Destructive automation approval boundaries (2026-12-01)
+## GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 
@@ -135,7 +149,7 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Wire `editor_cleanup.sh` through `destructive_ops.sh`; docs accuracy
 - [ ] Push Copilot/Sinatra dry-run bundle; CI + Sinatra green; `/trunk merge` on new head
 
-# ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
+## ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
 T2 — Keep the media directory-listing module importable by the Python used in
 Linux automation while preserving its rendered HTML.
@@ -146,7 +160,7 @@ Linux automation while preserving its rendered HTML.
 - [x] Run focused and repository verification gates
 - [x] Run GitNexus change analysis and prepare a linked PR
 
-# Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
+## Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
 
 T5 — Stage 2/3 must not think heal-forward is still Trunk-queued, and must not
 disable Stage 1 to “hand off” to Stage 2.
@@ -159,7 +173,7 @@ disable Stage 1 to “hand off” to Stage 2.
 - [ ] Push `pr-lifecycle-docs-20260918`; do **not** `/trunk merge` #2222
 - [ ] HITL paste still unproved until `HITL_PASTE_DONE`
 
-# Heal-forward cascade (2026-09-18)
+## Heal-forward cascade (2026-09-18)
 
 T2 — Stage 2/3 heal leftover Stage 1 work instead of hard-stopping.
 

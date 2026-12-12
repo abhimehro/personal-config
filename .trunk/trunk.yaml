@@ -81,7 +81,7 @@ actions:
         - git_hooks: [pre-commit]
     - id: personal-path-scan
       display_name: Personal Path Scan
-      description: Reject literal macOS account paths in the staged tree
+      description: Reject literal macOS account paths in staged changed text files
       run: bash scripts/check-personal-paths.sh --cached
       triggers:
         - git_hooks: [pre-commit]

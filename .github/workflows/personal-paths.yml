@@ -18,5 +18,5 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Scan tracked files for personal paths
-        run: bash scripts/check-personal-paths.sh --cached
+      - name: Scan all tracked text for personal paths
+        run: bash scripts/check-personal-paths.sh

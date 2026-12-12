@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import shutil
@@ -38,6 +39,26 @@ class PersonalPathGuardTests(unittest.TestCase):
             check=False,
         )
 
+    def commit_index(self) -> None:
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Path Guard Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=.git/no-test-hooks",
+                "commit",
+                "-qm",
+                "fixture baseline",
+            ],
+            cwd=self.repo,
+            check=True,
+        )
+
     def test_scans_index_not_unstaged_content_and_reports_only_location(self) -> None:
         notes = self.repo / "notes\n2026.md"
         notes.write_text(MAC_HOME_PREFIX + "sample-user/Library/Logs\n")
@@ -60,6 +81,77 @@ class PersonalPathGuardTests(unittest.TestCase):
         self.assertIn("paths.json:1:", result.stderr)
         self.assertIn("paths.txt:1:", result.stderr)
 
+    def test_escaped_bare_home_directory_is_rejected(self) -> None:
+        home = MAC_HOME_PREFIX + "sample-user"
+        (self.repo / "hook.json").write_text(json.dumps({"command": f'"{home}"'}))
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        for args in ((), ("--cached",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("hook.json:1:", result.stderr)
+
+    def test_cached_scan_only_checks_staged_changed_files(self) -> None:
+        legacy = self.repo / "legacy[1].md"
+        legacy.write_text(MAC_HOME_PREFIX + "sample-user/Library\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.commit_index()
+        self.assertEqual(self.scan("--cached").returncode, 0)
+        self.assertEqual(self.scan().returncode, 1)
+
+        (self.repo / "clean.md").write_text("$HOME/Library\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan("--cached").returncode, 0)
+
+        legacy.write_text(MAC_HOME_PREFIX + "sample-user/Library/Logs\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan("--cached").returncode, 1)
+
+    def test_binary_blobs_are_out_of_scope(self) -> None:
+        (self.repo / "fixture.bin").write_bytes(
+            b"\x00" + MAC_HOME_PREFIX.encode() + b"sample-user/Library\n"
+        )
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan().returncode, 0)
+        self.assertEqual(self.scan("--cached").returncode, 0)
+
+    def test_partial_commit_uses_the_index_for_only_that_commit(self) -> None:
+        clean = self.repo / "clean.md"
+        clean.write_text("$HOME/Library\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.commit_index()
+
+        (self.repo / "pending.md").write_text(MAC_HOME_PREFIX + "sample-user/Library\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        clean.write_text("$HOME/Library/Logs\n")
+        hook = self.repo / ".git/hooks/pre-commit"
+        hook.write_text(f'#!/usr/bin/env bash\nexec bash "{CHECKER}" --cached\n')
+        hook.chmod(0o755)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Path Guard Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=.git/hooks",
+                "commit",
+                "-qm",
+                "partial fixture commit",
+                "--only",
+                "--",
+                clean.name,
+            ],
+            cwd=self.repo,
+            check=True,
+        )
+        result = self.scan("--cached")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("pending.md:1:", result.stderr)
+
     def test_archive_has_no_blanket_exemption_and_scan_covers_whole_tree(self) -> None:
         archive = self.repo / "archive"
         archive.mkdir()
@@ -75,6 +167,7 @@ class PersonalPathGuardTests(unittest.TestCase):
             + MAC_HOME_PREFIX
             + "$user/path\n"
             + f'"{MAC_HOME_PREFIX}Shared"\n'
+            + json.dumps({"command": f'"{MAC_HOME_PREFIX}Shared"'})
         )
         subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
         self.assertEqual(self.scan("--cached").returncode, 0)
@@ -166,6 +259,60 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, b"")
         self.assertIn(b"@TYPO@", result.stderr)
+
+    def test_dictionary_keys_and_values_are_expanded(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        template.write_bytes(
+            plistlib.dumps(
+                {"Label": template.stem, "Paths": {"@HOME@/tmp": "@REPO_ROOT@/bin"}}
+            )
+        )
+        result = self.render(template)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            plistlib.loads(result.stdout)["Paths"],
+            {str(self.home / "tmp"): str(self.repo.resolve() / "bin")},
+        )
+
+    def test_unknown_tokens_are_rejected_in_keys_and_values(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        for token in ("@home@", "@HOME_2@", "@home-path@"):
+            for entry in ({token: "literal"}, {"literal": token}):
+                with self.subTest(entry=entry):
+                    template.write_bytes(
+                        plistlib.dumps({"Label": template.stem, "Paths": entry})
+                    )
+                    result = self.render(template)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertIn(token.encode(), result.stderr)
+
+    def test_expanded_keys_cannot_collide(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        data = {
+            "Label": template.stem,
+            "Paths": {"@HOME@": "first", str(self.home): "second"},
+        }
+        template.write_bytes(plistlib.dumps(data))
+        result = self.render(template)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"duplicate dictionary key", result.stderr)
+
+    def test_substitutions_may_not_introduce_a_placeholder(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        template.write_bytes(
+            plistlib.dumps({"Label": template.stem, "Program": "@HOME@/app"})
+        )
+        self.env["HOME"] = str(self.home / "@home@")
+        result = self.render(template)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"unexpanded placeholder '@home@'", result.stderr)
 
     def test_renderer_rejects_templates_outside_the_checkout(self) -> None:
         outside = self.workspace / "outside.plist"

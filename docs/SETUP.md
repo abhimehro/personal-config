@@ -273,8 +273,8 @@ windows:
   `.nori-config.json` and set `installDir` to this checkout's absolute path.
 - To opt a checkout into Git's scheduled maintenance, run
   `git maintenance register` from that checkout. The registration is local.
-- CI and the Trunk pre-commit hook scan tracked text for literal macOS account
-  paths. To check the index manually, run
-  `bash scripts/check-personal-paths.sh --cached` at the repository root.
-  There are no fixture or archive exemptions; macOS's shared directory is not
-  a user home.
+- CI runs `bash scripts/check-personal-paths.sh` against all tracked text.
+  The Trunk pre-commit hook adds `--cached` to scan only the staged versions of
+  changed files. The check skips binary data to avoid false matches and does
+  not inspect Git LFS payloads. There are no fixture or archive exemptions;
+  macOS's shared directory is not a user home.

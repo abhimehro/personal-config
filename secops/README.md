@@ -229,10 +229,10 @@ SECOPS_AI_TIMEOUT=45            # per-attempt seconds (default 60)
 
 `vibe` (and `cursor-agent`, `devin`) install to **`~/.local/bin`**, which is
 **not** on the default login PATH that launchd uses. The three plists therefore
-prepend `~/.local/bin` in `EnvironmentVariables → PATH`. Without
-this, the now-primary `vibe` engine is invisible to the daemons and every
-`ai_diagnose` call silently degrades to `raw`. If you regenerate the plists,
-**keep `~/.local/bin` first in PATH.**
+use `@HOME@/.local/bin` first in `EnvironmentVariables → PATH`. The installer
+renders it as an absolute path because launchd does not expand `~`. Without
+this entry, `vibe` is invisible to the daemons and `ai_diagnose` falls back to
+`raw`.
 
 ### Opt-in / disabled engines (each has a known headless failure here)
 
