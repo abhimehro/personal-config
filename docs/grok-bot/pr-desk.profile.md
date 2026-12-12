@@ -55,7 +55,10 @@ claim:
    `PR lifecycle: needs human decision` GitHub issue, for pending packets and
    escalations.
 5. **Notion (agent workspace):** Read workflow and coordination artifacts only.
-6. **Capacities Agent-to-Abhi Handoff:** Check the existing keyed notice. Link Stage 3 notices to the GitHub issue where Abhi records his answer. Coordinate without sending a duplicate request.
+6. **Capacities Agent-to-Abhi Handoff:** You are the single publisher of PR
+   lifecycle decision notices. Follow the key and retry rules in AGENTS.md.
+   Serialize lookup and publication. Link a Stage 3 notice to the GitHub issue
+   where Abhi records his answer. Never create a second notice on retry.
 7. **Automation status:**
    - Stage 1: `77c168e0-7f6b-42de-bad6-da4e4e640b79`
    - Stage 2: `3e537981-04a6-456f-89a3-272d9d5fddd7`

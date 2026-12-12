@@ -429,8 +429,8 @@ Agent-specific rules:
   `docs/automated-pr-lifecycle.md` (Merge authority for Stage 2 outputs) and
   `docs/pr-lifecycle-pipeline-run-retro-2026-08-20.md`. Cron session reports
   belong on the shared `pr-lifecycle-docs-YYYYMMDD` lineage (Stage 1 lands it);
-  do not open a third overlapping `tasks/*` docs PR. Agent handoffs for Abhi use
-  Mem or PR Desk (see Agent-to-Abhi Handoff); Notion stays the bots' workspace.
+  do not open a third overlapping `tasks/*` docs PR. Keep routine reports in Notion.
+  Route decisions through [Agent-to-Abhi Handoff](#agent-to-abhi-handoff).
 - Always run `gh stack rebase --no-trunk` immediately before
   `gh stack submit`/`merge`; `gh stack init` with multiple branch names creates
   them off trunk in parallel, not chained, until the first rebase.
@@ -706,10 +706,10 @@ symlink destinations are never followed. To target one hash directory:
 - Ordinary human-authored PRs stay untouched by the three-stage pipeline. Stage
   3 files a one-question packet on the repo's 'PR lifecycle: needs human
   decision' GitHub issue when sticky security, HUMAN, or real platform judgment
-  is irreducible. Status and authorization still flow through PR Desk; Mem
-  Agent-to-Abhi Handoff is for essential Abhi-facing notes only (not Stage 3
-  packets). Jules/Bolt/Palette file-overlap clusters are Stage 1
-  canonical-pick, not human handoffs.
+  is irreducible. Status and authorization still flow through PR Desk.
+  The packet and answer stay on the GitHub issue; PR Desk publishes one
+  Capacities notice that links to it. Jules/Bolt/Palette file-overlap clusters
+  are Stage 1 canonical-pick, not human handoffs.
 - Stage 3 calibration reached seven successful runs on 2026-08-26. Human
   `APPROVED` is recorded in the runtime ledger (`approved_by: abhimehro`).
   Bounded completion is on. Disable the calibration Dashboard automation and
@@ -936,17 +936,32 @@ relationships, 298 execution flows).
 - **Routine scan or workflow note:** Save the artifact in its documented
   Notion destination. No human notice is needed.
 - **Ordinary approval:** Update the canonical Notion, GitHub, or chat record.
-  Coordinate with PR Desk and send one notice in the dedicated Capacities
-  **Agent-to-Abhi Handoff** space. Include the source, decision, recommendation,
-  deadline, safe default, and where Abhi should record the answer.
+  Send PR Desk the source, decision, recommendation, deadline, safe default,
+  and where Abhi should record the answer.
 - **Stage 3 decision:** Record the packet and Abhi's answer in the repository's
-  `PR lifecycle: needs human decision` GitHub issue. PR Desk coordinates the
-  decision. Send one Capacities notice linking to that issue, where Abhi replies.
-- **Retry:** Use the same deterministic `handoff-key` for the same decision.
-  Enumerate Agent Handoff objects and inspect the key and status before
-  creating anything. Reuse the matching open notice and append only material
-  changes. A retry or second agent must not send a separate request. Apply the
-  Operating Guide's immediate and daily-digest routing to qualifying items.
+  `PR lifecycle: needs human decision` GitHub issue. Send PR Desk the issue link.
+- **Publishing:** PR Desk is the single publisher for these decisions, with
+  one linked notice in the dedicated Capacities **Agent-to-Abhi Handoff**
+  space. Serialize lookup and publication; other agents submit the decision
+  to PR Desk without writing to Capacities. If PR Desk cannot publish or
+  verify the lookup, report the blocker at the source rather than falling
+  back to another writer or destination. Apply the Operating Guide's
+  immediate and daily-digest routing to qualifying items.
+- **Decision identity:** Reuse a previously recorded key for the same decision
+  (including legacy keys). Otherwise use `v1:<source-id>#<decision-id>` and
+  percent-encode each component as UTF-8 (RFC 3986, uppercase hex).
+  Use the source's stable record ID, prefixed by its provider (for example,
+  `github:node:<issue-node-id>`), and the immutable ID of the individual
+  decision in that record (for example, the opening packet's comment ID).
+  If the record represents exactly one decision, use `opening` as its
+  decision ID. Never derive the ID from a title, agent name, or retry time.
+  If the identity cannot be resolved, keep the request at the source and
+  report the blocker instead of generating a new key.
+- **Retry:** Enumerate Agent Handoff objects and inspect their typed
+  `handoffKey` and `status` properties. If a matching open notice exists,
+  reuse it and append only material changes. If the same decision already
+  has a closed notice, do not create another notice. If a possible legacy
+  match cannot be resolved, stop and report it at the source.
 
 ## Notion agent context (consult first)
 
@@ -960,10 +975,11 @@ Agent Operating Guide and the Agent Workflow Registry it links:
 
 - Keep routine workflow notes in Notion. For ordinary approvals, record the
   request and answer at the canonical source. For Stage 3, record both in the
-  repository's `PR lifecycle: needs human decision` GitHub issue. Coordinate
-  with PR Desk and send one linked notice in the dedicated Capacities
-  Agent-to-Abhi Handoff space. On retry, enumerate and reuse the matching open
-  notice by deterministic `handoff-key`.
+  repository's `PR lifecycle: needs human decision` GitHub issue. Send the
+  decision to PR Desk, the single publisher of one linked notice in the
+  dedicated Capacities Agent-to-Abhi Handoff space. On retry, enumerate and
+  reuse the matching open notice by deterministic `handoff-key`. See the
+  Agent-to-Abhi Handoff section of AGENTS.md for the key and retry rules.
 
 
 - Keep code, READMEs, and repository plans in the repository. Save durable

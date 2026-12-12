@@ -114,10 +114,11 @@ Agent Operating Guide and the Agent Workflow Registry it links:
 
 - Keep routine workflow notes in Notion. For ordinary approvals, record the
   request and answer at the canonical source. For Stage 3, record both in the
-  repository's `PR lifecycle: needs human decision` GitHub issue. Coordinate
-  with PR Desk and send one linked notice in the dedicated Capacities
-  Agent-to-Abhi Handoff space. On retry, enumerate and reuse the matching open
-  notice by deterministic `handoff-key`.
+  repository's `PR lifecycle: needs human decision` GitHub issue. Send the
+  decision to PR Desk, the single publisher of one linked notice in the
+  dedicated Capacities Agent-to-Abhi Handoff space. On retry, enumerate and
+  reuse the matching open notice by deterministic `handoff-key`. See the
+  Agent-to-Abhi Handoff section of AGENTS.md for the key and retry rules.
 
 
 - Keep code, READMEs, and repository plans in the repository. Save durable

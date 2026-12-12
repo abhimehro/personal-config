@@ -16,15 +16,21 @@ ENTRY_POINTS = (
     ".cursorrules",
     ".github/copilot-instructions.md",
 )
+EDITOR_RULES = (
+    ".cursor/rules/notion-agent-workspace.mdc",
+    ".devin/rules/notion-agent-workspace.md",
+    ".windsurf/rules/notion-agent-workspace.md",
+)
+HANDOFF_HEADING = "## Agent-to-Abhi Handoff"
 HEADING = "## Notion agent context (consult first)"
 GUIDE_URL = "https://app.notion.com/p/4107419416de81eeb956c2e482cd093b"
 
 
 class TestNotionAgentContext(unittest.TestCase):
-    def _context(self, path: str) -> str:
+    def _context(self, path: str, heading: str = HEADING) -> str:
         """Isolate guidance so unrelated sections cannot satisfy assertions."""
         text = (ROOT / path).read_text(encoding="utf-8")
-        headings = list(re.finditer(rf"^{re.escape(HEADING)}\s*$", text, re.MULTILINE))
+        headings = list(re.finditer(rf"^{re.escape(heading)}\s*$", text, re.MULTILINE))
         self.assertEqual(len(headings), 1, f"{path}: expected one context section")
         remainder = text[headings[0].end() :]
         section = re.split(r"^#{1,2} ", remainder, maxsplit=1, flags=re.MULTILINE)[0]
@@ -53,8 +59,8 @@ class TestNotionAgentContext(unittest.TestCase):
                     section,
                 )
                 self.assertIn(
-                    "Coordinate with PR Desk and send one linked notice in the "
-                    "dedicated Capacities Agent-to-Abhi Handoff space.",
+                    "Send the decision to PR Desk, the single publisher of one linked "
+                    "notice in the dedicated Capacities Agent-to-Abhi Handoff space.",
                     section,
                 )
                 self.assertIn(
@@ -62,7 +68,42 @@ class TestNotionAgentContext(unittest.TestCase):
                     "deterministic `handoff-key`.",
                     section,
                 )
-                self.assertNotIn("Mem", section)
+                self.assertNotRegex(section, r"\bMem\b")
+
+    def test_no_active_mem_handoff_in_entry_points(self) -> None:
+        # Historical mentions outside these active routing rules are allowed.
+        root = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("Mem or PR Desk", " ".join(root.split()))
+        self.assertNotRegex(root, r"\bMem\s+Agent-to-Abhi Handoff is for")
+        for path in EDITOR_RULES:
+            with self.subTest(path=path):
+                rule = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+                self.assertNotRegex(rule, r"\bMem\b")
+                self.assertIn("Keep routine workflow notes in Notion.", rule)
+                self.assertIn("record the request and answer at the canonical source", rule)
+                self.assertIn("`PR lifecycle: needs human decision` GitHub issue", rule)
+                self.assertIn("one linked notice", rule)
+                self.assertIn("Capacities Agent-to-Abhi Handoff", rule)
+                self.assertIn("single publisher", rule)
+                self.assertIn("AGENTS.md", rule)
+
+    def test_single_publisher_and_stable_decision_identity(self) -> None:
+        policy = self._context("AGENTS.md", HANDOFF_HEADING)
+        for text in (
+            "PR Desk is the single publisher",
+            "`v1:<source-id>#<decision-id>`",
+            "Never derive the ID from a title, agent name, or retry time.",
+            "Reuse a previously recorded key for the same decision",
+            "inspect their typed `handoffKey` and `status` properties",
+            "append only material changes",
+            "do not create another notice",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, policy)
+        for path in ENTRY_POINTS:
+            with self.subTest(path=path):
+                self.assertIn("single publisher", self._context(path))
+                self.assertIn("AGENTS.md", self._context(path))
 
     def test_stage_prompts_and_exports_use_the_same_handoff_policy(self) -> None:
         base = ROOT / "docs/cursor-automations"
@@ -70,9 +111,13 @@ class TestNotionAgentContext(unittest.TestCase):
             with self.subTest(stem=stem):
                 source = (base / "prompts" / f"{stem}.md").read_text()
                 exported = json.loads((base / "exports" / f"{stem}.json").read_text())
-                handoff = next(line for line in source.splitlines() if "keyed Capacities" in line)
+                handoff = [
+                    line for line in source.splitlines() if "keyed Capacities" in line
+                ]
+                self.assertEqual(len(handoff), 1, f"{stem}: expected one handoff rule")
+                self.assertIn("PR Desk, the single publisher", handoff[0])
                 rendered = json.dumps(exported, ensure_ascii=False)
-                self.assertIn(handoff, rendered)
+                self.assertIn(handoff[0], rendered)
                 self.assertNotIn("Mem MCP", rendered)
                 self.assertNotIn("--overdue-notifications", rendered)
 
