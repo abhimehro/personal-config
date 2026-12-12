@@ -380,7 +380,7 @@ def _and_chain_after(
 
 
 def _starts_with_cd(index: int, segment: Segment) -> bool:
-    return index == 0 and segment.argv[:1] == ["cd"]
+    return not index and segment.argv[:1] == ["cd"]
 
 
 def iter_shell_commands(cmd: str, cwd: Path | None = None) -> Iterator[ShellCommand]:

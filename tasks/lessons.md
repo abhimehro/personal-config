@@ -14,6 +14,8 @@
   and publishing checks should agree on which operations are read-only.
 - Fail closed if hook imports fail without leaving optional module globals;
   type-check the hook entrypoint and its deployed modules together.
+- Inspect Codacy notices as well as errors: the repository's zero-issue gate
+  also blocks on a single style notice.
 
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
