@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AGENTICS = REPO_ROOT / ".github/workflows/agentics-maintenance.yml"
+AGENTICS = REPO_ROOT / ".github/workflows/gh-aw-maintenance.yml"
 SECURITY = REPO_ROOT / ".github/workflows/security-scan.yml"
 PIN_VALIDATOR = REPO_ROOT / ".github/scripts/validate_workflow_pins.py"
 
@@ -53,7 +53,13 @@ class TestWorkflowActionUpdates(unittest.TestCase):
     def _assert_line(self, step: str, line: str) -> None:
         self.assertIn(line, step.splitlines())
 
-    def test_gh_aw_setup_and_cli_share_one_pinned_release(self) -> None:
+    def test_generated_maintenance_workflow_stays_inactive(self) -> None:
+        self.assertFalse(
+            AGENTICS.with_name("agentics-maintenance.yml").exists(),
+            "Use the locally maintained gh-aw-maintenance.yml with checksum verification",
+        )
+
+    def test_gh_aw_setup_and_cli_are_pinned(self) -> None:
         setup_jobs = ("close-expired-entities", "run_operation")
         pins = []
         for job in setup_jobs:
@@ -63,9 +69,10 @@ class TestWorkflowActionUpdates(unittest.TestCase):
                 self._assert_line(step, "          destination: /opt/gh-aw/actions")
 
         cli = _step(self.agentics, "run_operation", "Install gh-aw")
-        pins.append(self._pin(cli, "github/gh-aw/actions/setup-cli"))
-        self._assert_line(cli, "          version: v0.55.0")
-        self.assertEqual(pins, [pins[0]] * 3)
+        self.assertIn("version=v0.55.0", cli)
+        self.assertRegex(cli, r"(?m)^          digest=[a-f0-9]{64}$")
+        self.assertLess(cli.index("sha256sum -c -"), cli.index("install -D"))
+        self.assertEqual(pins, [pins[0]] * 2)
         self.assertNotIn("85f884513884bf03676b7531a7c713e4e2725645", self.agentics)
 
     def test_trufflehog_event_range_keeps_implicit_commit_range(self) -> None:
