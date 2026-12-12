@@ -21,7 +21,7 @@ Prefer this table over hunting through the directory.
 | `security-scan.yml`     | PR/push (ignore docs), weekly, dispatch    | TruffleHog, Gitleaks, ShellCheck (error), pip-audit, CodeQL, SBOM |
 | `dependency-review.yml` | PR → main                                  | GitHub Dependency Review Action on manifest changes               |
 | `case-collision.yml`    | PR/push main, dispatch                     | Detect case-only filename collisions (macOS vs Linux)             |
-| `mac-audit.yml`         | Paths `mac-audit/**`, weekly Mon, dispatch | ShellCheck job + macOS-14/15 audit modules                        |
+| `mac-audit.yml`         | Paths `mac-audit/**`, weekly Mon, dispatch | ShellCheck job + macOS 15/26 audit modules                        |
 
 ### PR / issue hygiene
 
