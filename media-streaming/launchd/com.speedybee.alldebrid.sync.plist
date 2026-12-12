@@ -18,5 +18,16 @@
 	<string>/Users/speedybee/Library/Logs/alldebrid-sync.log</string>
 	<key>StartInterval</key>
 	<integer>3600</integer>
+
+	<key>StandardInputPath</key>
+	<string>/dev/null</string>
+	<key>ExitTimeOut</key>
+	<integer>30</integer>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>AbandonProcessGroup</key>
+	<false/>
+	<key>ProcessType</key>
+	<string>Background</string>
 </dict>
 </plist>

@@ -1,328 +1,249 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Exercise the real sync and verification scripts with disposable paths.
+set -euo pipefail
 
-# Test script for sync_all_configs.sh
-# Verifies symlink creation, backup behavior, and error handling
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+test_dir="$(mktemp -d)"
+trap 'find "$test_dir" -depth -delete' EXIT
+export REPO_ROOT="$test_dir/repo"
+export HOME="$test_dir/home with spaces"
+mock_bin="$test_dir/bin"
+out="$test_dir/output"
+sync="$repo_root/scripts/sync_all_configs.sh"
+verify="$repo_root/scripts/verify_all_configs.sh"
+starship="$REPO_ROOT/configs/.config/starship.toml"
+fish_dir="$REPO_ROOT/configs/.config/fish"
+fish_link="$HOME/.config/fish"
 
-set -e
+mkdir -p "$HOME" "$mock_bin" "$fish_dir" "$REPO_ROOT"/{.cursor,.vscode,configs/ssh}
+touch "$REPO_ROOT/configs/ssh/"{config,agent.toml}
+printf 'palette = "dracula"\n' >"$starship"
+touch "$REPO_ROOT/configs/.gitconfig" "$REPO_ROOT/.gitmessage"
 
-echo "=========================================="
-echo "Testing sync_all_configs.sh"
-echo "=========================================="
-
-# Setup test environment
-TEST_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t 'sync-test')"
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
-# Cleanup function
-cleanup() {
-	rm -rf "$TEST_DIR"
-}
-trap cleanup EXIT
-
-# Test 1: Verify script exists and is executable
-echo ""
-echo "Test 1: Script existence and executability"
-echo "---"
-
-SCRIPT="$REPO_ROOT/scripts/sync_all_configs.sh"
-if [[ ! -f $SCRIPT ]]; then
-	echo "❌ FAIL: Script not found at $SCRIPT"
-	exit 1
-fi
-
-if [[ ! -x $SCRIPT ]]; then
-	echo "❌ FAIL: Script is not executable"
-	exit 1
-fi
-
-echo "✅ PASS: Script exists and is executable"
-
-# Test 2: Verify error handling (set -Eeuo pipefail)
-echo ""
-echo "Test 2: Error handling configuration"
-echo "---"
-
-if grep -q "set -Eeuo pipefail" "$SCRIPT"; then
-	echo "✅ PASS: Script uses 'set -Eeuo pipefail' for fail-fast behavior"
-else
-	echo "❌ FAIL: Script does not use proper error handling"
-	exit 1
-fi
-
-# Test 3: Verify helper function definitions
-echo ""
-echo "Test 3: Helper function definitions"
-echo "---"
-
-required_functions=("log" "success" "warn" "error" "ensure_file_link" "ensure_dir_link")
-all_found=true
-
-for func in "${required_functions[@]}"; do
-	if grep -q "^${func}()" "$SCRIPT" || grep -q "^${func}[[:space:]]*(" "$SCRIPT"; then
-		echo "✅ PASS: Function '$func' defined"
-	else
-		echo "❌ FAIL: Function '$func' not found"
-		all_found=false
-	fi
-done
-
-if [[ $all_found != true ]]; then
-	exit 1
-fi
-
-# Test 4: Test ensure_file_link function behavior with mocks
-echo ""
-echo "Test 4: File symlink creation logic"
-echo "---"
-
-# Create a mock repo structure
-MOCK_REPO="$TEST_DIR/mock_repo"
-MOCK_HOME="$TEST_DIR/mock_home"
-mkdir -p "$MOCK_REPO/configs"
-mkdir -p "$MOCK_HOME"
-
-# Create a test file
-echo "test content" >"$MOCK_REPO/configs/test.conf"
-
-# Create a minimal ensure_file_link function for testing
-cat >"$TEST_DIR/test_file_link.sh" <<'EOF'
-#!/bin/bash
-set -Eeuo pipefail
-
-ensure_file_link() {
-    local link="$1"
-    local target="$2"
-    local name="$3"
-
-    # Check if target exists
-    if [[ ! -e "$target" ]]; then
-        echo "SKIP: Target not found: $target"
-        return 0
-    fi
-
-    # Check if symlink already exists and is correct
-    if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-        echo "OK: $name symlink is intact"
-        return 0
-    fi
-
-    # Backup existing file if it exists and is not a symlink
-    if [[ -e "$link" ]] && [[ ! -L "$link" ]]; then
-        local backup="${link}.backup.$(date +%Y%m%d_%H%M%S)"
-        echo "BACKUP: $name to $backup"
-        mv "$link" "$backup"
-    fi
-
-    # Remove existing symlink if it points to wrong location
-    if [[ -L "$link" ]]; then
-        rm -f "$link"
-    fi
-
-    # Create parent directory if needed
-    mkdir -p "$(dirname "$link")"
-
-    # Create symlink
-    echo "CREATE: $name -> $target"
-    ln -s "$target" "$link"
-}
-
-# Run test
-ensure_file_link "$1" "$2" "$3"
-EOF
-chmod +x "$TEST_DIR/test_file_link.sh"
-
-# Test: Create new symlink
-if bash "$TEST_DIR/test_file_link.sh" "$MOCK_HOME/test.conf" "$MOCK_REPO/configs/test.conf" "test.conf" | grep -q "CREATE"; then
-	echo "✅ PASS: Creates new symlink when target exists"
-else
-	echo "❌ FAIL: Did not create symlink"
-	exit 1
-fi
-
-# Verify symlink was created correctly
-if [[ -L "$MOCK_HOME/test.conf" ]] && [[ "$(readlink "$MOCK_HOME/test.conf")" == "$MOCK_REPO/configs/test.conf" ]]; then
-	echo "✅ PASS: Symlink points to correct target"
-else
-	echo "❌ FAIL: Symlink not created correctly"
-	exit 1
-fi
-
-# Test: Existing correct symlink
-if bash "$TEST_DIR/test_file_link.sh" "$MOCK_HOME/test.conf" "$MOCK_REPO/configs/test.conf" "test.conf" | grep -q "OK"; then
-	echo "✅ PASS: Recognizes existing correct symlink"
-else
-	echo "❌ FAIL: Did not recognize existing symlink"
-	exit 1
-fi
-
-# Test 5: Test backup behavior when file already exists
-echo ""
-echo "Test 5: Backup behavior for existing files"
-echo "---"
-
-# Create a new test with existing file
-MOCK_HOME2="$TEST_DIR/mock_home2"
-mkdir -p "$MOCK_HOME2"
-echo "original content" >"$MOCK_HOME2/test.conf"
-
-# Run the symlink function
-bash "$TEST_DIR/test_file_link.sh" "$MOCK_HOME2/test.conf" "$MOCK_REPO/configs/test.conf" "test.conf" >/dev/null 2>&1
-
-# Check if backup was created
-if ls "$MOCK_HOME2"/test.conf.backup.* >/dev/null 2>&1; then
-	echo "✅ PASS: Created backup of existing file"
-	# Verify backup contains original content
-	if grep -q "original content" "$MOCK_HOME2"/test.conf.backup.*; then
-		echo "✅ PASS: Backup preserves original content"
-	else
-		echo "❌ FAIL: Backup does not contain original content"
+expect_failure() {
+	local expected_message="$1"
+	shift
+	if "$@" >"$out" 2>&1 || ! grep -Fq "$expected_message" "$out"; then
+		cat "$out" >&2
+		printf 'Expected sync/verify failure: %s\n' "$expected_message" >&2
 		exit 1
 	fi
-else
-	echo "❌ FAIL: Did not create backup"
-	exit 1
-fi
-
-# Test 6: Test ensure_dir_link function behavior
-echo ""
-echo "Test 6: Directory symlink creation logic"
-echo "---"
-
-# Create a test directory
-mkdir -p "$MOCK_REPO/configs/testdir"
-echo "test" >"$MOCK_REPO/configs/testdir/file.txt"
-
-# Create a minimal ensure_dir_link function for testing
-cat >"$TEST_DIR/test_dir_link.sh" <<'EOF'
-#!/bin/bash
-set -Eeuo pipefail
-
-ensure_dir_link() {
-    local link="$1"
-    local target="$2"
-    local name="$3"
-
-    # Check if target exists
-    if [[ ! -d "$target" ]]; then
-        echo "SKIP: Target directory not found: $target"
-        return 0
-    fi
-
-    # Check if symlink already exists and is correct
-    if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-        echo "OK: $name symlink is intact"
-        return 0
-    fi
-
-    # Backup existing directory if it exists and is not a symlink
-    if [[ -e "$link" ]] && [[ ! -L "$link" ]]; then
-        local backup="${link}.backup.$(date +%Y%m%d_%H%M%S)"
-        echo "BACKUP: $name directory to $backup"
-        mv "$link" "$backup"
-    fi
-
-    # Remove existing symlink if it points to wrong location
-    if [[ -L "$link" ]]; then
-        rm -f "$link"
-    fi
-
-    # Create parent directory if needed
-    mkdir -p "$(dirname "$link")"
-
-    # Create symlink
-    echo "CREATE: $name -> $target"
-    ln -s "$target" "$link"
 }
 
-# Run test
-ensure_dir_link "$1" "$2" "$3"
-EOF
-chmod +x "$TEST_DIR/test_dir_link.sh"
+"$sync" --dry-run >"$out"
+grep -Fq 'Would create symlink' "$out"
+[[ ! -e $HOME/.ssh && ! -e $HOME/.config ]]
 
-# Test: Create new directory symlink
-if bash "$TEST_DIR/test_dir_link.sh" "$MOCK_HOME/testdir" "$MOCK_REPO/configs/testdir" "testdir" | grep -q "CREATE"; then
-	echo "✅ PASS: Creates new directory symlink when target exists"
-else
-	echo "❌ FAIL: Did not create directory symlink"
+# Back up ordinary files and directories, replace owned wrong links (including
+# dangling ones), and leave correct links alone on a subsequent sync.
+mkdir -p "$HOME/.ssh" "$fish_link"
+printf 'existing SSH config\n' >"$HOME/.ssh/config"
+printf 'existing Fish config\n' >"$fish_link/old.conf"
+ln -s "$test_dir/nonexistent" "$HOME/.cursor"
+"$sync" >"$out"
+"$sync" >"$out"
+grep -Fq "$fish_link symlink is intact" "$out"
+grep -Fxq 'existing SSH config' "$HOME/.ssh"/config.backup.*
+grep -Fxq 'existing Fish config' "$HOME/.config"/fish.backup.*/old.conf
+"$verify"
+
+# Report failures from separate sections in one pass without inspecting a
+# Fish config reached through a link that did not pass verification.
+unlink "$HOME/.ssh/config"
+unlink "$fish_link"
+mkdir "$test_dir/unverified-fish"
+printf 'set NM_ROOT unexpected\n' >"$test_dir/unverified-fish/config.fish"
+ln -s "$test_dir/unverified-fish" "$fish_link"
+expect_failure 'To fix issues, run: ./scripts/sync_all_configs.sh' "$verify"
+grep -Fq '2 configuration symlink check(s) failed.' "$out"
+grep -Fq "Expected a symlink: $HOME/.ssh/config" "$out"
+grep -Fq "Symlink does not point to $fish_dir: $fish_link" "$out"
+if grep -Fq 'NM_ROOT environment variable found' "$out"; then
+	echo 'Verified Fish content through a rejected link' >&2
 	exit 1
 fi
+unlink "$fish_link"
+ln -s "$fish_dir" "$fish_link"
+ln -s "$REPO_ROOT/configs/ssh/config" "$HOME/.ssh/config"
 
-# Verify directory symlink was created correctly
-if [[ -L "$MOCK_HOME/testdir" ]] && [[ "$(readlink "$MOCK_HOME/testdir")" == "$MOCK_REPO/configs/testdir" ]]; then
-	echo "✅ PASS: Directory symlink points to correct target"
+# stat reports ownership of the symlink inode, not of its readable target.
+# Use deterministic fake metadata so the test need not run chown as root.
+export REAL_STAT FOREIGN_UID OWNER_TEST_LINK
+REAL_STAT="$(command -v stat)"
+FOREIGN_UID=$((EUID + 1))
+cat >"$mock_bin/stat" <<'STUB'
+#!/usr/bin/env bash
+for arg; do last="$arg"; done
+if [[ $last == "$OWNER_TEST_LINK" && (-z ${OWNER_TEST_MARKER:-} || -e $OWNER_TEST_MARKER) ]]; then
+	printf '%s:1:1\n' "$FOREIGN_UID"
 else
-	echo "❌ FAIL: Directory symlink not created correctly"
-	exit 1
+	exec "$REAL_STAT" "$@"
+fi
+STUB
+chmod +x "$mock_bin/stat"
+for OWNER_TEST_LINK in "$HOME/.ssh/config" "$fish_link"; do
+	expected="$(readlink "$OWNER_TEST_LINK")"
+	expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$sync"
+	expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$verify"
+	[[ $(readlink "$OWNER_TEST_LINK") == "$expected" ]]
+done
+OWNER_TEST_LINK=''
+
+# Required targets cannot be skipped, even when the link already matches.
+mv "$starship" "$test_dir/starship"
+expect_failure 'Expected a readable file target' "$sync"
+expect_failure 'Expected a readable file target' "$verify"
+mv "$test_dir/starship" "$starship"
+mv "$fish_dir" "$test_dir/fish"
+expect_failure 'Expected a readable directory target' "$sync" --dry-run
+mv "$test_dir/fish" "$fish_dir"
+if ((EUID != 0)); then
+	chmod 000 "$starship"
+	expect_failure 'Expected a readable file target' "$sync"
+	chmod 600 "$starship"
+	chmod 600 "$fish_dir"
+	expect_failure 'Expected a readable directory target' "$sync"
+	chmod 700 "$fish_dir"
 fi
 
-# Test 7: Verify script uses REPO_ROOT variable
-echo ""
-echo "Test 7: Uses REPO_ROOT variable for repo-relative paths"
-echo "---"
-
-if grep -q 'REPO_ROOT=' "$SCRIPT"; then
-	echo "✅ PASS: Script defines REPO_ROOT variable"
-else
-	echo "❌ FAIL: Script does not define REPO_ROOT variable"
-	exit 1
+# Simulate a change at the destination after the creation call reports success.
+# Also verify that a directory appearing at the destination is never populated.
+export REAL_PERL RACE_LINK RACE_MODE
+REAL_PERL="$(command -v perl)"
+RACE_LINK="$HOME/.config/starship.toml"
+cat >"$mock_bin/perl" <<'STUB'
+#!/usr/bin/env bash
+action="${@: -4:1}"
+dest="${@: -3:1}"
+target="${@: -2:1}"
+if [[ $action == create && $dest == "$RACE_LINK" ]]; then
+	case "$RACE_MODE" in
+	wrong)
+		ln -s '/dev/null' "$dest"
+		exit 0
+		;;
+	directory) mkdir "$dest" ;;
+	failed) exit 127 ;;
+	occupied) printf 'new config\n' >"$dest" ;;
+	vanished)
+		"$REAL_PERL" "$@" || exit $?
+		mv "$target" "$target.moved"
+		exit
+		;;
+	replaced)
+		"$REAL_PERL" "$@" || exit $?
+		# The new link has the same owner and target, but a different inode.
+		ln -s "$target" "$dest.competing"
+		mv "$dest.competing" "$dest"
+		exit
+		;;
+	esac
 fi
+exec "$REAL_PERL" "$@"
+STUB
+chmod +x "$mock_bin/perl"
+unlink "$RACE_LINK"
+RACE_MODE=wrong
+expect_failure 'Symlink does not point to' env PATH="$mock_bin:$PATH" "$sync"
+[[ $(readlink "$RACE_LINK") == /dev/null ]]
+unlink "$RACE_LINK"
+RACE_MODE=directory
+expect_failure 'Cannot create config symlink' env PATH="$mock_bin:$PATH" "$sync"
+[[ -d $RACE_LINK && -z $(find "$RACE_LINK" -mindepth 1 -print) ]]
 
-# Test 8: Verify no hardcoded home directory paths
-echo ""
-# shellcheck disable=SC2016
-echo 'Test 8: Uses $HOME variable instead of hardcoded paths'
-echo "---"
+# The standalone SSH and Zsh entrypoints use the same ownership checks.
+mkdir -p "$REPO_ROOT/scripts/lib"
+cp "$repo_root/scripts/sync_ssh_config.sh" "$REPO_ROOT/scripts/"
+cp "$repo_root/scripts/lib/config-links.sh" "$REPO_ROOT/scripts/lib/"
+ssh_sync="$REPO_ROOT/scripts/sync_ssh_config.sh"
+"$ssh_sync" >"$out"
 
-# Check that script uses $HOME instead of hardcoded paths like /Users/username
-# shellcheck disable=SC2016
-if grep -q '$HOME' "$SCRIPT"; then
-	# shellcheck disable=SC2016
-	echo '✅ PASS: Script uses $HOME variable'
-else
-	# shellcheck disable=SC2016
-	echo '⚠️  WARNING: Script may not use $HOME variable'
+# An existing file or symlink is restored on failure. If another writer
+# occupies the name first, keep the new entry and leave the backup recoverable.
+RACE_LINK="$HOME/.ssh/config"
+unlink "$RACE_LINK"
+printf 'original config\n' >"$RACE_LINK"
+RACE_MODE=failed
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
+[[ ! -L $RACE_LINK ]]
+grep -Fxq 'original config' "$RACE_LINK"
+RACE_MODE=vanished
+expect_failure 'Expected a readable file target' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fq 'Restored original config' "$out"
+[[ ! -L $RACE_LINK ]]
+grep -Fxq 'original config' "$RACE_LINK"
+mv "$REPO_ROOT/configs/ssh/config.moved" "$REPO_ROOT/configs/ssh/config"
+RACE_MODE=occupied
+expect_failure 'original saved at' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fxq 'new config' "$RACE_LINK"
+grep -Fxq 'original config' "$HOME/.ssh"/config.broken.*
+unlink "$RACE_LINK"
+ln -s "$REPO_ROOT/configs/ssh/config" "$RACE_LINK"
+unlink "$HOME/.ssh/agent.toml"
+ln -s 'prior-agent.toml' "$HOME/.ssh/agent.toml"
+RACE_LINK="$HOME/.ssh/agent.toml"
+RACE_MODE=failed
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$ssh_sync"
+[[ $(readlink "$RACE_LINK") == prior-agent.toml ]]
+RACE_MODE=replaced
+expect_failure 'Symlink changed after creation' env PATH="$mock_bin:$PATH" "$ssh_sync"
+grep -Fq 'original saved at' "$out"
+[[ $(readlink "$RACE_LINK") == "$REPO_ROOT/configs/ssh/agent.toml" ]]
+[[ $(readlink "$HOME/.ssh"/agent.toml.broken.*) == prior-agent.toml ]]
+
+OWNER_TEST_LINK="$HOME/.ssh/config"
+expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$ssh_sync"
+mv "$REPO_ROOT/configs/ssh/config" "$test_dir/ssh-config"
+expect_failure 'Expected a readable file target' "$ssh_sync"
+
+zsh_sync="$repo_root/scripts/sync_zsh_config.sh"
+printf 'export EDITOR=vi\n' >"$HOME/.zshrc"
+RACE_LINK="$HOME/.zshrc"
+RACE_MODE=failed
+expect_failure 'Restored original config' env PATH="$mock_bin:$PATH" "$zsh_sync"
+[[ ! -L $HOME/.zshrc ]]
+grep -Fxq 'export EDITOR=vi' "$HOME/.zshrc"
+"$zsh_sync" >"$out"
+[[ $(readlink "$HOME/.zshrc") == "$REPO_ROOT/configs/.zshrc" ]]
+OWNER_TEST_LINK="$HOME/.zshrc"
+expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zsh_sync"
+mv "$REPO_ROOT/configs/.zshrc" "$test_dir/zshrc"
+expect_failure 'Local .zshrc is missing or unreadable' "$zsh_sync"
+
+# Inject a link replacement after the import but before Zsh's recheck. An
+# owned target change and a foreign owner must produce different diagnostics.
+export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET
+REAL_CP="$(command -v cp)"
+OWNER_TEST_MARKER="$test_dir/zsh-link-replaced"
+CHANGED_ZSH_TARGET="$test_dir/other-zshrc"
+touch "$CHANGED_ZSH_TARGET"
+cat >"$mock_bin/cp" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_CP" "$@"
+if [[ $1 == -L && $2 == "$HOME/.zshrc" ]]; then
+	unlink "$2"
+	ln -s "$CHANGED_ZSH_TARGET" "$2"
+	touch "$OWNER_TEST_MARKER"
 fi
-
-# Check for hardcoded paths (excluding comments)
-if grep -E "/Users/[a-zA-Z0-9_-]+" "$SCRIPT" | grep -v "^\s*#" | grep -v "REPO_ROOT" >/dev/null 2>&1; then
-	echo "⚠️  WARNING: Found potential hardcoded user paths"
-	grep -E "/Users/[a-zA-Z0-9_-]+" "$SCRIPT" | grep -v "^\s*#" | grep -v "REPO_ROOT"
-else
-	echo "✅ PASS: No hardcoded user paths found"
-fi
-
-# Test 9: Verify script has configuration sections
-echo ""
-echo "Test 9: Script structure and configuration sections"
-echo "---"
-
-expected_sections=("SSH" "Fish" "Cursor" "VS Code" "Git")
-found_sections=0
-
-for section in "${expected_sections[@]}"; do
-	if grep -qi "$section" "$SCRIPT"; then
-		echo "✅ PASS: Found '$section' configuration section"
-		found_sections=$((found_sections + 1))
-	else
-		echo "⚠️  WARNING: '$section' section not found"
+STUB
+chmod +x "$mock_bin/cp"
+for OWNER_TEST_LINK in '' "$HOME/.zshrc"; do
+	unlink "$HOME/.zshrc"
+	ln -s "$test_dir/zshrc" "$HOME/.zshrc"
+	if [[ -e $OWNER_TEST_MARKER ]]; then
+		unlink "$OWNER_TEST_MARKER"
 	fi
+	if [[ -n $OWNER_TEST_LINK ]]; then
+		expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zsh_sync"
+		if grep -Fq 'Local .zshrc symlink changed during sync' "$out"; then
+			echo 'Zsh sync misreported an ownership failure as a target change' >&2
+			exit 1
+		fi
+	else
+		expect_failure 'Local .zshrc symlink changed during sync' env PATH="$mock_bin:$PATH" "$zsh_sync"
+	fi
+	[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
 done
 
-if [[ $found_sections -ge 3 ]]; then
-	echo "✅ PASS: Script has multiple configuration sections"
-else
-	echo "❌ FAIL: Script is missing expected configuration sections"
-	exit 1
-fi
-
-echo ""
-echo "=========================================="
-echo "✅ All tests passed!"
-echo "=========================================="
-echo ""
-echo "Note: This test suite validates symlink logic and backup behavior."
-echo "Full integration testing requires:"
-echo "  - Actual configuration files in the repository"
-echo "  - Home directory write permissions"
-echo "  - Manual verification of created symlinks"
-echo ""
+echo 'Config sync regression tests passed.'

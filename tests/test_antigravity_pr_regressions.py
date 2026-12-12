@@ -19,6 +19,14 @@ guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
 
+def seed_core_config_targets(repo: Path) -> None:
+    """Provide required targets so sync reaches the Antigravity fixtures."""
+    for path in (".cursor", ".vscode", "configs/ssh", "configs/.config/fish"):
+        (repo / path).mkdir(parents=True, exist_ok=True)
+    for path in ("ssh/config", "ssh/agent.toml", ".config/starship.toml"):
+        (repo / "configs" / path).touch()
+
+
 class GuardBoundaries(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -207,6 +215,7 @@ class ProactiveCliRegressions(unittest.TestCase):
         (config / "skills/proactive-bolt").mkdir(parents=True)
         (config / "skills/proactive-bolt/old.txt").write_text("old skill")
         (config / "hooks.json").write_text("old hooks")
+        seed_core_config_targets(repo)
         self.env["REPO_ROOT"] = str(repo)
         for _ in range(2):
             result = self.run_script(SYNC)
@@ -238,6 +247,7 @@ class ProactiveCliRegressions(unittest.TestCase):
         repo = self.root / "repo"
         (repo / "configs/antigravity").mkdir(parents=True)
         (repo / "configs/antigravity/hooks.json").write_text("{}")
+        seed_core_config_targets(repo)
         self.env["REPO_ROOT"] = str(repo)
         result = self.run_script(SYNC)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -271,6 +281,7 @@ class ProactiveCliRegressions(unittest.TestCase):
                     dst = scripts_dir / src.name
                     dst.write_text(src.read_text())
                     dst.chmod(script_mode)
+                seed_core_config_targets(repo)
                 self.env["REPO_ROOT"] = str(repo)
                 self.env["HOME"] = str(home)
                 try:
@@ -302,6 +313,7 @@ class ProactiveCliRegressions(unittest.TestCase):
         (repo / "configs/antigravity/hooks.json").write_text(
             '{"proactive-safety-guard":{"command":"python3 \\"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\\""}}\n'
         )
+        seed_core_config_targets(repo)
         self.env["REPO_ROOT"] = str(repo)
         result = self.run_script(SYNC)
         self.assertNotEqual(result.returncode, 0)

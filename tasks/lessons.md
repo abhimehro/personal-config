@@ -1,5 +1,22 @@
 # Lessons Learned
 
+## Config link replacements must preserve the active config
+
+**Pattern:** Config sync backed up a working config before invoking its new
+link creator. A creator failure left the active path absent and made consumers
+such as SSH fall back to defaults.
+
+**Rule:** Check the creator before modifying an active path, keep the old
+config recoverable, and restore it only when the destination is still free.
+Test failure with an existing config and with a destination appearing during
+replacement, not only on a fresh install. Treat successful creation followed
+by failed verification as a separate outcome: record the created link's
+identity so rollback can remove that link without deleting a competing entry.
+
+**Verification:** Aggregate independent link failures explicitly under `set -e`
+and skip content checks after a failed link check. On recheck, separate lookup
+failure from comparison so ownership errors are not mislabeled as target drift.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

@@ -14,7 +14,8 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT:-"$(cd "$SCRIPT_DIR/.." && pwd)"}"
 
 DRY_RUN=0
 for arg in "$@"; do
@@ -60,124 +61,11 @@ fi
 
 cd "$REPO_ROOT"
 
-# Ensure symlink for a file
-ensure_file_link() {
-	local link="$1"
-	local target="$2"
-	local name="$3"
-	local perms="${4-}" # Optional permissions (e.g., "600" for SSH files)
-
-	# Check if target exists in repo
-	if [[ ! -e $target ]]; then
-		warn "Target not found: $target (skipping $name)"
-		return 0
-	fi
-
-	# Check if symlink already exists and is correct
-	if [[ -L $link ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-		success "$name symlink is intact"
-		return 0
-	fi
-
-	# Backup existing file/directory if it exists and is not a symlink
-	if [[ -e $link ]] && [[ ! -L $link ]]; then
-		local backup
-		backup="${link}.backup.$(date +%Y%m%d_%H%M%S)"
-		if [[ $DRY_RUN -eq 1 ]]; then
-			log "[DRY RUN] Would back up existing $name to $backup"
-		else
-			log "Backing up existing $name to $backup"
-			mv -v "$link" "$backup"
-		fi
-	fi
-
-	# Remove existing symlink if it points to wrong location
-	if [[ -L $link ]]; then
-		if [[ $DRY_RUN -eq 1 ]]; then
-			log "[DRY RUN] Would replace symlink $link"
-		else
-			rm -f "$link"
-		fi
-	fi
-
-	# Create parent directory if needed
-	if [[ $DRY_RUN -eq 1 ]]; then
-		log "[DRY RUN] Would create symlink: $name -> $target"
-		success "[DRY RUN] Planned $name symlink"
-		return 0
-	fi
-	mkdir -p "$(dirname "$link")"
-
-	# Create symlink
-	log "Creating symlink: $name -> $target"
-	ln -s "$target" "$link"
-
-	# Set permissions if specified
-	# Note: chmod on symlink affects the target file on macOS
-	if [[ -n $perms ]]; then
-		# Ensure target file has correct permissions
-		chmod "$perms" "$target" 2>/dev/null || true
-		# Also set on symlink (affects target on macOS)
-		chmod "$perms" "$link" 2>/dev/null || true
-	fi
-
-	success "Created $name symlink"
-}
-
-# Ensure symlink for a directory
-ensure_dir_link() {
-	local link="$1"
-	local target="$2"
-	local name="$3"
-
-	# Check if target exists in repo
-	if [[ ! -d $target ]]; then
-		warn "Target directory not found: $target (skipping $name)"
-		return 0
-	fi
-
-	# Check if symlink already exists and is correct
-	if [[ -L $link ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-		success "$name symlink is intact"
-		return 0
-	fi
-
-	# Backup existing directory if it exists and is not a symlink
-	if [[ -e $link ]] && [[ ! -L $link ]]; then
-		local backup
-		backup="${link}.backup.$(date +%Y%m%d_%H%M%S)"
-		if [[ $DRY_RUN -eq 1 ]]; then
-			log "[DRY RUN] Would back up existing $name directory to $backup"
-		else
-			log "Backing up existing $name directory to $backup"
-			mv -v "$link" "$backup"
-		fi
-	fi
-
-	# Remove existing symlink if it points to wrong location
-	if [[ -L $link ]]; then
-		if [[ $DRY_RUN -eq 1 ]]; then
-			log "[DRY RUN] Would replace directory symlink $link"
-		else
-			rm -f "$link"
-		fi
-	fi
-
-	if [[ $DRY_RUN -eq 1 ]]; then
-		log "[DRY RUN] Would create directory symlink: $name -> $target"
-		success "[DRY RUN] Planned $name directory symlink"
-		return 0
-	fi
-
-	# Create parent directory if needed
-	mkdir -p "$(dirname "$link")"
-
-	# Create symlink
-	log "Creating directory symlink: $name -> $target"
-	ln -s "$target" "$link"
-
-	success "Created $name directory symlink"
-}
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
+if [[ $DRY_RUN -eq 0 ]]; then
+	config_require_perl
+fi
 
 echo "=========================================="
 echo "Syncing Configuration Files to Home Directory"
@@ -190,66 +78,57 @@ echo ""
 # 1. SSH Configuration (files)
 log "Setting up SSH configuration..."
 
-# Ensure SSH directory and control directory exist with correct permissions first
-if [[ $DRY_RUN -eq 0 ]]; then
-	mkdir -p "$HOME/.ssh/control"
-	chmod 700 "$HOME/.ssh" 2>/dev/null || true
-	chmod 700 "$HOME/.ssh/control" 2>/dev/null || true
+config_require_target "$REPO_ROOT/configs/ssh/config" file
+config_require_target "$REPO_ROOT/configs/ssh/agent.toml" file
+config_prepare_ssh_dirs
 
-	# Ensure target files have correct permissions before creating symlinks
-	chmod 600 "$REPO_ROOT/configs/ssh/config" 2>/dev/null || true
-	chmod 600 "$REPO_ROOT/configs/ssh/agent.toml" 2>/dev/null || true
-fi
-
-ensure_file_link "$HOME/.ssh/config" "$REPO_ROOT/configs/ssh/config" "$HOME/.ssh/config" "600"
-ensure_file_link "$HOME/.ssh/agent.toml" "$REPO_ROOT/configs/ssh/agent.toml" "$HOME/.ssh/agent.toml" "600"
+config_sync_link "$HOME/.ssh/config" "$REPO_ROOT/configs/ssh/config" file 600
+config_sync_link "$HOME/.ssh/agent.toml" "$REPO_ROOT/configs/ssh/agent.toml" file 600
 
 # 2. Fish Shell Configuration (directory)
 log "Setting up Fish shell configuration..."
-ensure_dir_link "$HOME/.config/fish" "$REPO_ROOT/configs/.config/fish" "$HOME/.config/fish"
+config_sync_link "$HOME/.config/fish" "$REPO_ROOT/configs/.config/fish" directory
 
 # 2b. Starship Prompt Configuration (file)
 # The Dracula palette lives here. Kaku shell integration and the zsh/fish
 # prompt both read ~/.config/starship.toml, so it must be a real path in $HOME.
 log "Setting up Starship prompt configuration..."
-ensure_file_link \
+config_sync_link \
 	"$HOME/.config/starship.toml" \
 	"$REPO_ROOT/configs/.config/starship.toml" \
-	"$HOME/.config/starship.toml"
+	file
 
 # 3. Cursor Configuration (directory)
 log "Setting up Cursor IDE configuration..."
-ensure_dir_link "$HOME/.cursor" "$REPO_ROOT/.cursor" "$HOME/.cursor"
+config_sync_link "$HOME/.cursor" "$REPO_ROOT/.cursor" directory
 
 # 4. VS Code Configuration (directory)
 log "Setting up VS Code configuration..."
-ensure_dir_link "$HOME/.vscode" "$REPO_ROOT/.vscode" "$HOME/.vscode"
+config_sync_link "$HOME/.vscode" "$REPO_ROOT/.vscode" directory
 
 # 5. Git Configuration (file, if exists)
-if [[ -f "$REPO_ROOT/configs/.gitconfig" ]]; then
+if [[ -e "$REPO_ROOT/configs/.gitconfig" || -L "$REPO_ROOT/configs/.gitconfig" ]]; then
 	log "Setting up Git configuration..."
-	ensure_file_link "$HOME/.gitconfig" "$REPO_ROOT/configs/.gitconfig" "$HOME/.gitconfig"
+	config_require_target "$REPO_ROOT/.gitmessage" file
+	config_sync_link "$HOME/.gitconfig" "$REPO_ROOT/configs/.gitconfig" file
 
 	# Ensure Git commit template from this repo is available at the configured path
 	# ASSUMES: configs/.gitconfig uses ~/.config/git/commit-template.personal-config.txt
 	# as the commit.template location (expanded to $HOME/.config/git/commit-template.personal-config.txt).
 	# This prevents "could not read template" errors on fresh installs.
 	log "Ensuring Git commit template is configured..."
-	if [[ $DRY_RUN -eq 0 ]]; then
-		mkdir -p "${HOME}/.config/git"
-	fi
-	ensure_file_link \
+	config_sync_link \
 		"$HOME/.config/git/commit-template.personal-config.txt" \
 		"$REPO_ROOT/.gitmessage" \
-		"$HOME/.config/git/commit-template.personal-config.txt"
+		file
 else
 	warn "No .gitconfig found in repo (skipping)"
 fi
 
 # 6. Local Configuration (directory, if exists)
-if [[ -d "$REPO_ROOT/configs/.local" ]]; then
+if [[ -e "$REPO_ROOT/configs/.local" || -L "$REPO_ROOT/configs/.local" ]]; then
 	log "Setting up local configuration..."
-	ensure_dir_link "$HOME/.local" "$REPO_ROOT/configs/.local" "$HOME/.local"
+	config_sync_link "$HOME/.local" "$REPO_ROOT/configs/.local" directory
 else
 	warn "No .local directory found in repo (skipping)"
 fi
@@ -260,7 +139,7 @@ if [[ -d "$REPO_ROOT/.github" ]]; then
 	# Note: .github in home is less common, but we'll create it if requested
 	# Most users don't need this, so we'll skip it by default
 	# Uncomment if needed:
-	# ensure_dir_link "$HOME/.github" "$REPO_ROOT/.github" "~/.github"
+	# config_sync_link "$HOME/.github" "$REPO_ROOT/.github" directory
 	log "Skipping ~/.github (typically not needed in home directory)"
 fi
 
@@ -290,16 +169,16 @@ elif [[ -d "$REPO_ROOT/configs/antigravity/skills" ]]; then
 	for agy_skill_dir in "$REPO_ROOT"/configs/antigravity/skills/*; do
 		[[ -d $agy_skill_dir ]] || continue
 		agy_skill_name="${agy_skill_dir##*/}"
-		ensure_dir_link \
+		config_sync_link \
 			"$HOME/.gemini/config/skills/$agy_skill_name" \
 			"$agy_skill_dir" \
-			"$HOME/.gemini/config/skills/$agy_skill_name"
+			directory
 	done
-	if [[ -f "$REPO_ROOT/configs/antigravity/hooks.json" ]]; then
-		ensure_file_link \
+	if [[ -e "$REPO_ROOT/configs/antigravity/hooks.json" || -L "$REPO_ROOT/configs/antigravity/hooks.json" ]]; then
+		config_sync_link \
 			"$HOME/.gemini/config/hooks.json" \
 			"$REPO_ROOT/configs/antigravity/hooks.json" \
-			"$HOME/.gemini/config/hooks.json"
+			file
 	fi
 fi
 

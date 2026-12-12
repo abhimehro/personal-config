@@ -17,5 +17,14 @@
     <string>/Users/speedybee/Library/Logs/media-mount.log</string>
     <key>StandardErrorPath</key>
     <string>/Users/speedybee/Library/Logs/media-mount-error.log</string>
+
+    <key>StandardInputPath</key>
+    <string>/dev/null</string>
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>AbandonProcessGroup</key>
+    <false/>
 </dict>
 </plist>

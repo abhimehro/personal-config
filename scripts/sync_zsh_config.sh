@@ -8,7 +8,10 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT:-"$(cd "$SCRIPT_DIR/.." && pwd)"}"
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -31,6 +34,7 @@ ENHANCEMENTS_FILE="$REPO_ROOT/configs/.zshrc.enhancements.md"
 # Options
 CREATE_SYMLINK=1
 EXTRACT_ONLY=0
+DRY_RUN=0
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -80,26 +84,37 @@ echo "Syncing Zsh Configuration to Repository"
 echo "=========================================="
 echo ""
 
-# Check if local .zshrc exists
-if [[ ! -f $LOCAL_ZSHRC ]] && [[ ! -L $LOCAL_ZSHRC ]]; then
-	error "Local .zshrc not found: $LOCAL_ZSHRC"
+# Inspect ownership before following a local symlink to import its contents.
+link_target=''
+if [[ -L $LOCAL_ZSHRC ]]; then
+	link_target=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.')
+fi
+if [[ ! -f $LOCAL_ZSHRC || ! -r $LOCAL_ZSHRC ]]; then
+	error "Local .zshrc is missing or unreadable: $LOCAL_ZSHRC"
 	exit 1
+fi
+if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
+	config_require_target "$REPO_ZSHRC" file
 fi
 
 # If it's already a symlink to repo, check if it's correct
 ALREADY_SYNCED=0
-if [[ -L $LOCAL_ZSHRC ]]; then
-	link_target=$(readlink "$LOCAL_ZSHRC")
-	if [[ $link_target == "$REPO_ZSHRC" ]]; then
+if [[ -n $link_target ]]; then
+	if [[ $link_target == "$REPO_ZSHRC"$'\n.' ]]; then
+		config_verify_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 		success "Local .zshrc is already symlinked to repository"
 		ALREADY_SYNCED=1
 		if [[ $EXTRACT_ONLY -eq 0 ]]; then
 			log "Nothing to do - configs are in sync"
 		fi
 	else
-		warn "Local .zshrc is symlinked to different location: $link_target"
+		warn "Local .zshrc is symlinked to a different location"
 		log "Will update to point to repository"
 	fi
+fi
+
+if [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && $ALREADY_SYNCED -eq 0 ]]; then
+	config_require_perl
 fi
 
 # =============================================================================
@@ -131,21 +146,16 @@ fi
 # Step 3: Create symlink (unless --no-symlink or --extract-only)
 # =============================================================================
 if [[ $CREATE_SYMLINK -eq 1 ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	# Remove existing file/symlink
-	if [[ -e $LOCAL_ZSHRC ]] || [[ -L $LOCAL_ZSHRC ]]; then
-		# Only backup if it's a regular file (not already a symlink)
-		if [[ ! -L $LOCAL_ZSHRC ]]; then
-			backup_path="${LOCAL_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S)"
-			log "Backing up local .zshrc to: $backup_path"
-			mv "$LOCAL_ZSHRC" "$backup_path"
-		else
-			rm "$LOCAL_ZSHRC"
-		fi
+	current_link_target=''
+	if [[ -L $LOCAL_ZSHRC ]]; then
+		# Preserve ownership/read errors rather than comparing failed output.
+		current_link_target=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') || exit 1
 	fi
-
-	log "Creating symlink: $LOCAL_ZSHRC -> $REPO_ZSHRC"
-	ln -s "$REPO_ZSHRC" "$LOCAL_ZSHRC"
-	success "Symlink created"
+	if [[ $current_link_target != "$link_target" ]]; then
+		error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
+		exit 1
+	fi
+	config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 fi
 
 # =============================================================================
