@@ -97,6 +97,7 @@ yarn-error.log*
 .yarn-integrity
 package-lock.json
 !copilot-demo/package-lock.json
+!/.github/recap-tools/package-lock.json
 yarn.lock
 .gitnexus/
 
@@ -314,6 +315,7 @@ configs/.config/fish/functions/*
 !configs/.config/fish/functions/*.backup
 
 # Local-only / machine-generated files
+/.github/workflows/agentics-maintenance.yml
 media-streaming/backup/*.backup
 media-streaming/backup/rclone.conf.backup
 !media-streaming/configs/media-credentials.example
