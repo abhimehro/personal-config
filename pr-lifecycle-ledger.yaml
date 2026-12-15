@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1854
+ledger_revision: 1858
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -56718,7 +56718,26 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .cursor/rules/notion-agent-workspace.mdc
+  - .cursorrules
+  - .devin/rules/notion-agent-workspace.md
+  - .github/copilot-instructions.md
+  - .windsurf/rules/notion-agent-workspace.md
+  - AGENTS.md
+  - CLAUDE.md
+  - docs/automated-pr-salvage-agent.md
+  - docs/cursor-automations/exports/daily-pr-completion.json
+  - docs/cursor-automations/exports/daily-pr-review.json
+  - docs/cursor-automations/exports/daily-pr-salvage.json
+  - docs/cursor-automations/prompts/daily-pr-completion.md
+  - docs/cursor-automations/prompts/daily-pr-review.md
+  - docs/cursor-automations/prompts/daily-pr-salvage.md
+  - docs/cursor-automations/prompts/weekly-repo-health-general.md
+  - docs/cursor-automations/prompts/weekly-repo-health-research.md
+  - docs/grok-bot/README.md
+  - docs/grok-bot/pr-desk.profile.md
+  - tests/test_notion_agent_context.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56750,7 +56769,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/repository-automation.yml
+  - tests/test_repository_automation_config.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56782,7 +56803,13 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - docs/automated-pr-lifecycle.md
+  - scripts/pr_lifecycle_guardrail_replay.py
+  - scripts/pr_lifecycle_guardrails.py
+  - tests/test_pr_lifecycle_guardrail_evidence.py
+  - tests/test_pr_lifecycle_guardrail_replay.py
+  - tests/test_pr_lifecycle_guardrails.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56800,6 +56827,102 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-12T14:27:32Z'
+- key: abhimehro/personal-config#2894@fe55639843824f68ac05c54169eb7011e7f55b44
+  repository: abhimehro/personal-config
+  pr: 2894
+  url: https://github.com/abhimehro/personal-config/pull/2894
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: fe55639843824f68ac05c54169eb7011e7f55b44
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2894
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-15T14:46:00Z'
+- key: abhimehro/personal-config#2896@e910d60d36f95bf18542faee62cb10b5e4e6c1cc
+  repository: abhimehro/personal-config
+  pr: 2896
+  url: https://github.com/abhimehro/personal-config/pull/2896
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: e910d60d36f95bf18542faee62cb10b5e4e6c1cc
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2896
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-15T14:46:00Z'
+- key: abhimehro/personal-config#2897@76106fe1484d373903f91c540c80a0e07643f920
+  repository: abhimehro/personal-config
+  pr: 2897
+  url: https://github.com/abhimehro/personal-config/pull/2897
+  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
+  head_sha: 76106fe1484d373903f91c540c80a0e07643f920
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2897
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-15T14:46:00Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
