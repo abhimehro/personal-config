@@ -16,6 +16,99 @@ link ownership and target state before use, and verify exact-path creation.
   during Zsh sync; cover both cases with regression tests (PR #2896 review).
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
+# #842 — GitHub Actions supply-chain hardening
+
+- [x] Inventory active workflows, composite actions, and archived gh-aw sources.
+- [x] Verify release downloads before extraction and remove installer cache restores.
+- [x] Pin GitHub MCP images in source and regenerate archived workflow locks.
+- [x] Set bounded retention for remaining automation uploads.
+- [x] Run actionlint, the pin gate, and installer regression tests.
+- [x] Cover workflow-script changes and fail early on non-executable recap pins.
+- [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
+
+# Issue #848 — AdGuard list validation and attribution
+
+T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
+used to generate rules without changing the output formats or vendored snapshots.
+
+- [x] Check the consolidation and extraction entry points and their callers;
+      GitNexus reported low to medium impact across the AdGuard workflows
+- [x] Share stdlib-only schema and domain validation; narrow input error handling
+- [x] Document source attribution and licensing assumptions for bundled lists
+- [x] Verify malformed and valid input across all generators, then check the diff
+- [x] Fix CodeScene's nested control-flow finding in the CLI regression test;
+      keep the same generator and output coverage
+- [x] Distinguish top-level JSON `null` from read failures. GitNexus flagged
+      high impact on the shared loader; verified all four CLI warnings and
+      reran the loader tests.
+- [x] Correct the macOS walkthrough to generate and import the plain-domain
+      allowlist; verified both documented output formats.
+- [x] Stage the bundled exports in a temporary directory in the walkthrough,
+      and verify the actual pair of import files from the command line.
+      GitNexus flagged high impact on the shared domain predicate; reuse it in
+      the verifier without changing its validation policy.
+- [x] Remove duplicated verifier test checks reported by CodeScene without
+      dropping any count or CLI readiness cases.
+- [x] Generate and verify an anchored Custom Filter separately from the legacy
+      plain denylist. Retain the plain-domain allowlist and test the two formats
+      independently.
+- [x] Report skipped-rule counts by source and document the literal-domain
+      subset, including the bundled wildcard and action exclusions. GitNexus
+      flagged high impact on shared extraction; check every generator.
+- [x] Simplify the verifier's repeated line classification and reporting to
+      address CodeScene's module-level complexity finding.
+- [x] Clarify that macOS website exclusions are not destination bypass rules
+      and do not override the Custom Filter for third-party requests.
+- [x] Allow strict Custom Filter-only verification when website exclusions are
+      not being imported, and correct false-positive troubleshooting.
+- [x] Keep explicitly disabled source rules out of every generated format and
+      make website exclusions optional and review-first in CLI guidance.
+      GitNexus flagged high impact on shared action matching; verify all four
+      generators, including the legacy tracker paths.
+- [x] Reject malformed status values when present without changing the omitted
+      status default. GitNexus flagged high impact on four CLI flows; verify
+      block, allow, and legacy tracker paths.
+- [x] Verify the four remaining PR #2895 thread findings:
+      cite the existing status/CLI fixes; accept bare Custom Filter comment
+      separators, retain strict rule formatting, and run AdGuard and shell
+      lint checks before replying and resolving.
+
+## #2652 — Antigravity proactive guard
+
+T2+S — Treat hook JSON and shell text as untrusted; resolve leases and primary
+checkout paths locally, and keep draft publishing opt-in and lens-scoped.
+
+- [x] Inspect hook callers and Antigravity's PreToolUse contract.
+- [x] Validate payloads before dispatch; enforce path and draft policy with
+  regression coverage for wrappers, shell writes, and lease containment.
+- [x] Run focused guard tests and complexity checks; review the diff.
+- [x] Address #2898 review: check substitutions, keep possible shell working
+  directories across branches, and deny unlisted GitHub mutations.
+- [x] Split the lexer and policy, and verify deployment with both modules
+  and explicit denial when a module is missing.
+- [x] Cover the scheduled throttle invocation and read-first session tracking.
+- [x] Flatten the remaining CodeScene findings and separate CLI deploy tests
+  from guard policy tests.
+- [x] Preserve GitHub reads and shell closing syntax in the primary checkout.
+- [x] Resolve the Codacy type, documentation, and false-positive literal
+  findings without changing the configured quality gates.
+- [x] Check all plausible workspace roots for relative mutations and preserve
+  read-only heredoc input and optional metadata on unguarded events.
+- [x] Preserve Git/GitHub restrictions behind forwarding wrappers and verify
+  that dispatch errors produce explicit denials.
+- [x] Inspect shell stdin, deny unresolved publishing metadata, and cover
+  implicit and clustered force options plus the two-primary-root case.
+- [x] Fail closed on unrecognized GitHub API flags and short option clusters.
+- [x] Recheck the reported wrapper and omitted-argument cases against the
+  reviewed head, and make the configured launcher deny when the guard crashes.
+- [x] Keep read-first sweep tracking without validating unguarded tools'
+  argument shapes, and document the wildcard matcher and inspection limits.
+- [x] Cover the #2898 review cases for shell stdin, continuations, arithmetic,
+  loop headers, inline-shell options, forwarding wrappers, and push clusters.
+- [x] Verify the shell review fixes with hook tests, lint, and complexity checks.
+- [x] Merge `main` without rewriting #2898 and verify AO's exact command forms
+  through the hook in interactive, local-only, and opt-in sweep contexts.
+
 # GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.

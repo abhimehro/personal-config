@@ -17,6 +17,71 @@ identity so rollback can remove that link without deleting a competing entry.
 and skip content checks after a failed link check. On recheck, separate lookup
 failure from comparison so ownership errors are not mislabeled as target drift.
 
+## AdGuard JSON diagnostics and CLI tests (2026-12-11)
+
+**Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
+hiding the invalid-source warning. The end-to-end test also branched on script
+and output types inside a single loop, tripping CodeScene.
+
+**Rule:** Use a distinct failure sentinel when parsed input can legitimately
+decode to `None`. Verify the warning at the CLI boundary. Keep command setup
+shared, but group regression tests by the outputs they assert so each runs
+without nested format branches.
+
+**Import format:** When updating a generator walkthrough, verify the documented
+filename and syntax against the target import UI. AdGuard for Mac's domain
+allowlist needs the plain-domain output, not the legacy `@@` output.
+Run the documented commands from a fresh staging directory and make the
+verifier check the exact files the walkthrough imports.
+For Custom Filters, use domain-anchored rules rather than bare URL patterns.
+Report input exclusions separately from format verification; neither a valid
+file nor an accurate count guarantees policy equivalence.
+Distinguish website-level exclusions from request-destination exceptions;
+valid files can still implement different policies.
+Let users explicitly select the import files to verify so optional outputs do
+not block verification of required files.
+Preserve disabled status when converting rules, and never tell users to delete
+existing policy to import an optional candidate list.
+Validate an explicit status against the enabled value, not just against one
+disabled representation; treat only an absent field as the compatibility case.
+Recognize bare filter comment separators without accepting preprocessor
+directives. Document when a generated-file verifier deliberately rejects
+surrounding whitespace instead of rewriting rule text.
+
+## Antigravity shell guard: do not infer execution from lexical order
+
+- Shell commands can execute inside substitutions; quoted data must not be
+  mistaken for commands. Test both executable and literal forms.
+- A parsed `cd` is not proof the parent shell changed directories. Retain the
+  previous directory as a possibility across branches and pipelines.
+- A local-only policy should allow known read-only CLI operations, rather than
+  grow a list of known remote mutations.
+- Test the exact scheduled helper invocations and a read-first conversation:
+  discovering the sweep must not depend on the first tool mutating state.
+- Run read-only command tests from the protected checkout too. Filesystem
+  and publishing checks should agree on which operations are read-only.
+- Fail closed if hook imports fail without leaving optional module globals;
+  type-check the hook entrypoint and its deployed modules together.
+- Inspect Codacy notices as well as errors: the repository's zero-issue gate
+  also blocks on a single style notice.
+- Test boundary changes against multi-root payloads, transparent forwarding
+  wrappers, and heredoc data separated from its command by a semicolon.
+- Pass the parsed command object to policy helpers instead of unpacking it
+  into a long parameter list.
+- Review stdin scripts as well as inline shell arguments. Test Git's implicit
+  force modes and short option clusters, and never let a cached publishing
+  decision outlive unresolved worktree metadata.
+- Enforce API read-only policy by allowlisting options; unknown short
+  clusters must not silently fall through as reads.
+- Test the configured PreToolUse launcher as well as Python dispatch:
+  Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
+- A wildcard hook used for session tracking must ignore arguments for tools
+  it does not inspect. Test both a read-first turn and the later guarded call.
+- Parse shell structure separately from executable words: arithmetic and loop
+  headers can contain executable substitutions but are not commands themselves.
+  Remove line continuations before interpreting expansion openers or heredoc
+  quoting, and inspect explicit forwarded executables without executing them.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno

@@ -116,7 +116,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup ShellCheck (cached)
+      - name: Setup ShellCheck
         uses: ./.github/actions/setup-shellcheck
 
       - name: Run ShellCheck on all scripts
@@ -211,6 +211,7 @@ jobs:
           image: .
           format: spdx-json
           output-file: sbom.spdx.json
+          upload-artifact-retention: 30
 
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -229,40 +230,42 @@ jobs:
     steps:
       - name: Generate Security Report
         run: |
-          echo "# Security Scan Summary" > security-report.md
-          echo "" >> security-report.md
-          echo "## Scan Results" >> security-report.md
-          echo "" >> security-report.md
-          
-          echo "| Scan | Status | Details |" >> security-report.md
-          echo "|------|--------|---------|" >> security-report.md
-          
-          # Check each job status
-          echo "| Workflow Integrity | ${{ needs.workflow-integrity.result }} | Action pins & lint |" >> security-report.md
-          echo "| TruffleHog | ${{ needs.trufflehog-secrets.result }} | Secrets detection |" >> security-report.md
-          echo "| Gitleaks | ${{ needs.gitleaks-secrets.result }} | Git secrets scanning |" >> security-report.md
-          echo "| ShellCheck | ${{ needs.shellcheck-security.result }} | Shell script security |" >> security-report.md
-          echo "| Dependency Scan | ${{ needs.dependency-scan.result }} | Python dependencies |" >> security-report.md
-          echo "| CodeQL | ${{ needs.codeql-analysis.result }} | Static code analysis |" >> security-report.md
-          echo "| SBOM | ${{ needs.sbom-generation.result }} | Software Bill of Materials |" >> security-report.md
-          echo "" >> security-report.md
-          
-          # Overall status
-          if [[ "${{ needs.workflow-integrity.result }}" == "success" && \
-                "${{ needs.trufflehog-secrets.result }}" == "success" && \
-                "${{ needs.gitleaks-secrets.result }}" == "success" && \
-                "${{ needs.shellcheck-security.result }}" == "success" && \
-                "${{ needs.dependency-scan.result }}" == "success" && \
-                "${{ needs.codeql-analysis.result }}" == "success" && \
-                "${{ needs.sbom-generation.result }}" == "success" ]]; then
-            echo "## ✅ All security scans passed" >> security-report.md
-          else
-            echo "## ⚠️  Some security scans failed" >> security-report.md
-            echo "Please review the failed scans above." >> security-report.md
-          fi
-          
+          {
+            echo "# Security Scan Summary"
+            echo ""
+            echo "## Scan Results"
+            echo ""
+
+            echo "| Scan | Status | Details |"
+            echo "|------|--------|---------|"
+
+            # Check each job status
+            echo "| Workflow Integrity | ${{ needs.workflow-integrity.result }} | Action pins & lint |"
+            echo "| TruffleHog | ${{ needs.trufflehog-secrets.result }} | Secrets detection |"
+            echo "| Gitleaks | ${{ needs.gitleaks-secrets.result }} | Git secrets scanning |"
+            echo "| ShellCheck | ${{ needs.shellcheck-security.result }} | Shell script security |"
+            echo "| Dependency Scan | ${{ needs.dependency-scan.result }} | Python dependencies |"
+            echo "| CodeQL | ${{ needs.codeql-analysis.result }} | Static code analysis |"
+            echo "| SBOM | ${{ needs.sbom-generation.result }} | Software Bill of Materials |"
+            echo ""
+
+            # Overall status
+            if [[ "${{ needs.workflow-integrity.result }}" == "success" && \
+                  "${{ needs.trufflehog-secrets.result }}" == "success" && \
+                  "${{ needs.gitleaks-secrets.result }}" == "success" && \
+                  "${{ needs.shellcheck-security.result }}" == "success" && \
+                  "${{ needs.dependency-scan.result }}" == "success" && \
+                  "${{ needs.codeql-analysis.result }}" == "success" && \
+                  "${{ needs.sbom-generation.result }}" == "success" ]]; then
+              echo "## ✅ All security scans passed"
+            else
+              echo "## ⚠️  Some security scans failed"
+              echo "Please review the failed scans above."
+            fi
+          } > security-report.md
+
           cat security-report.md
-          
+
       - name: Upload Security Report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
