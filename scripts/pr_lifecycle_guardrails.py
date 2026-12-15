@@ -78,13 +78,33 @@ _GHSA_CVE_RE = re.compile(
     r"\b(GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}|CVE-\d{4}-\d+)\b",
     re.IGNORECASE,
 )
-_LOCKFILE_NAME_LINE_RE = re.compile(r'^[+-]\s*name = "([^"]+)"')
 # Manifests share the lockfile taxonomy class but are not lockfile-only routine lanes.
 _PURE_LOCKFILE_PATH_RE = re.compile(
     r"(^|/)("
     r"package-lock\.json|yarn\.lock|pnpm-lock\.ya?ml|uv\.lock|poetry\.lock|"
     r"Pipfile\.lock|Gemfile\.lock|go\.sum|Cargo\.lock|composer\.lock|renv\.lock"
     r")$",
+    re.IGNORECASE,
+)
+# Routine lockfile lane: parse diff for major/net-new; unsupported basenames fail closed.
+_ROUTINE_SUPPORTED_LOCK_BASENAMES = frozenset(
+    {
+        "uv.lock",
+        "poetry.lock",
+        "pipfile.lock",
+        "cargo.lock",
+        "package-lock.json",
+    }
+)
+_TOML_STYLE_LOCK_BASENAMES = frozenset(
+    {"uv.lock", "poetry.lock", "pipfile.lock", "cargo.lock"}
+)
+_LOCK_TOML_NAME_RE = re.compile(r'name\s*=\s*"([^"]+)"')
+_LOCK_TOML_VERSION_RE = re.compile(r'version\s*=\s*"([^"]+)"')
+_LOCK_NPM_PKG_KEY_RE = re.compile(r'"node_modules/((?:@[^/]+/)?[^"]+)":\s*\{')
+_LOCK_NPM_VERSION_RE = re.compile(r'"version":\s*"([^"]+)"')
+_LOCK_SEMVER_NUM_RE = re.compile(
+    r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:[.+-].*)?$",
     re.IGNORECASE,
 )
 # Owners whose holds must never be rewritten by an unattended evaluator,
@@ -391,35 +411,166 @@ def _bump_levels(text: str) -> set[str]:
     return levels
 
 
+def _lockfile_basename(path: str) -> str:
+    return path.rsplit("/", 1)[-1].lower()
+
+
+def _routine_lockfile_supported(path: str) -> bool:
+    return _lockfile_basename(path) in _ROUTINE_SUPPORTED_LOCK_BASENAMES
+
+
+def _parse_lock_semver(raw: str) -> tuple[int, int, int] | None:
+    match = _LOCK_SEMVER_NUM_RE.match(raw.strip())
+    if not match:
+        return None
+    return (int(match.group("major")), int(match.group("minor")), int(match.group("patch")))
+
+
+def _diff_lines_by_file(diff_text: str) -> dict[str, list[tuple[str, str]]]:
+    """Group unified-diff body lines as (prefix, content) per +++ b/path file."""
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    path = ""
+    for raw in diff_text.splitlines():
+        file_match = _DIFF_FILE_RE.match(raw)
+        if file_match:
+            path = file_match.group(1)
+            continue
+        if raw.startswith(("diff ", "@@")) or raw.startswith(("+++", "---")):
+            continue
+        if not path or not raw:
+            continue
+        if raw[0] in " +-" and len(raw) > 1:
+            grouped.setdefault(path, []).append((raw[0], raw[1:]))
+    return grouped
+
+
+def _version_pair_risks(
+    olds: set[tuple[int, int, int]], news: set[tuple[int, int, int]]
+) -> set[str]:
+    risks: set[str] = set()
+    if not olds or not news:
+        risks.add("indeterminate")
+        return risks
+    for old in olds:
+        for new in news:
+            level = _semver_level(old, new)
+            if level == "major":
+                risks.add("major")
+            elif level == "unknown":
+                risks.add("indeterminate")
+    return risks
+
+
+def _toml_style_lockfile_risks(lines: list[tuple[str, str]]) -> set[str]:
+    risks: set[str] = set()
+    current_name: str | None = None
+    added_names: set[str] = set()
+    removed_names: set[str] = set()
+    old_versions: dict[str, set[tuple[int, int, int]]] = {}
+    new_versions: dict[str, set[tuple[int, int, int]]] = {}
+
+    for prefix, content in lines:
+        stripped = content.strip()
+        name_match = _LOCK_TOML_NAME_RE.search(stripped)
+        if name_match:
+            current_name = name_match.group(1)
+            if prefix == "+":
+                added_names.add(current_name)
+            elif prefix == "-":
+                removed_names.add(current_name)
+            # Context lines keep the active package for following version edits.
+        version_match = _LOCK_TOML_VERSION_RE.search(stripped)
+        if not version_match:
+            continue
+        parsed = _parse_lock_semver(version_match.group(1))
+        if parsed is None:
+            risks.add("indeterminate")
+            continue
+        if not current_name:
+            risks.add("indeterminate")
+            continue
+        if prefix == "-":
+            old_versions.setdefault(current_name, set()).add(parsed)
+        elif prefix == "+":
+            new_versions.setdefault(current_name, set()).add(parsed)
+
+    if added_names - removed_names:
+        risks.add("net_new")
+    for name in set(old_versions) | set(new_versions):
+        risks |= _version_pair_risks(
+            old_versions.get(name, set()), new_versions.get(name, set())
+        )
+    return risks
+
+
+def _package_lock_json_risks(lines: list[tuple[str, str]]) -> set[str]:
+    risks: set[str] = set()
+    current_key: str | None = None
+    added_keys: set[str] = set()
+    removed_keys: set[str] = set()
+    old_versions: dict[str, set[tuple[int, int, int]]] = {}
+    new_versions: dict[str, set[tuple[int, int, int]]] = {}
+
+    for prefix, content in lines:
+        stripped = content.strip()
+        key_match = _LOCK_NPM_PKG_KEY_RE.search(stripped)
+        if key_match:
+            current_key = key_match.group(1)
+            if prefix == "+":
+                added_keys.add(current_key)
+            elif prefix == "-":
+                removed_keys.add(current_key)
+        version_match = _LOCK_NPM_VERSION_RE.search(stripped)
+        if not version_match:
+            continue
+        parsed = _parse_lock_semver(version_match.group(1))
+        if parsed is None:
+            risks.add("indeterminate")
+            continue
+        if not current_key:
+            risks.add("indeterminate")
+            continue
+        if prefix == "-":
+            old_versions.setdefault(current_key, set()).add(parsed)
+        elif prefix == "+":
+            new_versions.setdefault(current_key, set()).add(parsed)
+
+    if added_keys - removed_keys:
+        risks.add("net_new")
+    for key in set(old_versions) | set(new_versions):
+        risks |= _version_pair_risks(
+            old_versions.get(key, set()), new_versions.get(key, set())
+        )
+    return risks
+
+
+def _lockfile_path_risks(path: str, lines: list[tuple[str, str]]) -> set[str]:
+    base = _lockfile_basename(path)
+    if base not in _ROUTINE_SUPPORTED_LOCK_BASENAMES:
+        return {"indeterminate"}
+    if base in _TOML_STYLE_LOCK_BASENAMES:
+        return _toml_style_lockfile_risks(lines)
+    if base == "package-lock.json":
+        return _package_lock_json_risks(lines)
+    return {"indeterminate"}
+
+
 def lockfile_diff_risks(
     diff_text: str | None, title: str | None = None
 ) -> set[str]:
-    """Return substantive lockfile risks: major, net_new, advisory.
+    """Return substantive lockfile risks: major, net_new, advisory, indeterminate.
 
-    Minor/patch bumps and checksum-only refreshes return an empty set unless
-    the diff or title flags CVE/GHSA identifiers or adds packages without
-    removals.
+    Major and net-new are inferred from lockfile diff structure, not PR titles.
+    Unsupported pure-lockfile formats fail closed (indeterminate).
     """
     risks: set[str] = set()
     text = diff_text or ""
     if _GHSA_CVE_RE.search(text) or _GHSA_CVE_RE.search(title or ""):
         risks.add("advisory")
-    levels = _bump_levels(text) | _bump_levels(title or "")
-    if "major" in levels:
-        risks.add("major")
-    added: set[str] = set()
-    removed: set[str] = set()
-    for line in text.splitlines():
-        match = _LOCKFILE_NAME_LINE_RE.match(line.strip())
-        if not match:
+    for path, lines in _diff_lines_by_file(text).items():
+        if not _PURE_LOCKFILE_PATH_RE.search(path):
             continue
-        name = match.group(1)
-        if line.startswith("+"):
-            added.add(name)
-        elif line.startswith("-"):
-            removed.add(name)
-    if added - removed:
-        risks.add("net_new")
+        risks |= _lockfile_path_risks(path, lines)
     return risks
 
 
@@ -444,6 +595,8 @@ def lockfile_routine_eligible(
         return False
     paths = item.get("changed_paths")
     if not isinstance(paths, list) or not _only_lockfile_paths(paths):
+        return False
+    if not all(_routine_lockfile_supported(path) for path in paths):
         return False
     if not _lockfile_lane_evidence_ready(evidence):
         return False

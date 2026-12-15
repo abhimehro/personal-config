@@ -792,20 +792,108 @@ class DependabotAndDiffTests(unittest.TestCase):
 
     def test_lockfile_major_bump_stays_security(self) -> None:
         item = _item(
-            changed_paths=["package-lock.json"],
+            changed_paths=["uv.lock"],
             guardrail_outcome="REVIEW_SECURITY",
             author={"login": "sync-bot"},
         )
         patch = guardrails.evaluate_item(
             item,
             evidence=self._bot_lockfile_evidence(
-                title="Bump widgets from 1.0.0 to 2.0.0",
-                diff_text="diff --git a/package-lock.json b/package-lock.json\n+++ b/package-lock.json\n",
+                title="Refresh lockfile",
+                diff_text=(
+                    "diff --git a/uv.lock b/uv.lock\n"
+                    "+++ b/uv.lock\n"
+                    "@@\n"
+                    ' name = "widgets"\n'
+                    '-version = "1.2.3"\n'
+                    '+version = "2.0.0"\n'
+                ),
             ),
         )
         self.assertIsNotNone(patch)
         assert patch is not None
         self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_lockfile_major_bump_without_title_prose_flags_risk(self) -> None:
+        risks = guardrails.lockfile_diff_risks(
+            (
+                "diff --git a/uv.lock b/uv.lock\n"
+                "+++ b/uv.lock\n"
+                "@@\n"
+                ' name = "widgets"\n'
+                '-version = "1.0.0"\n'
+                '+version = "2.0.0"\n'
+            ),
+            "chore: sync lock",
+        )
+        self.assertIn("major", risks)
+
+    def test_package_lock_net_new_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["package-lock.json"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/package-lock.json b/package-lock.json\n"
+                    "+++ b/package-lock.json\n"
+                    "@@\n"
+                    '+    "node_modules/brand-new-lib": {\n'
+                    '+      "version": "1.0.0",\n'
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_unsupported_lockfile_format_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["go.sum"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/go.sum b/go.sum\n"
+                    "+++ b/go.sum\n"
+                    "@@\n"
+                    "+github.com/example/lib v1.0.0 h1:abc\n"
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+
+    def test_package_lock_patch_without_advisories_is_routine(self) -> None:
+        item = _item(
+            changed_paths=["package-lock.json"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/package-lock.json b/package-lock.json\n"
+                    "+++ b/package-lock.json\n"
+                    "@@\n"
+                    '+    "node_modules/example": {\n'
+                    '+      "version": "1.2.4",\n'
+                    '-    "node_modules/example": {\n'
+                    '-      "version": "1.2.3",\n'
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("PASS_ROUTINE", patch["guardrail_outcome"])
 
     def test_lockfile_flagged_advisory_stays_security(self) -> None:
         item = _item(
