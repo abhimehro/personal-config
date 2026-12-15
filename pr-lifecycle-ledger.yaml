@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1858
+ledger_revision: 1859
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -29681,24 +29681,25 @@ items:
   - .jules/bolt.md
   - scripts/pr_recap.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #2529 open. Do not merge the original; do not update its branch.'
-  next_action: 'Stage 2: work item s2-20261210-personal-config-2529 — recover the
-    still-unique change (scripts/pr_recap.py) onto current main as a new focused PR,
-    addressing open reviewer findings. Original stays OPEN.'
+  safe_default: 'Leave #2529 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #2918.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2529 consumed by Stage 2 run 20261215 -> recovery PR #2918. After #2918 merges, #2529 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #2918 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2529
+  - https://github.com/abhimehro/personal-config/pull/2918
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261210-personal-config-2529-wi
-  revision: 1
-  updated_at_utc: '2026-12-10T14:52:47Z'
+  - evt-s2-20261215-personal-config-2529-a
+  - evt-s2-20261215-personal-config-2529-h
+  revision: 3
+  updated_at_utc: '2026-12-15T16:01:53Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 049805e1d5fe1c5b4a45db5c703ae48183db98f7
@@ -39986,25 +39987,25 @@ items:
   - media-streaming/archive/scripts/infuse-media-server.py
   - tests/test_infuse_media_server.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #2669 open. Do not merge the original; do not update its branch.'
-  next_action: 'Stage 2: work item s2-20261210-personal-config-2669 — recover the
-    still-unique change (media-streaming/archive/scripts/infuse-media-server.py, tests/test_infuse_media_server.py)
-    onto current main as a new focused PR, addressing open reviewer findings. Original
-    stays OPEN.'
+  safe_default: 'Leave #2669 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #2917.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2669 consumed by Stage 2 run 20261215 -> recovery PR #2917. After #2917 merges, #2669 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #2917 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2669
+  - https://github.com/abhimehro/personal-config/pull/2917
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261210-personal-config-2669-wi
-  revision: 1
-  updated_at_utc: '2026-12-10T14:52:47Z'
+  - evt-s2-20261215-personal-config-2669-a
+  - evt-s2-20261215-personal-config-2669-h
+  revision: 3
+  updated_at_utc: '2026-12-15T16:01:53Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 91bb7daf9114363a2f29a3c0a328a58a671804c0
@@ -56923,6 +56924,73 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-15T14:46:00Z'
+- key: abhimehro/personal-config#2917@876a8861a5f02259704c28bd207cf4e00986dc3d
+  repository: abhimehro/personal-config
+  pr: 2917
+  url: https://github.com/abhimehro/personal-config/pull/2917
+  base_sha: bd750f0f172f20c98a3d95de7d73a18bcc5c40cd
+  head_sha: 876a8861a5f02259704c28bd207cf4e00986dc3d
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - media-streaming/archive/scripts/infuse-media-server.py
+  - tests/test_infuse_media_server.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2917 (Stage 2 run 20261215; consumes WI s2-20261210-personal-config-2669, recovers #2669). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2917
+  - https://github.com/abhimehro/personal-config/pull/2669
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-15T16:01:53Z'
+- key: abhimehro/personal-config#2918@282199e39f7b18e3ce6fa4b23190fb7fdb256962
+  repository: abhimehro/personal-config
+  pr: 2918
+  url: https://github.com/abhimehro/personal-config/pull/2918
+  base_sha: bd750f0f172f20c98a3d95de7d73a18bcc5c40cd
+  head_sha: 282199e39f7b18e3ce6fa4b23190fb7fdb256962
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - scripts/pr_recap.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2918 (Stage 2 run 20261215; consumes WI s2-20261210-personal-config-2529, recovers #2529). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2918
+  - https://github.com/abhimehro/personal-config/pull/2529
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-15T16:01:53Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
@@ -100295,6 +100363,82 @@ events:
   reason: live PR state=MERGED mergedBy=app/trunk-io
   successful: null
   policy_revision: null
+- event_id: evt-s2-20261215-personal-config-2669-a
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0:evt-s2-20261215-personal-config-2669-a
+  status: PROJECTED
+  created_at_utc: '2026-12-15T16:01:53Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2669 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+- event_id: evt-s2-20261215-personal-config-2669-h
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0:evt-s2-20261215-personal-config-2669-h
+  status: PROJECTED
+  created_at_utc: '2026-12-15T16:01:53Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2669 consumed. Recovery PR #2917 (non-draft; base main bd750f0f, head 876a8861) carries #2669s OrderedDict failed-auth TTL eviction (move_to_end per failure, front eviction with early exit) plus AUTH_LOCK around FAILED_AUTH_ATTEMPTS. Resolves kilo findings: named AUTH_FAILURE_LIMIT/AUTH_LOCKOUT_WINDOW constants used for limit, window and Retry-After; single shared _record_auth_failure helper; thread-safety test asserts exactly 10 IPs x count 5 behind a barrier. Rate-limit semantics identical to main (5 / 60 s / same boundaries / 429 Retry-After 60); added stale-record count restart so out-of-order entries match the old full scan. Check-vs-record race (kilo Nov 1 WARNING) left unchanged on purpose (same as main; fixing it changes semantics) and documented. .jules journal excluded. Tests: tests/test_infuse_media_server.py 12 passed (main 6), thread test 8/8; mutation on stale guard fails new test; ruff format clean, ruff check identical to main; git diff --check clean. Snyk comment needed on #2917 head. Original #2669 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+- event_id: evt-s2-20261215-personal-config-2529-a
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7:evt-s2-20261215-personal-config-2529-a
+  status: PROJECTED
+  created_at_utc: '2026-12-15T16:01:53Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2529 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+- event_id: evt-s2-20261215-personal-config-2529-h
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7:evt-s2-20261215-personal-config-2529-h
+  status: PROJECTED
+  created_at_utc: '2026-12-15T16:01:53Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2529 consumed. Recovery PR #2918 (non-draft; base main bd750f0f, head 282199e3) carries #2529s six str.split(delim, 1) -> str.partition(delim) rewrites in scripts/pr_recap.py with identical results (every [1]/2-tuple site is guarded by an in/startswith check, so no reachable behaviour difference). kilo typo (evita) resolved by dropping the Bolt comments. .jules journal excluded. Tests: tests/test_pr_recap.py + tests/test_pr_recap_issue_filtering.py 88 passed, 87 subtests (= main); ruff format clean, ruff check identical to main; git diff --check clean. Snyk comment needed on #2918 head. Original #2529 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -100375,92 +100519,6 @@ stage2_work_items:
   attempt_count: 0
   current_owner: stage2
   creation_event_id: evt-s1-20261210-Seatek_Analysis-1161-wi
-  history: []
-- work_item_id: s2-20261210-personal-config-2669
-  source_item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
-  repository: abhimehro/personal-config
-  pr: 2669
-  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
-  head_sha: 91bb7daf9114363a2f29a3c0a328a58a671804c0
-  allowed_paths:
-  - media-streaming/archive/scripts/infuse-media-server.py
-  - tests/test_infuse_media_server.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - .trunk/**
-  - .agents/**
-  repair_description: 'Recover the #2669 OrderedDict-based failed-auth TTL eviction
-    (move_to_end on each failure, front-eviction of expired entries) onto current
-    main as a new focused PR, resolving the unresolved kilo-code-bot findings: keep
-    named AUTH_FAILURE_LIMIT / AUTH_LOCKOUT_WINDOW constants (no inlined 5/60), keep
-    one shared failure-recording helper for the else and except branches, and make
-    the thread-safety test assert exact per-IP counts. Rate-limit semantics (limit,
-    window, Retry-After) must be unchanged. Exclude the .jules journal. Original #2669
-    stays OPEN. pc merge goes through the Trunk lane.'
-  required_test_command: python3 -m pytest tests/test_infuse_media_server.py -q
-  expected_test_result: python3 -m pytest tests/test_infuse_media_server.py -q exits
-    0
-  acceptance_criteria:
-  - Diff is limited to media-streaming/archive/scripts/infuse-media-server.py and
-    tests/test_infuse_media_server.py.
-  - python3 -m pytest tests/test_infuse_media_server.py -q exits 0 (or matches main's
-    baseline).
-  - git diff --check exits 0.
-  - Every unresolved reviewer finding named in repair_description is addressed or
-    explicitly answered in the PR body.
-  - 'Replacement is a new normal (non-draft) PR linking #2669; original #2669 stays
-    OPEN and its branch is untouched.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/personal-config/pull/2669
-  expiry_utc: '2026-12-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261210-personal-config-2669-wi
-  history: []
-- work_item_id: s2-20261210-personal-config-2529
-  source_item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
-  repository: abhimehro/personal-config
-  pr: 2529
-  base_sha: c4a6eacd84ca163473180a0be44106e93b032303
-  head_sha: 049805e1d5fe1c5b4a45db5c703ae48183db98f7
-  allowed_paths:
-  - scripts/pr_recap.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - .trunk/**
-  - .agents/**
-  repair_description: 'Recover the #2529 str.split(delim, 1) -> str.partition(delim)
-    rewrite in scripts/pr_recap.py onto current main as a new focused PR with identical
-    results (including inputs that lack the delimiter, where split()[1] would raise
-    but partition returns ''''; keep main''s behaviour where it differs), fixing the
-    unresolved kilo typo (''evita'' -> ''avoids'') or dropping the comment. Exclude
-    the .jules journal. Original #2529 stays OPEN. pc merge goes through the Trunk
-    lane.'
-  required_test_command: python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
-    -q
-  expected_test_result: python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
-    -q exits 0
-  acceptance_criteria:
-  - Diff is limited to scripts/pr_recap.py.
-  - python3 -m pytest tests/test_pr_recap.py tests/test_pr_recap_issue_filtering.py
-    -q exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - Every unresolved reviewer finding named in repair_description is addressed or
-    explicitly answered in the PR body.
-  - 'Replacement is a new normal (non-draft) PR linking #2529; original #2529 stays
-    OPEN and its branch is untouched.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/personal-config/pull/2529
-  expiry_utc: '2026-12-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261210-personal-config-2529-wi
   history: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
