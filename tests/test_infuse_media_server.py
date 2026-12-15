@@ -40,6 +40,22 @@ class TestMediaServerHandler(unittest.TestCase):
         self.handler.end_headers = MagicMock()
         self.handler.wfile = MagicMock()
 
+        # Rate-limit state is module-global; isolate each test from the others.
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS.clear()
+
+    def tearDown(self):
+        infuse_media_server.AUTH_USER = None
+        infuse_media_server.AUTH_PASS = None
+        infuse_media_server.EXPECTED_AUTH_TOKEN = None
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS.clear()
+
+    def _enable_auth(self):
+        infuse_media_server.AUTH_USER = "test_user"
+        infuse_media_server.AUTH_PASS = "test_pass"
+        infuse_media_server.EXPECTED_AUTH_TOKEN = "mock_token"
+
     def test_send_auth_request_returns_401_with_basic_auth_header(self):
         """
         Test that send_auth_request sends a 401 response with the correct
@@ -211,6 +227,124 @@ class TestMediaServerHandler(unittest.TestCase):
             '<li><a href="//Movies &amp; TV/Action &lt;Sci-Fi&gt;/folder with &lt;tag&gt;/" class="file directory"><span aria-hidden="true">\U0001f4c1</span> folder with &lt;tag&gt;</a></li>',
             html_sub,
         )
+
+    def test_check_auth_ttl_cleanup_evicts_only_expired(self):
+        """Expired failure records are evicted; records inside the window stay."""
+        import time
+
+        self._enable_auth()
+        now = time.time()
+        window = infuse_media_server.AUTH_LOCKOUT_WINDOW
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS["192.168.1.10"] = {
+                "count": 2,
+                "last_attempt": now - window - 15,
+            }
+            infuse_media_server.FAILED_AUTH_ATTEMPTS["192.168.1.20"] = {
+                "count": 1,
+                "last_attempt": now - 10,
+            }
+
+        self.handler.client_address = ("192.168.1.30", 12345)
+        self.handler.headers = {"Authorization": "Basic mock_token"}
+
+        self.assertTrue(self.handler.check_auth())
+        with infuse_media_server.AUTH_LOCK:
+            self.assertNotIn("192.168.1.10", infuse_media_server.FAILED_AUTH_ATTEMPTS)
+            self.assertIn("192.168.1.20", infuse_media_server.FAILED_AUTH_ATTEMPTS)
+
+    def test_check_auth_rate_limited_returns_429(self):
+        """An IP at the failure limit inside the window gets 429 + Retry-After."""
+        import time
+
+        self._enable_auth()
+        client_ip = "192.168.1.99"
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS[client_ip] = {
+                "count": infuse_media_server.AUTH_FAILURE_LIMIT,
+                "last_attempt": time.time() - 5,
+            }
+
+        self.handler.client_address = (client_ip, 12345)
+        self.handler.headers = {"Authorization": "Basic mock_token"}
+
+        self.assertFalse(self.handler.check_auth())
+        self.handler.send_response.assert_called_with(429)
+        self.handler.send_header.assert_called_with("Retry-After", "60")
+        self.handler.wfile.write.assert_called_with(b"Too Many Requests")
+
+    def test_check_auth_below_limit_is_not_rate_limited(self):
+        """One failure below the limit still reaches credential checking."""
+        import time
+
+        self._enable_auth()
+        client_ip = "192.168.1.98"
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS[client_ip] = {
+                "count": infuse_media_server.AUTH_FAILURE_LIMIT - 1,
+                "last_attempt": time.time() - 5,
+            }
+
+        self.handler.client_address = (client_ip, 12345)
+        self.handler.headers = {"Authorization": "Basic mock_token"}
+
+        self.assertTrue(self.handler.check_auth())
+        with infuse_media_server.AUTH_LOCK:
+            self.assertNotIn(client_ip, infuse_media_server.FAILED_AUTH_ATTEMPTS)
+
+    def test_record_auth_failure_moves_ip_to_end(self):
+        """Each failure moves the IP to the back so the front stays oldest."""
+        self.handler._record_auth_failure("10.0.0.1", 100.0)
+        self.handler._record_auth_failure("10.0.0.2", 101.0)
+        self.handler._record_auth_failure("10.0.0.1", 102.0)
+
+        with infuse_media_server.AUTH_LOCK:
+            self.assertEqual(
+                list(infuse_media_server.FAILED_AUTH_ATTEMPTS), ["10.0.0.2", "10.0.0.1"]
+            )
+            self.assertEqual(
+                infuse_media_server.FAILED_AUTH_ATTEMPTS["10.0.0.1"],
+                {"count": 2, "last_attempt": 102.0},
+            )
+
+    def test_record_auth_failure_restarts_expired_count(self):
+        """A stale record not yet evicted restarts at 1, as the full scan did."""
+        window = infuse_media_server.AUTH_LOCKOUT_WINDOW
+        with infuse_media_server.AUTH_LOCK:
+            infuse_media_server.FAILED_AUTH_ATTEMPTS["10.0.0.5"] = {
+                "count": 4,
+                "last_attempt": 100.0,
+            }
+
+        self.handler._record_auth_failure("10.0.0.5", 100.0 + window + 1)
+
+        with infuse_media_server.AUTH_LOCK:
+            self.assertEqual(
+                infuse_media_server.FAILED_AUTH_ATTEMPTS["10.0.0.5"]["count"], 1
+            )
+
+    def test_record_auth_failure_thread_safety_exact_counts(self):
+        """Concurrent failures never lose an increment: 10 IPs x 5 failures each."""
+        import threading
+        import time
+
+        start = threading.Barrier(50)
+
+        def worker(worker_id):
+            start.wait()
+            self.handler._record_auth_failure(f"10.0.0.{worker_id % 10}", time.time())
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(50)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        with infuse_media_server.AUTH_LOCK:
+            attempts = dict(infuse_media_server.FAILED_AUTH_ATTEMPTS)
+        self.assertEqual(len(attempts), 10)
+        for ip, attempt in attempts.items():
+            self.assertEqual(attempt["count"], 5, ip)
 
 
 if __name__ == "__main__":

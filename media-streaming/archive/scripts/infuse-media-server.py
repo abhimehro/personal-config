@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import collections
 import html
 import os
 import secrets
@@ -9,6 +10,7 @@ import socketserver
 import string
 import subprocess
 import sys
+import threading
 import time
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import unquote
@@ -19,7 +21,13 @@ AUTH_PASS = None
 EXPECTED_AUTH_TOKEN = None
 
 # Rate limiting for auth failures
-FAILED_AUTH_ATTEMPTS = {}
+AUTH_FAILURE_LIMIT = 5  # failures allowed per client IP within the window
+AUTH_LOCKOUT_WINDOW = 60  # seconds; also sent as Retry-After on HTTP 429
+# Ordered by last failure (oldest first) so expired entries can be evicted
+# from the front without scanning every IP; guarded by AUTH_LOCK because
+# ThreadingTCPServer handles requests on worker threads.
+FAILED_AUTH_ATTEMPTS = collections.OrderedDict()
+AUTH_LOCK = threading.Lock()
 
 DIRECTORY_LISTING_HEADER_TEMPLATE = """
         <!DOCTYPE html>
@@ -78,18 +86,13 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
         client_ip = self.client_address[0]
         now = time.time()
 
-        # Cleanup old failed attempts (older than 1 minute)
-        # Avoid concurrent modification issues by copying keys and safely getting values
-        for ip in list(FAILED_AUTH_ATTEMPTS.keys()):
-            attempt = FAILED_AUTH_ATTEMPTS.get(ip)
-            if attempt and now - attempt["last_attempt"] > 60:
-                FAILED_AUTH_ATTEMPTS.pop(ip, None)
+        with AUTH_LOCK:
+            self._cleanup_expired_failed_attempts(now)
+            is_limited = self._is_rate_limited(client_ip, now)
 
-        # Check rate limit (e.g., max 5 failures per minute)
-        attempts = FAILED_AUTH_ATTEMPTS.get(client_ip)
-        if attempts and attempts["count"] >= 5 and now - attempts["last_attempt"] < 60:
+        if is_limited:
             self.send_response(429)
-            self.send_header("Retry-After", "60")
+            self.send_header("Retry-After", str(AUTH_LOCKOUT_WINDOW))
             self.end_headers()
             self.wfile.write(b"Too Many Requests")
             return False
@@ -110,7 +113,8 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
             # ⚡ Performance: Compare base64 token directly to avoid decoding and splitting overhead
             if secrets.compare_digest(auth_data, EXPECTED_AUTH_TOKEN):
                 # Successful auth resets the counter safely
-                FAILED_AUTH_ATTEMPTS.pop(client_ip, None)
+                with AUTH_LOCK:
+                    FAILED_AUTH_ATTEMPTS.pop(client_ip, None)
                 return True
         except Exception:
             pass
@@ -119,12 +123,44 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
         self.send_auth_request()
         return False
 
+    @staticmethod
+    def _cleanup_expired_failed_attempts(now):
+        """Evict expired failure records from the front of the ordered dict.
+
+        Entries are kept in last-failure order, so the loop stops at the first
+        record still inside the lockout window. Caller must hold AUTH_LOCK.
+        """
+        while FAILED_AUTH_ATTEMPTS:
+            oldest = next(iter(FAILED_AUTH_ATTEMPTS.values()))
+            if now - oldest["last_attempt"] <= AUTH_LOCKOUT_WINDOW:
+                break
+            FAILED_AUTH_ATTEMPTS.popitem(last=False)
+
+    @staticmethod
+    def _is_rate_limited(ip, now):
+        """Return True if ip hit the failure limit within the window.
+
+        Caller must hold AUTH_LOCK.
+        """
+        attempts = FAILED_AUTH_ATTEMPTS.get(ip)
+        return bool(
+            attempts
+            and attempts["count"] >= AUTH_FAILURE_LIMIT
+            and now - attempts["last_attempt"] < AUTH_LOCKOUT_WINDOW
+        )
+
     def _record_auth_failure(self, ip, now):
         """Helper to record failed auth attempts for rate limiting."""
-        if ip not in FAILED_AUTH_ATTEMPTS:
-            FAILED_AUTH_ATTEMPTS[ip] = {"count": 0, "last_attempt": now}
-        FAILED_AUTH_ATTEMPTS[ip]["count"] += 1
-        FAILED_AUTH_ATTEMPTS[ip]["last_attempt"] = now
+        with AUTH_LOCK:
+            attempt = FAILED_AUTH_ATTEMPTS.get(ip)
+            # An expired record that early-exit cleanup has not reached yet
+            # restarts the count, matching the old full-scan behaviour.
+            if attempt is None or now - attempt["last_attempt"] > AUTH_LOCKOUT_WINDOW:
+                attempt = {"count": 0, "last_attempt": now}
+                FAILED_AUTH_ATTEMPTS[ip] = attempt
+            attempt["count"] += 1
+            attempt["last_attempt"] = now
+            FAILED_AUTH_ATTEMPTS.move_to_end(ip)
 
     def send_auth_request(self):
         self.send_response(401)
