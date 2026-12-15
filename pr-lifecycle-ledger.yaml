@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1859
+ledger_revision: 1860
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -29685,8 +29685,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #2529 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #2918.'
-  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2529 consumed by Stage 2 run 20261215 -> recovery PR #2918. After #2918 merges, #2529 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #2918 is rejected, record the reason; do not re-book the same approach.'
+  safe_default: 'Leave #2529 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #2918.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2529 consumed
+    by Stage 2 run 20261215 -> recovery PR #2918. After #2918 merges, #2529 has no
+    unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence.
+    If #2918 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2529
   - https://github.com/abhimehro/personal-config/pull/2918
@@ -39991,8 +39995,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #2669 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #2917.'
-  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2669 consumed by Stage 2 run 20261215 -> recovery PR #2917. After #2917 merges, #2669 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #2917 is rejected, record the reason; do not re-book the same approach.'
+  safe_default: 'Leave #2669 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #2917.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-personal-config-2669 consumed
+    by Stage 2 run 20261215 -> recovery PR #2917. After #2917 merges, #2669 has no
+    unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence.
+    If #2917 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2669
   - https://github.com/abhimehro/personal-config/pull/2917
@@ -43651,12 +43659,17 @@ items:
   current_owner: none
   next_owner: none
   terminal_disposition: CLOSED_NOOP
-  safe_default: 'Leave #1120 OPEN. Do not merge the conflicting original or update
-    its branch. Unique remainder lives in recovery PR #1244.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1244. After #1244 merges,
-    #1120 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
-    3 cooldown/evidence. If #1244 is rejected, record the reason; do not re-salvage
-    the same approach.'
+  safe_default: 'Live PR is OPEN by Abhi''s Dec 15 rule: do not close #1120 until
+    replacement Seatek#1244 has merged. No merge of #1120.'
+  next_action: 'NOTE 2026-12-15 (Stage 3, Abhi''s Dec 15 5:36 PM CT directive via
+    PR Desk): live PR #1120 REOPENED (it had been closed 2026-12-14 as superseded).
+    Rule: a superseded baseline PR is not closed until its replacement has actually
+    merged. Hold open until Seatek#1244 is stable and merged; do not close before
+    then. Ledger state left as recorded (schema has no TERMINAL->open transition);
+    live state is OPEN, head cb9c9132. | Prior: STAGE3_RECONCILIATION: track recovery
+    PR #1244. After #1244 merges, #1120 has no unique content left and is a CLOSED_SUPERSEDED
+    candidate under Stage 3 cooldown/evidence. If #1244 is rejected, record the reason;
+    do not re-salvage the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1120
   - https://github.com/abhimehro/Seatek_Analysis/pull/1244
@@ -43670,7 +43683,7 @@ items:
   - evt-s2-20261209-Seatek_Analysis-1120-h
   - evt-reconcile-20261215143640-566eb04d
   revision: 4
-  updated_at_utc: '2026-12-15T14:36:40Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/Seatek_Analysis#1121@75542cc4ad7de493b3148f710a4b02ae3bf13fe0
   repository: abhimehro/Seatek_Analysis
   pr: 1121
@@ -48739,8 +48752,12 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-09
-    by reconcile).'
+  next_action: 'NOTE 2026-12-15 (Stage 3): Abhi cleared this for /trunk merge as-is
+    (Dec 15 5:36 PM CT, via PR Desk; nothing in its dependencies changed since 32e8683).
+    Head verified 64182bf4 (open, mergeable). Stage 3 posted ''/trunk merge'' 2026-12-15
+    ~5:40 PM CT; Trunk accepted and is testing it in a batch with pc#2886 on trunk-merge
+    PR #2919 (not yet merged at last check). No history rewrite or force-push. | Prior:
+    Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-09 by reconcile).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2749
   attempts:
@@ -48749,7 +48766,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-09T21:10:37Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/ctrld-sync#1396@c785843051d57aef5f2b2637f0b86926e1bf1e3c
   repository: abhimehro/ctrld-sync
   pr: 1396
@@ -56545,9 +56562,12 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1244 (Stage 2-led
-    salvage 20261209; recovers #1120). Validation/merge support per Dec 9 directive;
-    Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'NOTE 2026-12-15: replacement for baseline Seatek#1120, which Abhi
+    directed to stay open (reopened live) until #1244 is stable and merged. Merge
+    of #1244 is the trigger for any later #1120 close decision. | Prior: Stage 1:
+    run guardrails on Stage 2 recovery PR #1244 (Stage 2-led salvage 20261209; recovers
+    #1120). Validation/merge support per Dec 9 directive; Snyk findings comment under
+    abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1244
   - https://github.com/abhimehro/Seatek_Analysis/pull/1120
@@ -56557,7 +56577,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-10T06:05:49Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/series_correction_project_updated#703@7373e45fe93ed8589fccd63e110fab618a7a55ff
   repository: abhimehro/series_correction_project_updated
   pr: 703
@@ -56583,9 +56603,12 @@ items:
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #703 (Stage 2-led salvage
-    20261209; recovers #639 and consolidates #697). Validation/merge support per Dec
-    9 directive; Snyk findings comment under abhimehro is authoritative.'
+  next_action: 'NOTE 2026-12-15: Dec 14 Devin /trunk merge sweep confirmed as Abhi''s
+    own (Dec 15 5:36 PM CT via PR Desk). The merges of email#1975, series#703 and
+    pc#2890 stand. Text note only; no new event. | Prior: Stage 1: run guardrails
+    on Stage 2 recovery PR #703 (Stage 2-led salvage 20261209; recovers #639 and consolidates
+    #697). Validation/merge support per Dec 9 directive; Snyk findings comment under
+    abhimehro is authoritative.'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/703
   - https://github.com/abhimehro/series_correction_project_updated/pull/639
@@ -56597,7 +56620,7 @@ items:
   handoffs:
   - evt-reconcile-20261215143640-7e015256
   revision: 1
-  updated_at_utc: '2026-12-15T14:36:40Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/email-security-pipeline#1975@0cb446b34250dc99378c2b3e960b09c5d81b4efe
   repository: abhimehro/email-security-pipeline
   pr: 1975
@@ -56620,10 +56643,12 @@ items:
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1975 (Stage 2 run
-    20261210; consumes WI s2-20261210-email-security-pipeline-1869, recovers #1869).
-    Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro
-    is authoritative (none yet on this head).'
+  next_action: 'NOTE 2026-12-15: Dec 14 Devin /trunk merge sweep confirmed as Abhi''s
+    own (his Dec 15 5:36 PM CT call via PR Desk). The merges of email#1975, series#703
+    and pc#2890 stand. Text note only; no new event. | Prior: Stage 1: run guardrails
+    on Stage 2 recovery PR #1975 (Stage 2 run 20261210; consumes WI s2-20261210-email-security-pipeline-1869,
+    recovers #1869). Validation/merge support per Dec 9 directive; Snyk findings comment
+    under abhimehro is authoritative (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1975
   - https://github.com/abhimehro/email-security-pipeline/pull/1869
@@ -56634,7 +56659,7 @@ items:
   handoffs:
   - evt-reconcile-20261215143640-e2e74978
   revision: 1
-  updated_at_utc: '2026-12-15T14:36:40Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/ctrld-sync#1473@1fe1e04601532dc635592007da2a45035ec37dac
   repository: abhimehro/ctrld-sync
   pr: 1473
@@ -56779,8 +56804,15 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-12
-    by reconcile).'
+  next_action: 'NOTE 2026-12-15 (Stage 3): Abhi directed merge today to stop nightly
+    workflow-consolidation churn. Diff read (2 files, create_draft_pr true->false
+    plus a config test) and matches title; only required ruleset check dependency-review
+    passes; Entire Gates pending is not a hold; no unresolved threads. Stage 3 posted
+    ''/trunk merge'' 2026-12-15 ~5:40 PM CT; Trunk is testing in a batch with pc#2749
+    on trunk-merge PR #2919 (not merged at last check). On merge, pc#2915 (nightly
+    reopen, branch automation-workflow-updates-20261215-1) is a closure candidate;
+    Stage 3 closes it citing #2886 only after #2886 has merged. | Prior: Stage 1:
+    run guardrails on newly ingested open PR (ingested 2026-12-12 by reconcile).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2886
   attempts:
@@ -56789,7 +56821,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-12T14:27:32Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/personal-config#2887@9e27c97e98a5505985856ea5ff717a6ada3401c1
   repository: abhimehro/personal-config
   pr: 2887
@@ -56848,9 +56880,12 @@ items:
   current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
-    by reconcile).'
+  safe_default: Parked until Engineering Lead rebases; no merge over conflicts.
+  next_action: 'PARKED 2026-12-15 (Abhi''s Dec 15 5:36 PM CT call via PR Desk): pc#2893
+    through #2899 are confirmed as Abhi''s own PRs. #2894, #2896, #2897 and #2899
+    are parked: no merging over conflicts until Engineering Lead rebases them. Stage
+    3 takes no merge, close or approve action on them. | Prior: Stage 1: run guardrails
+    on newly ingested open PR (ingested 2026-12-15 by reconcile).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2894
   attempts:
@@ -56859,7 +56894,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-15T14:46:00Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/personal-config#2896@e910d60d36f95bf18542faee62cb10b5e4e6c1cc
   repository: abhimehro/personal-config
   pr: 2896
@@ -56880,9 +56915,12 @@ items:
   current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
-    by reconcile).'
+  safe_default: Parked until Engineering Lead rebases; no merge over conflicts.
+  next_action: 'PARKED 2026-12-15 (Abhi''s Dec 15 5:36 PM CT call via PR Desk): pc#2893
+    through #2899 are confirmed as Abhi''s own PRs. #2894, #2896, #2897 and #2899
+    are parked: no merging over conflicts until Engineering Lead rebases them. Stage
+    3 takes no merge, close or approve action on them. | Prior: Stage 1: run guardrails
+    on newly ingested open PR (ingested 2026-12-15 by reconcile).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2896
   attempts:
@@ -56891,7 +56929,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-15T14:46:00Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/personal-config#2897@76106fe1484d373903f91c540c80a0e07643f920
   repository: abhimehro/personal-config
   pr: 2897
@@ -56912,9 +56950,12 @@ items:
   current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-15
-    by reconcile).'
+  safe_default: Parked until Engineering Lead rebases; no merge over conflicts.
+  next_action: 'PARKED 2026-12-15 (Abhi''s Dec 15 5:36 PM CT call via PR Desk): pc#2893
+    through #2899 are confirmed as Abhi''s own PRs. #2894, #2896, #2897 and #2899
+    are parked: no merging over conflicts until Engineering Lead rebases them. Stage
+    3 takes no merge, close or approve action on them. | Prior: Stage 1: run guardrails
+    on newly ingested open PR (ingested 2026-12-15 by reconcile).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2897
   attempts:
@@ -56923,7 +56964,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-15T14:46:00Z'
+  updated_at_utc: '2026-12-15T23:54:07Z'
 - key: abhimehro/personal-config#2917@876a8861a5f02259704c28bd207cf4e00986dc3d
   repository: abhimehro/personal-config
   pr: 2917
@@ -56947,7 +56988,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2917 (Stage 2 run 20261215; consumes WI s2-20261210-personal-config-2669, recovers #2669). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2917 (Stage 2 run
+    20261215; consumes WI s2-20261210-personal-config-2669, recovers #2669). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative
+    (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2917
   - https://github.com/abhimehro/personal-config/pull/2669
@@ -56980,7 +57024,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2918 (Stage 2 run 20261215; consumes WI s2-20261210-personal-config-2529, recovers #2529). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2918 (Stage 2 run
+    20261215; consumes WI s2-20261210-personal-config-2529, recovers #2529). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative
+    (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2918
   - https://github.com/abhimehro/personal-config/pull/2529
@@ -100381,7 +100428,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2669 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2669 (attempt
+    1) after mandatory PR discussion review (description, commits, all comments/threads,
+    Snyk findings comment, current diff vs origin/main).'
 - event_id: evt-s2-20261215-personal-config-2669-h
   kind: HANDOFF
   item_key: abhimehro/personal-config#2669@91bb7daf9114363a2f29a3c0a328a58a671804c0
@@ -100400,7 +100449,20 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2669 consumed. Recovery PR #2917 (non-draft; base main bd750f0f, head 876a8861) carries #2669s OrderedDict failed-auth TTL eviction (move_to_end per failure, front eviction with early exit) plus AUTH_LOCK around FAILED_AUTH_ATTEMPTS. Resolves kilo findings: named AUTH_FAILURE_LIMIT/AUTH_LOCKOUT_WINDOW constants used for limit, window and Retry-After; single shared _record_auth_failure helper; thread-safety test asserts exactly 10 IPs x count 5 behind a barrier. Rate-limit semantics identical to main (5 / 60 s / same boundaries / 429 Retry-After 60); added stale-record count restart so out-of-order entries match the old full scan. Check-vs-record race (kilo Nov 1 WARNING) left unchanged on purpose (same as main; fixing it changes semantics) and documented. .jules journal excluded. Tests: tests/test_infuse_media_server.py 12 passed (main 6), thread test 8/8; mutation on stale guard fails new test; ruff format clean, ruff check identical to main; git diff --check clean. Snyk comment needed on #2917 head. Original #2669 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2669 consumed. Recovery PR
+    #2917 (non-draft; base main bd750f0f, head 876a8861) carries #2669s OrderedDict
+    failed-auth TTL eviction (move_to_end per failure, front eviction with early exit)
+    plus AUTH_LOCK around FAILED_AUTH_ATTEMPTS. Resolves kilo findings: named AUTH_FAILURE_LIMIT/AUTH_LOCKOUT_WINDOW
+    constants used for limit, window and Retry-After; single shared _record_auth_failure
+    helper; thread-safety test asserts exactly 10 IPs x count 5 behind a barrier.
+    Rate-limit semantics identical to main (5 / 60 s / same boundaries / 429 Retry-After
+    60); added stale-record count restart so out-of-order entries match the old full
+    scan. Check-vs-record race (kilo Nov 1 WARNING) left unchanged on purpose (same
+    as main; fixing it changes semantics) and documented. .jules journal excluded.
+    Tests: tests/test_infuse_media_server.py 12 passed (main 6), thread test 8/8;
+    mutation on stale guard fails new test; ruff format clean, ruff check identical
+    to main; git diff --check clean. Snyk comment needed on #2917 head. Original #2669
+    stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 - event_id: evt-s2-20261215-personal-config-2529-a
   kind: HANDOFF
   item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
@@ -100419,7 +100481,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2529 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261215: activate WI s2-20261210-personal-config-2529 (attempt
+    1) after mandatory PR discussion review (description, commits, all comments/threads,
+    Snyk findings comment, current diff vs origin/main).'
 - event_id: evt-s2-20261215-personal-config-2529-h
   kind: HANDOFF
   item_key: abhimehro/personal-config#2529@049805e1d5fe1c5b4a45db5c703ae48183db98f7
@@ -100438,7 +100502,15 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2529 consumed. Recovery PR #2918 (non-draft; base main bd750f0f, head 282199e3) carries #2529s six str.split(delim, 1) -> str.partition(delim) rewrites in scripts/pr_recap.py with identical results (every [1]/2-tuple site is guarded by an in/startswith check, so no reachable behaviour difference). kilo typo (evita) resolved by dropping the Bolt comments. .jules journal excluded. Tests: tests/test_pr_recap.py + tests/test_pr_recap_issue_filtering.py 88 passed, 87 subtests (= main); ruff format clean, ruff check identical to main; git diff --check clean. Snyk comment needed on #2918 head. Original #2529 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: WI s2-20261210-personal-config-2529 consumed. Recovery PR
+    #2918 (non-draft; base main bd750f0f, head 282199e3) carries #2529s six str.split(delim,
+    1) -> str.partition(delim) rewrites in scripts/pr_recap.py with identical results
+    (every [1]/2-tuple site is guarded by an in/startswith check, so no reachable
+    behaviour difference). kilo typo (evita) resolved by dropping the Bolt comments.
+    .jules journal excluded. Tests: tests/test_pr_recap.py + tests/test_pr_recap_issue_filtering.py
+    88 passed, 87 subtests (= main); ruff format clean, ruff check identical to main;
+    git diff --check clean. Snyk comment needed on #2918 head. Original #2529 stays
+    OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
