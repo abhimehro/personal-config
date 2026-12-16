@@ -192,7 +192,6 @@ _PERMISSION_KEY_RE = re.compile(
     r"security-events|statuses)\s*:"
 )
 _SHA40_RE = re.compile(r"[0-9a-f]{40}")
-_DIFF_FILE_RE = re.compile(r"^\+\+\+ b/(.+)$")
 # Added or removed code lines, not titles. Each pattern names an existing
 # taxonomy class so the hold stays inside the sensitive-path vocabulary.
 # security_configuration covers input validation/sanitization, which has no
@@ -336,14 +335,126 @@ def _evaluable(item: dict[str, Any]) -> bool:
     )
 
 
+def _strip_diff_path_tail(raw: str) -> str:
+    # Git may terminate +++/--- headers with a literal tab; strip before matching.
+    return raw.rstrip("\t\r")
+
+
+def _decode_git_c_style_quoted(quoted: str) -> str:
+    """Decode git's C-style quoted path (octal bytes and backslash escapes)."""
+    text = _strip_diff_path_tail(quoted)
+    if not (len(text) >= 2 and text[0] == '"' and text[-1] == '"'):
+        return text
+    inner = text[1:-1]
+    out = bytearray()
+    index = 0
+    while index < len(inner):
+        char = inner[index]
+        if char != "\\":
+            out.extend(char.encode("utf-8"))
+            index += 1
+            continue
+        index += 1
+        if index >= len(inner):
+            break
+        esc = inner[index]
+        if esc == "n":
+            out.append(0x0A)
+        elif esc == "t":
+            out.append(0x09)
+        elif esc == "r":
+            out.append(0x0D)
+        elif esc == '"':
+            out.append(0x22)
+        elif esc == "\\":
+            out.append(0x5C)
+        elif esc in "01234567":
+            oct_digits = esc
+            for _ in range(2):
+                if index + 1 < len(inner) and inner[index + 1] in "01234567":
+                    index += 1
+                    oct_digits += inner[index]
+                else:
+                    break
+            out.append(int(oct_digits, 8))
+        else:
+            out.extend(esc.encode("utf-8"))
+        index += 1
+    return out.decode("utf-8", errors="surrogateescape")
+
+
+def _canonical_repo_path(path: str) -> str:
+    return path.replace("\\", "/").lstrip("./")
+
+
+def _parse_diff_plus_path(line: str) -> str | None:
+    """Parse a unified-diff +++ header into a repo-relative path, or None."""
+    if not line.startswith("+++"):
+        return None
+    rest = _strip_diff_path_tail(line[4:].lstrip())
+    if not rest or rest.startswith("/dev/null"):
+        return None
+    if rest.startswith('"'):
+        decoded = _decode_git_c_style_quoted(rest)
+    elif rest.startswith("b/"):
+        decoded = rest[2:]
+    else:
+        return None
+    if decoded.startswith("b/"):
+        decoded = decoded[2:]
+    decoded = decoded.strip()
+    return _canonical_repo_path(decoded) if decoded else None
+
+
+def paths_from_name_only_z(data: bytes) -> list[str]:
+    """Parse NUL-separated paths from ``git diff --name-only -z`` output."""
+    return [
+        _canonical_repo_path(part.decode("utf-8", errors="surrogateescape"))
+        for part in data.split(b"\0")
+        if part
+    ]
+
+
+def _diff_paths_in_plus_headers(diff_text: str) -> set[str]:
+    paths: set[str] = set()
+    for raw in diff_text.splitlines():
+        parsed = _parse_diff_plus_path(raw)
+        if parsed:
+            paths.add(parsed)
+    return paths
+
+
+def _routine_pure_lockfile_paths(changed_paths: Sequence[str]) -> list[str]:
+    return [
+        _canonical_repo_path(path)
+        for path in changed_paths
+        if isinstance(path, str)
+        and _PURE_LOCKFILE_PATH_RE.search(path)
+        and _routine_lockfile_supported(path)
+    ]
+
+
+def _lockfile_paths_missing_from_diff(
+    changed_paths: Sequence[str] | None, diff_text: str
+) -> bool:
+    """Return True when a routine-eligible lockfile path has no diff hunk."""
+    if not changed_paths:
+        return False
+    diff_paths = _diff_paths_in_plus_headers(diff_text)
+    for path in _routine_pure_lockfile_paths(changed_paths):
+        if path not in diff_paths:
+            return True
+    return False
+
+
 def _changed_diff_lines(diff_text: str) -> list[tuple[str, str, str]]:
     """Return a list of (path, marker, text) for added and removed diff lines."""
     rows: list[tuple[str, str, str]] = []
     path = ""
     for raw in diff_text.splitlines():
-        file_match = _DIFF_FILE_RE.match(raw)
-        if file_match:
-            path = file_match.group(1)
+        parsed = _parse_diff_plus_path(raw)
+        if parsed is not None:
+            path = parsed
             continue
         if raw.startswith(("diff ", "--- ", "@@")):
             continue
@@ -431,9 +542,9 @@ def _diff_lines_by_file(diff_text: str) -> dict[str, list[tuple[str, str]]]:
     grouped: dict[str, list[tuple[str, str]]] = {}
     path = ""
     for raw in diff_text.splitlines():
-        file_match = _DIFF_FILE_RE.match(raw)
-        if file_match:
-            path = file_match.group(1)
+        parsed = _parse_diff_plus_path(raw)
+        if parsed is not None:
+            path = parsed
             continue
         if raw.startswith(("diff ", "@@")) or raw.startswith(("+++", "---")):
             continue
@@ -487,7 +598,7 @@ def _toml_style_lockfile_risks(lines: list[tuple[str, str]]) -> set[str]:
             risks.add("indeterminate")
             continue
         if not current_name:
-            risks.add("indeterminate")
+            risks.add("version_without_package")
             continue
         if prefix == "-":
             old_versions.setdefault(current_name, set()).add(parsed)
@@ -528,7 +639,7 @@ def _package_lock_json_risks(lines: list[tuple[str, str]]) -> set[str]:
             risks.add("indeterminate")
             continue
         if not current_key:
-            risks.add("indeterminate")
+            risks.add("version_without_package")
             continue
         if prefix == "-":
             old_versions.setdefault(current_key, set()).add(parsed)
@@ -556,17 +667,24 @@ def _lockfile_path_risks(path: str, lines: list[tuple[str, str]]) -> set[str]:
 
 
 def lockfile_diff_risks(
-    diff_text: str | None, title: str | None = None
+    diff_text: str | None,
+    title: str | None = None,
+    *,
+    changed_paths: Sequence[str] | None = None,
 ) -> set[str]:
     """Return substantive lockfile risks: major, net_new, advisory, indeterminate.
 
     Major and net-new are inferred from lockfile diff structure, not PR titles.
-    Unsupported pure-lockfile formats fail closed (indeterminate).
+    Unsupported pure-lockfile formats fail closed (indeterminate). When
+    ``changed_paths`` is provided, any routine-eligible lockfile listed there
+    but missing from parsed +++ headers also yields indeterminate (fail closed).
     """
     risks: set[str] = set()
     text = diff_text or ""
     if _GHSA_CVE_RE.search(text) or _GHSA_CVE_RE.search(title or ""):
         risks.add("advisory")
+    if _lockfile_paths_missing_from_diff(changed_paths, text):
+        risks.add("indeterminate")
     for path, lines in _diff_lines_by_file(text).items():
         if not _PURE_LOCKFILE_PATH_RE.search(path):
             continue
@@ -601,7 +719,9 @@ def lockfile_routine_eligible(
     if not _lockfile_lane_evidence_ready(evidence):
         return False
     assert evidence is not None  # narrowed by _lockfile_lane_evidence_ready
-    return not lockfile_diff_risks(evidence.diff_text, evidence.title)
+    return not lockfile_diff_risks(
+        evidence.diff_text, evidence.title, changed_paths=paths
+    )
 
 
 def resolved_bump(title: str | None, diff_text: str | None) -> str | None:
@@ -742,7 +862,9 @@ def dependabot_routine_eligible(
     bump = resolved_bump(evidence.title, evidence.diff_text)
     if bump not in {"minor", "patch"}:
         return False
-    if lockfiles and lockfile_diff_risks(evidence.diff_text, evidence.title):
+    if lockfiles and lockfile_diff_risks(
+        evidence.diff_text, evidence.title, changed_paths=paths
+    ):
         return False
     return not (
         workflows

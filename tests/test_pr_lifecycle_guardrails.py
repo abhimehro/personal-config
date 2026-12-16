@@ -580,10 +580,33 @@ class DependabotEligibilityTests(unittest.TestCase):
                 self.assertFalse(guardrails.dependabot_routine_eligible(item, evidence))
 
     def test_multiple_workflows_or_lockfiles_can_be_routine(self) -> None:
-        evidence = guardrails.GuardrailEvidence(**self.evidence_fields)
-        for paths in (
-            [".github/workflows/ci.yml", ".github/workflows/build.yaml"],
-            ["uv.lock", "pkg/poetry.lock"],
+        workflow_evidence = guardrails.GuardrailEvidence(**self.evidence_fields)
+        lock_evidence = guardrails.GuardrailEvidence(
+            **(
+                self.evidence_fields
+                | {
+                    "title": "Bump widgets from 1.2.3 to 1.2.4",
+                    "diff_text": (
+                        "+++ b/uv.lock\n"
+                        "@@\n"
+                        ' name = "widgets"\n'
+                        '-version = "1.2.3"\n'
+                        '+version = "1.2.4"\n'
+                        "+++ b/pkg/poetry.lock\n"
+                        "@@\n"
+                        ' name = "widgets"\n'
+                        '-version = "1.2.3"\n'
+                        '+version = "1.2.4"\n'
+                    ),
+                }
+            )
+        )
+        for paths, evidence in (
+            (
+                [".github/workflows/ci.yml", ".github/workflows/build.yaml"],
+                workflow_evidence,
+            ),
+            (["uv.lock", "pkg/poetry.lock"], lock_evidence),
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(
@@ -827,6 +850,95 @@ class DependabotAndDiffTests(unittest.TestCase):
             "chore: sync lock",
         )
         self.assertIn("major", risks)
+
+    def test_lockfile_space_path_quoted_header_is_routine(self) -> None:
+        item = _item(
+            changed_paths=["my dir/uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    'diff --git "a/my dir/uv.lock" "b/my dir/uv.lock"\n'
+                    '+++ "b/my dir/uv.lock"\t\n'
+                    "@@\n"
+                    ' name = "widgets"\n'
+                    '-version = "1.2.3"\n'
+                    '+version = "1.2.4"\n'
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("PASS_ROUTINE", patch["guardrail_outcome"])
+
+    def test_lockfile_non_ascii_quoted_header_is_routine(self) -> None:
+        item = _item(
+            changed_paths=["café/uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    'diff --git "a/caf\\303\\251/uv.lock" "b/caf\\303\\251/uv.lock"\n'
+                    '+++ "b/caf\\303\\251/uv.lock"\t\n'
+                    "@@\n"
+                    ' name = "widgets"\n'
+                    '-version = "1.0.0"\n'
+                    '+version = "1.0.1"\n'
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("PASS_ROUTINE", patch["guardrail_outcome"])
+
+    def test_unmatched_lockfile_in_changed_paths_stays_security(self) -> None:
+        item = _item(
+            changed_paths=["uv.lock"],
+            guardrail_outcome="REVIEW_SECURITY",
+            author={"login": "cursor-agent[bot]"},
+        )
+        patch = guardrails.evaluate_item(
+            item,
+            evidence=self._bot_lockfile_evidence(
+                diff_text=(
+                    "diff --git a/README.md b/README.md\n"
+                    "+++ b/README.md\n"
+                    "@@\n"
+                    "+docs only\n"
+                ),
+            ),
+        )
+        self.assertIsNotNone(patch)
+        assert patch is not None
+        self.assertEqual("REVIEW_SECURITY", patch["guardrail_outcome"])
+        risks = guardrails.lockfile_diff_risks(
+            (
+                "diff --git a/README.md b/README.md\n"
+                "+++ b/README.md\n"
+                "@@\n"
+                "+docs only\n"
+            ),
+            changed_paths=["uv.lock"],
+        )
+        self.assertIn("indeterminate", risks)
+
+    def test_lockfile_version_without_package_name_flags_clear_risk(self) -> None:
+        risks = guardrails.lockfile_diff_risks(
+            (
+                "diff --git a/uv.lock b/uv.lock\n"
+                "+++ b/uv.lock\n"
+                "@@\n"
+                '+version = "2.0.0"\n'
+            ),
+            changed_paths=["uv.lock"],
+        )
+        self.assertIn("version_without_package", risks)
 
     def test_package_lock_net_new_stays_security(self) -> None:
         item = _item(
