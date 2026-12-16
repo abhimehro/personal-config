@@ -141,26 +141,52 @@ class TestDynamicCIWorkflows(unittest.TestCase):
                 timeout=5,
             )
 
+    REPORTING_JOBS = (
+        ("security-scan", "codeql-pass", ("codeql-analysis",)),
+        ("mac-audit", "audit-pass", ("audit", "shellcheck")),
+    )
+    ACCEPTED_STATUSES = ("success", "skipped")
+    REJECTED_STATUSES = ("failure", "cancelled", "")
+
+    def assert_report_returns(self, job, results, returncode):
+        result = self.run_report(job, results)
+        self.assertEqual(result.returncode, returncode, result.stderr)
+
+    def assert_reporting_job_wiring(self, job, dependencies):
+        self.assertCountEqual(job["needs"], dependencies)
+        self.assertEqual(expression(job["if"]), "!cancelled()")
+
+    def assert_reporting_job_accepts_statuses(self, job, dependencies):
+        for status in self.ACCEPTED_STATUSES:
+            self.assert_report_returns(job, dict.fromkeys(dependencies, status), 0)
+
+    def assert_reporting_job_rejects_status(self, job, dependencies, dependency, status):
+        results = dict.fromkeys(dependencies, "skipped")
+        results[dependency] = status
+        self.assert_report_returns(job, results, 1)
+
+    def assert_reporting_job_rejects_bad_dependencies(self, job, dependencies, dependency):
+        for status in self.REJECTED_STATUSES:
+            self.assert_reporting_job_rejects_status(
+                job, dependencies, dependency, status
+            )
+
+    def assert_reporting_job_rejects_each_dependency(self, job, dependencies):
+        for dependency in dependencies:
+            self.assert_reporting_job_rejects_bad_dependencies(
+                job, dependencies, dependency
+            )
+
+    def assert_reporting_job_behavior(self, workflow, job_id, dependencies):
+        job = self.jobs[workflow][job_id]
+        self.assert_reporting_job_wiring(job, dependencies)
+        self.assert_reporting_job_accepts_statuses(job, dependencies)
+        self.assert_reporting_job_rejects_each_dependency(job, dependencies)
+
     def test_matrix_checks_accept_skips_but_reject_any_bad_dependency(self):
-        for workflow, job_id, dependencies in (
-            ("security-scan", "codeql-pass", ("codeql-analysis",)),
-            ("mac-audit", "audit-pass", ("audit", "shellcheck")),
-        ):
-            job = self.jobs[workflow][job_id]
+        for workflow, job_id, dependencies in self.REPORTING_JOBS:
             with self.subTest(workflow=workflow, job=job_id):
-                self.assertCountEqual(job["needs"], dependencies)
-                self.assertEqual(expression(job["if"]), "!cancelled()")
-            for status in ("success", "skipped"):
-                with self.subTest(job=job_id, all_dependencies=status):
-                    result = self.run_report(job, dict.fromkeys(dependencies, status))
-                    self.assertEqual(result.returncode, 0, result.stderr)
-            for dependency in dependencies:
-                for status in ("failure", "cancelled", ""):
-                    with self.subTest(job=job_id, dependency=dependency, status=status):
-                        results = dict.fromkeys(dependencies, "skipped")
-                        results[dependency] = status
-                        result = self.run_report(job, results)
-                        self.assertEqual(result.returncode, 1, result.stderr)
+                self.assert_reporting_job_behavior(workflow, job_id, dependencies)
 
     def test_security_summary_flags_each_failed_or_cancelled_scan(self):
         job = self.jobs["security-scan"]["summary"]
