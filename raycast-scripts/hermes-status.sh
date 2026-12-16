@@ -22,7 +22,7 @@ fi
 # The listener lives on a grandchild process, so walk the launchd job's whole tree
 pids=()
 if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
-	root="$(launchctl print "gui/$uid/$label" | sed -nE 's/^	pid = ([0-9]+)$/\1/p')"
+	root="$(launchctl print "gui/$uid/$label" 2>/dev/null | sed -nE 's/^	pid = ([0-9]+)$/\1/p')" || root=""
 	if [[ -n $root ]]; then
 		pids+=("$root")
 		while read -r child; do
@@ -35,7 +35,7 @@ if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
 	fi
 fi
 
-if ((${#pids[@]} > 0)); then
+if [[ -n ${pids[0]:-} ]]; then
 	joined="$(
 		IFS=,
 		echo "${pids[*]}"

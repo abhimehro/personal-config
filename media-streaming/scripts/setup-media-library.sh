@@ -23,7 +23,9 @@ echo
 
 # Function to check if remote exists
 check_remote() {
-	rclone listremotes | grep -q "^$1:$"
+	local remotes
+	remotes=$(rclone listremotes) || return $?
+	grep -Fxq -- "$1:" <<<"$remotes"
 }
 
 # Function to setup Google Drive

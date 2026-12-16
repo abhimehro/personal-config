@@ -100,9 +100,9 @@ for raw_name in "${SECRET_NAMES[@]}"; do
 
 		# Handle binary vs text files differently
 		if [ "${BINARY_FILES[$FILE]:-}" = "1" ]; then
-			# For binary files, check if secret exists in the diff (added content only)
+			# Force a patch for binary files so added bytes reach the scanner.
 			# No line number or pragma support for binary files
-			if git diff "${DIFF_ARGS[@]}" -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -v '^+++ [ab/]' | grep -qaFi -e "$SECRET_VALUE"; then
+			if git diff "${DIFF_ARGS[@]}" --text -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -av '^+++ [ab/]' | grep -aFi -e "$SECRET_VALUE" >/dev/null; then
 				FOUND_ANY=1
 				FINDINGS="$FINDINGS
   Secret:  $SECRET_NAME

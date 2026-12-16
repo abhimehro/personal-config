@@ -159,14 +159,24 @@ EOF
 }
 
 _uninstall_launchagent() {
-	/bin/launchctl bootout gui/$UID "$AGENT_PLIST" 2>/dev/null
-	/bin/rm 2>/dev/null "$AGENT_PLIST"
+	local error status
+	# Target the loaded service by label, even if its plist is already gone.
+	error=$(/bin/launchctl bootout "gui/$UID/$SELF.agent" 2>&1) || {
+		status=$?
+		# ESRCH means there was no loaded service to remove.
+		if ((status != 3)); then
+			printf '%s\n' "$error" >&2
+			return "$status"
+		fi
+	}
+	/bin/rm -f -- "$AGENT_PLIST" || return $?
 	echo "uninstalled $SELF LaunchAgent"
 }
 
 _install_launchagent() {
-	_uninstall_launchagent &>/dev/null
-	read -r FDA_TEST < <(
+	_uninstall_launchagent >/dev/null
+	local FDA_TEST
+	if ! read -r FDA_TEST < <(
 		/usr/bin/sqlite3 "$TCC_DB" <<-EOS
 			SELECT COUNT(client)
 			FROM access
@@ -175,8 +185,7 @@ _install_launchagent() {
 				service = 'kTCCServiceSystemPolicyAllFiles' AND
 				auth_value = 2
 		EOS
-	)
-	if ((FDA_TEST == 0)); then
+	) || ((FDA_TEST == 0)); then
 		/bin/cat <<-EOF >&2
 			┌──────────────────────────────────────────────────────────────────────────────────────┐
 			│  For the LaunchAgent to work properly, you must grant Full Disk Access to /bin/bash  │
@@ -217,7 +226,7 @@ _install_launchagent() {
 		</dict>
 		</plist>
 	EOF
-	/bin/chmod 644 "$PLIST"
+	/bin/chmod 644 "$AGENT_PLIST"
 	if /bin/launchctl bootstrap gui/$UID "$AGENT_PLIST"; then
 		echo "installed $SELF LaunchAgent"
 	fi
@@ -298,8 +307,7 @@ case ${1:-} in
 	;;
 esac
 
-[[ -e $PLIST ]] || _create_plist
-if ! /usr/bin/touch "$PLIST" 2>/dev/null; then
+if { [[ ! -e $PLIST ]] && ! _create_plist; } || ! /usr/bin/touch "$PLIST" 2>/dev/null; then
 	if [[ -n ${__CFBundleIdentifier:-} ]]; then
 		TERMINAL_NAME=$(_bundleid_to_name "$__CFBundleIdentifier")
 	fi

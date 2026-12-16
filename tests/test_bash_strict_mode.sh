@@ -44,6 +44,8 @@ set_flag() {
 	local sign="$2"
 	local value=0
 	if [[ $sign == "+" ]]; then
+		# A conditional command may not run, so it cannot establish strict mode.
+		((allow_enable)) || return 0
 		value=1
 	fi
 	case "$name" in
@@ -89,15 +91,13 @@ apply_set_line() {
 	local n=0
 	local token=""
 	local cluster_rc=0
-	# Drop a trailing comment. Strict-mode lines do not quote '#'.
-	line="${line%%#*}"
 	read -r -a tokens <<<"$line"
 	n=${#tokens[@]}
 	i=1
 	while ((i < n)); do
 		token="${tokens[$i]}"
 		case "$token" in
-		--)
+		-- | - | +)
 			break
 			;;
 		-o)
@@ -124,7 +124,7 @@ apply_set_line() {
 				apply_o_flag "-" "${tokens[$i]:-}"
 			fi
 			;;
-		*) ;;
+		*) break ;;
 		esac
 		i=$((i + 1))
 	done
@@ -137,11 +137,46 @@ is_function_def() {
 	return 1
 }
 
+apply_preamble_command() {
+	local command="$1" allow_enable="$2"
+	command="${command#"${command%%[![:space:]]*}"}"
+	if is_function_def "$command"; then
+		return 1
+	fi
+	if (( ! ${3:-0} )) && [[ $command =~ ^set([[:space:]]|$) ]]; then
+		apply_set_line "$command"
+	fi
+}
+
+# Heredoc words undergo quote removal without expansion.
+unquote_heredoc() {
+	local word="$1" quote="" char="" out=""
+	while [[ -n $word ]]; do
+		char="${word:0:1}"
+		word="${word:1}"
+		if [[ $char == "$quote" ]]; then
+			quote=""
+		elif [[ -z $quote && ( $char == "'" || $char == '"' ) ]]; then
+			quote="$char"
+		elif [[ $char == '\' && ( -z $quote || ( $quote == '"' && $word == [\\\"\$\`]* ) ) ]]; then
+			out+="${word:0:1}"
+			word="${word:1}"
+		else
+			out+="$char"
+		fi
+	done
+	printf '%s' "$out"
+}
+
 file_is_strict() {
 	local path="$1"
-	local n=0
-	local line=""
-	local trimmed=""
+	local n=0 line="" rest="" command="" quote="" char=""
+	local heredoc_index=0 operator target fd matched continued="" trailing
+	local parens=0 arithmetic_at=-1 may_enable=1 in_pipeline=0
+	local -a heredocs=() strip_tabs=() quoted=()
+	# A redirection target can concatenate ordinary, quoted and escaped pieces.
+	local part_re="[^[:space:];&|<>()'\"\\\\]|'[^']*'|\"([^\"\\\\]|\\\\.)*\"|\\\\."
+	local redir_re="^(<<<|<<-|<<|&>>|&>|>>|<>|>&|<&|>\\||[<>])[[:blank:]]*(($part_re)+)"
 	errexit=0
 	nounset=0
 	pipefail=0
@@ -151,15 +186,124 @@ file_is_strict() {
 			break
 		fi
 		line="${line%$'\r'}"
-		trimmed="${line#"${line%%[![:space:]]*}"}"
-		if [[ -z $trimmed || $trimmed == "#"* ]]; then
+		if [[ ${heredocs[heredoc_index]+x} && -z $quote ]]; then
+			if (( ! quoted[heredoc_index] )); then
+				line="$continued$line"
+				continued=""
+				trailing="${line##*[!\\]}"
+				if ((${#trailing} % 2)); then
+					continued="${line%\\}"
+					continue
+				fi
+			fi
+			if [[ ${strip_tabs[heredoc_index]} == "-" ]]; then
+				while [[ $line == $'\t'* ]]; do line="${line#$'\t'}"; done
+			fi
+			if [[ $line == "${heredocs[heredoc_index]}" ]]; then
+				heredoc_index=$((heredoc_index + 1))
+			fi
 			continue
 		fi
-		if is_function_def "$trimmed"; then
-			break
-		fi
-		if [[ $trimmed =~ ^set([[:space:]]|$) ]]; then
-			apply_set_line "$trimmed"
+
+		# Split simple preamble commands without executing any script text.
+		# Keep separators in quotes, groups and redirections intact.
+		rest="$line"
+		while [[ -n $rest ]]; do
+			char="${rest:0:1}"
+			if [[ $char == '\' && $quote != "'" ]]; then
+				if [[ $rest == '\' ]]; then
+					continue 2
+				fi
+				command+="${rest:0:2}"
+				rest="${rest:2}"
+				continue
+			elif [[ -n $quote ]]; then
+				[[ $char == "$quote" ]] && quote=""
+			else
+				case "$rest" in
+				\'* | \"* | \`*) quote="$char" ;;
+				'#'*)
+					if [[ -z $command || $command == *[[:space:]] ]]; then break; fi
+					;;
+				'(('*)
+					if ((arithmetic_at < 0)); then arithmetic_at=$parens; fi
+					parens=$((parens + 2))
+					command+='(('
+					rest="${rest:2}"
+					continue
+					;;
+				'('*)
+					parens=$((parens + 1))
+					;;
+				')'*)
+					if ((parens > 0)); then
+						parens=$((parens - 1))
+						if ((parens == arithmetic_at)); then arithmetic_at=-1; fi
+					fi
+					;;
+				'<'* | '>'* | '&>'*)
+					if ((arithmetic_at < 0)) && [[ $rest =~ $redir_re ]]; then
+						matched="${BASH_REMATCH[0]}"
+						operator="${BASH_REMATCH[1]}"
+						target="${BASH_REMATCH[2]}"
+						if [[ $operator == '<<' || $operator == '<<-' ]]; then
+							strip_tabs+=("${operator#<<}")
+							heredocs+=("$(unquote_heredoc "$target")")
+							if [[ $target == "${heredocs[-1]}" ]]; then quoted+=(0); else quoted+=(1); fi
+						fi
+						fd="${command##*[[:space:]]}"
+						if [[ $operator != '&'* && $fd =~ ^[0-9]+$ ]]; then
+							command="${command%"$fd"}"
+						fi
+						command+=" "
+						rest="${rest:${#matched}}"
+						continue
+					fi
+					;;
+				';'* | '&'* | '|'*)
+					if ((parens == 0)); then
+						case "$rest" in
+						'||'* | '&&'*)
+							apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break 2
+							in_pipeline=0
+							may_enable=0
+							rest="${rest:2}"
+							;;
+						'|'*)
+							apply_preamble_command "$command" "$may_enable" 1 || break 2
+							in_pipeline=1
+							if [[ $rest == '|&'* ]]; then rest="${rest:1}"; fi
+							rest="${rest:1}"
+							;;
+						'&'*)
+							apply_preamble_command "$command" "$may_enable" 1 || break 2
+							in_pipeline=0
+							may_enable=1
+							rest="${rest:1}"
+							;;
+						*)
+							apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break 2
+							in_pipeline=0
+							may_enable=1
+							rest="${rest:1}"
+							;;
+						esac
+						command=""
+						continue
+					fi
+					;;
+				esac
+			fi
+			command+="$char"
+			rest="${rest:1}"
+		done
+		if [[ -z $quote ]] && ((parens == 0)); then
+			if [[ $command == *[![:space:]]* ]]; then
+				apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break
+				in_pipeline=0
+				may_enable=1
+			fi
+			command=""
 		fi
 	done <"$path"
 	[[ $errexit -eq 1 && $nounset -eq 1 && $pipefail -eq 1 ]]
@@ -256,6 +400,118 @@ EOF
 #!/bin/bash
 set -Euo pipefail
 EOF
+	cat >"${tmp}/terminator" <<'EOF'
+#!/bin/bash
+set -euo pipefail; :
+EOF
+	cat >"${tmp}/operands" <<'EOF'
+#!/bin/bash
+set -euo pipefail; set operand +u; set -- +u
+EOF
+	cat >"${tmp}/invalid-option" <<'EOF'
+#!/bin/bash
+set -euo pipefail-extra; :
+EOF
+	cat >"${tmp}/heredocs" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cat <<'ONE' <<-\TWO
+set +e
+ONE
+	set +o pipefail
+	TWO
+echo 'text; set +e' # ; set +u
+cat <<< 'set +u'
+EOF
+	cat >"${tmp}/heredoc-only" <<'EOF'
+#!/bin/bash
+cat <<EOF_BODY
+set -euo pipefail
+EOF_BODY
+EOF
+	cat >"${tmp}/after-heredoc" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cat <<EOF_BODY
+some text
+EOF_BODY
+set +u
+EOF
+	cat >"${tmp}/subshell" <<'EOF'
+#!/bin/bash
+value=$(printf text; set -euo pipefail; :)
+EOF
+	cat >"${tmp}/arithmetic" <<'EOF'
+#!/bin/bash
+value=$((1 << 2))
+set -euo pipefail
+EOF
+	cat >"${tmp}/redirection" <<'EOF'
+#!/bin/bash
+set 2>/dev/null > "/tmp/out file" -euo pipefail
+EOF
+	cat >"${tmp}/literal-delimiter" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cat <<'E"OF'
+set -u
+E"OF
+set +u
+EOF
+	cat >"${tmp}/conditional" <<'EOF'
+#!/bin/bash
+false &&
+	set -euo pipefail
+true || set -euo pipefail
+: | set -euo pipefail
+EOF
+	cat >"${tmp}/continued-heredoc" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cat <<DOC
+DO\
+C
+set +u
+EOF
+	cat >"${tmp}/quoted-continuation" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cat <<'DOC'
+DO\
+C
+set +u
+DOC
+EOF
+	cat >"${tmp}/pipeline-options" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+set +u | cat
+: | set +o pipefail
+set +e &
+EOF
+	local disable
+	for disable in '+e' '+u' '+o pipefail'; do
+		printf '#!/bin/bash\nset -euo pipefail; : && set %s\n' "$disable" >"${tmp}/cleared-inline"
+		if file_is_strict "${tmp}/cleared-inline"; then fail "inline set $disable was ignored"; else pass "inline set $disable"; fi
+	done
+	if file_is_strict "${tmp}/terminator"; then pass "command terminator"; else fail "command terminator"; fi
+	if file_is_strict "${tmp}/operands"; then pass "stop at operands"; else fail "operands parsed as options"; fi
+	if file_is_strict "${tmp}/invalid-option"; then fail "invalid option name accepted"; else pass "invalid option name rejected"; fi
+	if file_is_strict "${tmp}/heredocs"; then pass "heredoc bodies ignored"; else fail "heredoc body affects options"; fi
+	if file_is_strict "${tmp}/heredoc-only"; then fail "heredoc body enables strict mode"; else pass "heredoc body cannot enable strict mode"; fi
+	if file_is_strict "${tmp}/after-heredoc"; then fail "set after heredoc ignored"; else pass "set after heredoc"; fi
+
+	if file_is_strict "${tmp}/subshell"; then fail "subshell set enabled strict mode"; else pass "subshell set ignored"; fi
+	if file_is_strict "${tmp}/arithmetic"; then pass "shift is not a heredoc"; else fail "shift treated as heredoc"; fi
+
+	if file_is_strict "${tmp}/redirection"; then pass "redirections are not operands"; else fail "redirection hid set options"; fi
+	if file_is_strict "${tmp}/literal-delimiter"; then fail "literal heredoc delimiter not recognized"; else pass "literal heredoc delimiter recognized"; fi
+	if file_is_strict "${tmp}/conditional"; then fail "conditional set enabled strict mode"; else pass "conditional set cannot establish strict mode"; fi
+
+	if file_is_strict "${tmp}/continued-heredoc"; then fail "continued delimiter was missed"; else pass "unquoted heredoc continuation"; fi
+	if file_is_strict "${tmp}/quoted-continuation"; then pass "quoted heredoc stays literal"; else fail "quoted heredoc lines were joined"; fi
+	if file_is_strict "${tmp}/pipeline-options"; then pass "subshell option changes stay local"; else fail "subshell set cleared parent flags"; fi
+
 	# 81st physical line is past the preamble window.
 	{
 		echo '#!/bin/bash'

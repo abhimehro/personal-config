@@ -75,7 +75,7 @@ fi
 # 6. Check VPN connection (optional)
 echo -e "${YELLOW}[6/6]${NC} Checking VPN status..."
 # Try to detect Windscribe VPN interface
-if ifconfig | grep -q "utun"; then
+if ifconfig | grep "^utun" >/dev/null; then
 	echo -e "  ${GREEN}✓${NC} VPN tunnel interface detected"
 else
 	echo -e "  ${YELLOW}⚠${NC} No VPN tunnel detected - Windscribe may not be connected"

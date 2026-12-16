@@ -18,7 +18,7 @@
 set -euo pipefail
 
 LOG="${HOME:?HOME is required}/Public/Scripts/controld_monitor.log"
-mkdir -p "$(dirname "$LOG")"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
 
 # Function to get all active network services dynamically
 # Uses the same pattern as scripts/lib/network-utils.sh
@@ -34,7 +34,7 @@ set_dns_all_interfaces() {
 	services="$(get_network_services || true)"
 
 	if [[ -z $services ]]; then
-		echo "$(date): No network services found" >>"$LOG"
+		echo "$(date): No network services found" 2>/dev/null >>"$LOG" || true
 		return 1
 	fi
 
@@ -54,7 +54,7 @@ check_and_recover() {
 	# Foreign :53 (Colima limactl) — do not restart thrash; leave DHCP.
 	if command -v lsof >/dev/null 2>&1; then
 		if lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk 'NR>1 && $1 !~ /ctrld/ {found=1} END{exit !found}'; then
-			echo "$(date): foreign :53 holder present — skipping ctrld restart (free port first)" >>"$LOG"
+			echo "$(date): foreign :53 holder present — skipping ctrld restart (free port first)" 2>/dev/null >>"$LOG" || true
 			return 0
 		fi
 	fi
@@ -63,7 +63,7 @@ check_and_recover() {
 		return 0
 	fi
 
-	echo "$(date): ctrld unresponsive after network event — falling back to DHCP" >>"$LOG"
+	echo "$(date): ctrld unresponsive after network event — falling back to DHCP" 2>/dev/null >>"$LOG" || true
 	set_dns_all_interfaces "Empty" || true
 	sudo dscacheutil -flushcache 2>/dev/null || true
 	sudo killall -HUP mDNSResponder 2>/dev/null || true
@@ -71,10 +71,10 @@ check_and_recover() {
 	sudo ctrld service restart >/dev/null 2>&1 || true
 	sleep 5
 	if dig +time=3 +tries=1 @127.0.0.1 verify.controld.com &>/dev/null; then
-		echo "$(date): ctrld recovered — re-enforcing 127.0.0.1 DNS" >>"$LOG"
+		echo "$(date): ctrld recovered — re-enforcing 127.0.0.1 DNS" 2>/dev/null >>"$LOG" || true
 		set_dns_all_interfaces "127.0.0.1" || true
 	else
-		echo "$(date): ctrld failed to recover — DHCP DNS remains active" >>"$LOG"
+		echo "$(date): ctrld failed to recover — DHCP DNS remains active" 2>/dev/null >>"$LOG" || true
 	fi
 }
 

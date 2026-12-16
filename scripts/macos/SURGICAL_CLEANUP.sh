@@ -278,8 +278,9 @@ verify_cleanup() {
 			find_args+=("-name" "${REMOVE_PATTERNS[$i]}")
 		done
 
-		# Print matches and exit early by piping to grep -q which stops after the first match
-		if find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print 2>/dev/null | grep -q .; then
+		# Let find finish before checking whether it printed any matches.
+		local matches
+		if matches=$(find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print 2>/dev/null) && [[ -n $matches ]]; then
 			remaining_junk=$((remaining_junk + 1))
 		fi
 	fi
