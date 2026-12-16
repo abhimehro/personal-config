@@ -10,6 +10,8 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
+set -euo pipefail
+
 # UX Additions
 trap 'echo -e "\n👋 Cleanup cancelled by user. Goodbye!${NC}"; exit 130' SIGINT
 
@@ -132,7 +134,7 @@ show_cleanup_preview() {
 				local size
 				size=$(du -sh "$file" 2>/dev/null | cut -f1 || echo "0B")
 				echo "🗑️  $file ($size)"
-				((count++))
+				count=$((count + 1))
 			fi
 		done < <(find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print0 2>/dev/null)
 	fi
@@ -177,7 +179,7 @@ perform_surgical_removal() {
 			if [ -e "$file" ]; then
 				print_status "Removing: ${file##*/}"
 				rm -rf "$file" 2>/dev/null || true
-				((removed_count++))
+				removed_count=$((removed_count + 1))
 			fi
 		done < <(find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print0 2>/dev/null)
 	fi
@@ -278,7 +280,7 @@ verify_cleanup() {
 
 		# Print matches and exit early by piping to grep -q which stops after the first match
 		if find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print 2>/dev/null | grep -q .; then
-			((remaining_junk++))
+			remaining_junk=$((remaining_junk + 1))
 		fi
 	fi
 
@@ -304,7 +306,7 @@ main() {
 	show_cleanup_preview
 
 	echo
-	read -r -p "Continue with surgical cleanup? (y/N): " confirm
+	read -r -p "Continue with surgical cleanup? (y/N): " confirm || confirm=N
 	confirm=${confirm:-N}
 	if [[ $confirm != [yY] ]]; then
 		echo "Cleanup cancelled."

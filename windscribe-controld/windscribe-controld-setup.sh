@@ -2,7 +2,7 @@
 # Windscribe + Control D DNS Setup Script
 # This script handles the proper sequence of VPN connection and DNS configuration
 
-set -e
+set -euo pipefail
 
 echo "🔧 Windscribe + Control D DNS Setup"
 echo "===================================="
@@ -47,7 +47,8 @@ check_actual_dns_usage() {
 	echo "🔍 Checking actual DNS usage..."
 
 	# Check if 127.0.0.1 appears in resolver #1 (not just resolver #2)
-	resolver1_dns=$(scutil --dns | grep -A5 "resolver #1" | grep "nameserver" | head -1)
+	# head -1 closes the pipe; a missing nameserver line is the "not using Control D" result.
+	resolver1_dns=$(scutil --dns | grep -A5 "resolver #1" | grep "nameserver" | head -1 || true)
 
 	if echo "$resolver1_dns" | grep -qF "127.0.0.1"; then
 		echo "✅ System is using Control D (127.0.0.1)"
@@ -76,7 +77,7 @@ if check_windscribe_connected; then
 		echo "🎉 SUCCESS! Windscribe VPN + Control D DNS is working!"
 		echo ""
 		echo "📊 Current DNS configuration:"
-		scutil --dns | head -10
+		scutil --dns | head -10 || true
 	else
 		echo "❌ Setup verification failed"
 		echo "Please configure Windscribe to use Custom DNS: *********"

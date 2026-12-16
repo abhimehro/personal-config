@@ -8,10 +8,10 @@
 #
 # Keep this file in sync with the hook Cursor injects so fixes are reviewable in git.
 
-set -e
+set -euo pipefail
 
-# Exit early if no secrets are configured
-if [ -z "$CLOUD_AGENT_INJECTED_SECRET_NAMES" ]; then
+# Exit early if no secrets are configured. An unset list is "nothing to scan", not an error.
+if [ -z "${CLOUD_AGENT_INJECTED_SECRET_NAMES:-}" ]; then
 	exit 0
 fi
 
@@ -73,7 +73,7 @@ FOUND_ANY=0
 FINDINGS=""
 
 # Split secret names by comma and process each
-IFS=',' read -ra SECRET_NAMES <<<"$CLOUD_AGENT_INJECTED_SECRET_NAMES"
+IFS=',' read -ra SECRET_NAMES <<<"${CLOUD_AGENT_INJECTED_SECRET_NAMES:-}"
 
 for raw_name in "${SECRET_NAMES[@]}"; do
 	# NOTE: Comma-split entries may include leading/trailing whitespace; trim so
@@ -99,7 +99,7 @@ for raw_name in "${SECRET_NAMES[@]}"; do
 		fi
 
 		# Handle binary vs text files differently
-		if [ "${BINARY_FILES[$FILE]}" = "1" ]; then
+		if [ "${BINARY_FILES[$FILE]:-}" = "1" ]; then
 			# For binary files, check if secret exists in the diff (added content only)
 			# No line number or pragma support for binary files
 			if git diff "${DIFF_ARGS[@]}" -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -v '^+++ [ab/]' | grep -qaFi -e "$SECRET_VALUE"; then
@@ -128,7 +128,7 @@ for raw_name in "${SECRET_NAMES[@]}"; do
                 print line ":" substr($0, 2)
                 line++
               }
-            ' | grep -v "pragma: allowlist secret" | grep -Fi -m1 -e "$SECRET_VALUE" | cut -d: -f1)
+            ' | grep -v "pragma: allowlist secret" | grep -Fi -m1 -e "$SECRET_VALUE" | cut -d: -f1 || true)
 
 			if [ -n "$MATCH_LINE" ]; then
 				FOUND_ANY=1

@@ -7,13 +7,14 @@
 # @raycast.description Show launchd state, PIDs, and listening ports of the Hermes gateway
 # @raycast.author Abhi Mehrotra
 
-set -uo pipefail
+set -euo pipefail
 
 label="ai.hermes.gateway"
 uid="$(id -u)"
 
 if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
-	launchctl print "gui/$uid/$label" | grep -E '^	(state|pid|runs) ='
+	# No matching keys is a normal unloaded-looking print, not a failed status check.
+	launchctl print "gui/$uid/$label" | grep -E '^	(state|pid|runs) =' || true
 else
 	echo "launchd: not loaded (booted out or disabled)"
 fi
@@ -41,7 +42,7 @@ if ((${#pids[@]} > 0)); then
 	)"
 	echo "gateway: PID ${joined//,/,	}" | tr '\t' ' '
 	echo "listening on:"
-	lsof -nP -a -p "$joined" -iTCP -sTCP:LISTEN 2>/dev/null | awk '/LISTEN/ {print "  " $9}' | sort -u
+	lsof -nP -a -p "$joined" -iTCP -sTCP:LISTEN 2>/dev/null | awk '/LISTEN/ {print "  " $9}' | sort -u || true
 else
 	echo "process: not running"
 fi

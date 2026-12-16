@@ -3,6 +3,8 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
+set -euo pipefail
+
 # UX Additions
 trap 'echo -e "\n👋 Setup cancelled by user. Goodbye!"; exit 130' SIGINT
 
@@ -40,7 +42,7 @@ setup_gdrive() {
 				return 0
 			else
 				echo "❌ Reconnection failed, will delete and recreate"
-				rclone config delete gdrive
+				rclone config delete gdrive || true
 				echo "✅ Old remote deleted"
 			fi
 		fi
@@ -61,7 +63,7 @@ setup_gdrive() {
 	echo "10. Team drive: choose 'n' (unless needed)"
 	echo "11. Save with 'y'"
 	echo
-	read -r -p "Press Enter to start Google Drive setup..."
+	read -r -p "Press Enter to start Google Drive setup..." || true
 
 	rclone config
 }
@@ -86,7 +88,7 @@ setup_onedrive() {
 	echo "7. Choose account type (personal/business)"
 	echo "8. Save with 'y'"
 	echo
-	read -r -p "Press Enter to start OneDrive setup..."
+	read -r -p "Press Enter to start OneDrive setup..." || true
 
 	rclone config
 }
@@ -98,13 +100,13 @@ create_folders() {
 	for remote in gdrive onedrive; do
 		if check_remote "$remote"; then
 			echo "Creating folders on $remote..."
-			rclone mkdir "$remote:Media" 2>/dev/null
-			rclone mkdir "$remote:Media/Movies" 2>/dev/null
-			rclone mkdir "$remote:Media/TV Shows" 2>/dev/null
-			rclone mkdir "$remote:Media/Documentaries" 2>/dev/null
-			rclone mkdir "$remote:Media/Kids" 2>/dev/null
-			rclone mkdir "$remote:Media/Music" 2>/dev/null
-			rclone mkdir "$remote:Media/4K" 2>/dev/null
+			rclone mkdir "$remote:Media" 2>/dev/null || true
+			rclone mkdir "$remote:Media/Movies" 2>/dev/null || true
+			rclone mkdir "$remote:Media/TV Shows" 2>/dev/null || true
+			rclone mkdir "$remote:Media/Documentaries" 2>/dev/null || true
+			rclone mkdir "$remote:Media/Kids" 2>/dev/null || true
+			rclone mkdir "$remote:Media/Music" 2>/dev/null || true
+			rclone mkdir "$remote:Media/4K" 2>/dev/null || true
 			echo "✅ Folders created on $remote"
 		fi
 	done
@@ -123,12 +125,12 @@ create_union() {
 	# Verify Media folders exist
 	echo "Checking Media folders..."
 	if ! rclone lsd gdrive:Media &>/dev/null; then
-		warn "gdrive:Media folder not found, creating..."
+		warn "gdrive:Media folder not found, creating..." || true
 		rclone mkdir gdrive:Media
 	fi
 
 	if ! rclone lsd onedrive:Media &>/dev/null; then
-		warn "onedrive:Media folder not found, creating..."
+		warn "onedrive:Media folder not found, creating..." || true
 		rclone mkdir onedrive:Media
 	fi
 
@@ -139,8 +141,8 @@ create_union() {
 			echo "✅ Union remote is working"
 			return 0
 		else
-			warn "Union remote exists but not working, will recreate..."
-			rclone config delete media
+			warn "Union remote exists but not working, will recreate..." || true
+			rclone config delete media || true
 		fi
 	fi
 
@@ -160,7 +162,7 @@ create_union() {
 	echo "7. Search policy: ff (or press Enter for default)"
 	echo "8. Save with 'y'"
 	echo
-	read -r -p "Press Enter to create union remote..."
+	read -r -p "Press Enter to create union remote..." || true
 
 	rclone config
 
@@ -183,7 +185,7 @@ create_union() {
 # Function to get local IP
 get_local_ip() {
 	local ip
-	ip=$(ipconfig getifaddr en0 2>/dev/null)
+	ip=$(ipconfig getifaddr en0 2>/dev/null || true)
 	if [[ -z $ip ]]; then
 		ip="localhost"
 	fi
@@ -218,20 +220,22 @@ echo "• Create a unified 'media' remote"
 echo "• Set up WebDAV server for Infuse"
 echo
 
-read -r -p "Continue? (y/n): "
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+read -r -p "Continue? (y/n): " || true
+if [[ ! ${REPLY:-} =~ ^[Yy]$ ]]; then
 	echo "Setup cancelled."
 	exit 1
 fi
 
 # Run setup steps
-setup_gdrive
+# A cancelled interactive rclone config must not skip the remaining steps.
+setup_gdrive || true
 echo
-setup_onedrive
+setup_onedrive || true
 echo
 create_folders
 echo
-create_union
+# A missing remote is reported inside the function. WebDAV setup still runs.
+create_union || true
 echo
 create_webdav_server
 echo
@@ -239,7 +243,7 @@ echo
 echo "🎉 Setup Complete!"
 echo
 echo "📋 What's been set up:"
-rclone listremotes
+rclone listremotes || true
 echo
 echo "🚀 To start your media server:"
 echo "   ~/start-media-server-fast.sh"

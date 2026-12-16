@@ -2,7 +2,7 @@
 # IPv6 Manager for macOS
 # Disables/Enables IPv6 to prevent issues with IPv4-only VPN tunnels
 
-set -e
+set -euo pipefail
 
 # --- UX Definitions ---
 # Colors

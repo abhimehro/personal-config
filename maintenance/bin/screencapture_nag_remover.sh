@@ -1,6 +1,9 @@
 #!/bin/bash
+set -euo pipefail
 
 SELF='screencapture-nag-remover'
+# --add increments this before the scan resets it. Post-increment from 0 aborts under errexit.
+c=0
 # launchd runs without a login shell; create the log dir so output is not lost.
 LOG_DIR="$HOME/Library/Logs/maintenance"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
@@ -12,7 +15,11 @@ TCC_DB='/Library/Application Support/com.apple.TCC/TCC.db'
 FUTURE=$(/bin/date -j -v+100y +"%Y-%m-%d %H:%M:%S +0000")
 INTERVAL=86400 #run every 24h
 
-IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion)
+MAJ=0
+MIN=0
+IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null || true) || true
+MAJ="${MAJ:-0}"
+MIN="${MIN:-0}"
 if ((MAJ < 15)); then
 	echo >&2 "this tool requires macOS 15 (Sequoia)"
 	exit
@@ -33,7 +40,7 @@ _open_device_management() {
 
 _bundleid_to_name() {
 	local APP_NAME
-	APP_NAME=$(/usr/bin/mdfind kMDItemCFBundleIdentifier == "$1" 2>/dev/null)
+	APP_NAME=$(/usr/bin/mdfind kMDItemCFBundleIdentifier == "$1" 2>/dev/null || true)
 	echo "${APP_NAME##*/}"
 }
 
@@ -49,14 +56,15 @@ _create_plist() {
 }
 
 _bounce_daemons() {
-	/usr/bin/killall -HUP replayd
-	/usr/bin/killall -u "$USER" cfprefsd
+	# Neither daemon has to be running. A miss must not undo a successful write.
+	/usr/bin/killall -HUP replayd || true
+	/usr/bin/killall -u "${USER:-}" cfprefsd || true
 }
 
 _nagblock() {
 	local APP_NAME
 	if _os_is_151_or_higher; then
-		if [[ -z $1 ]]; then
+		if [[ -z ${1:-} ]]; then
 			echo >&2 "supply the bundle ID of the app"
 			return 1
 		fi
@@ -65,9 +73,9 @@ _nagblock() {
 		/usr/bin/defaults write "$PLIST" "$1" -dict \
 			kScreenCaptureApprovalLastAlerted -date "$FUTURE" \
 			kScreenCaptureApprovalLastUsed -date "$FUTURE"
-		((c++))
+		c=$((c + 1))
 	else
-		if [[ -z $1 ]]; then
+		if [[ -z ${1:-} ]]; then
 			echo >&2 "supply complete pathname to the binary inside the app bundle"
 			return 1
 		fi
@@ -84,7 +92,7 @@ _nagblock() {
 		done
 		echo "disabling nag for ${APP_NAME:-$1}"
 		/usr/bin/defaults write "$PLIST" "$1" -date "$FUTURE"
-		((c++))
+		c=$((c + 1))
 		return 0
 	fi
 }
@@ -223,7 +231,7 @@ _manual_add_desc() {
 	fi
 }
 
-case $1 in
+case ${1:-} in
 -h | --help)
 	/bin/cat <<-EOF
 
@@ -292,7 +300,7 @@ esac
 
 [[ -e $PLIST ]] || _create_plist
 if ! /usr/bin/touch "$PLIST" 2>/dev/null; then
-	if [[ -n $__CFBundleIdentifier ]]; then
+	if [[ -n ${__CFBundleIdentifier:-} ]]; then
 		TERMINAL_NAME=$(_bundleid_to_name "$__CFBundleIdentifier")
 	fi
 	echo >&2 "Full Disk Access permissions are missing${TERMINAL_NAME:+ for $TERMINAL_NAME}"
@@ -300,9 +308,9 @@ if ! /usr/bin/touch "$PLIST" 2>/dev/null; then
 	exit 1
 fi
 
-case $1 in
+case ${1:-} in
 -a | --add)
-	_nagblock "$2"
+	_nagblock "${2:-}"
 	_bounce_daemons
 	exit
 	;;
@@ -315,7 +323,8 @@ esac
 c=0
 while read -r APP_PATH; do
 	[[ -n $APP_PATH ]] || continue
-	_nagblock "$APP_PATH"
+	# One app that cannot be written must not skip the rest of the scan.
+	_nagblock "$APP_PATH" || true
 done < <(_enum_apps)
 
 #bounce daemons if any changes were made so the new settings take effect

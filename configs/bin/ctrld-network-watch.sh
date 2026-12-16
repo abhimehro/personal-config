@@ -15,21 +15,23 @@
 # NOTE: `scutil --watch` is NOT a valid flag (macOS prints usage and exits).
 # Use `scutil -w` on Global/IPv4 keys. KeepAlive on the LaunchAgent previously
 # crash-looped this script ~1300 times because of the bad flag.
+set -euo pipefail
 
-LOG="$HOME/Public/Scripts/controld_monitor.log"
+LOG="${HOME:?HOME is required}/Public/Scripts/controld_monitor.log"
 mkdir -p "$(dirname "$LOG")"
 
 # Function to get all active network services dynamically
 # Uses the same pattern as scripts/lib/network-utils.sh
 get_network_services() {
-	networksetup -listallnetworkservices | grep -v "^An asterisk"
+	# grep exits 1 when every service line is the asterisk header. That is "none", not a crash.
+	networksetup -listallnetworkservices 2>/dev/null | grep -v "^An asterisk" || true
 }
 
 # Function to set DNS servers for all active interfaces
 set_dns_all_interfaces() {
-	local dns_value="$1"
+	local dns_value="${1:?dns value is required}"
 	local services
-	services=$(get_network_services)
+	services="$(get_network_services || true)"
 
 	if [[ -z $services ]]; then
 		echo "$(date): No network services found" >>"$LOG"
@@ -38,7 +40,8 @@ set_dns_all_interfaces() {
 
 	while IFS= read -r iface; do
 		[[ -z $iface ]] && continue
-		sudo networksetup -setdnsservers "$iface" "$dns_value" 2>/dev/null
+		# One interface refusing the change must not skip the rest or the cache flush.
+		sudo networksetup -setdnsservers "$iface" "$dns_value" 2>/dev/null || true
 	done <<<"$services"
 	return 0
 }
@@ -61,7 +64,7 @@ check_and_recover() {
 	fi
 
 	echo "$(date): ctrld unresponsive after network event — falling back to DHCP" >>"$LOG"
-	set_dns_all_interfaces "Empty"
+	set_dns_all_interfaces "Empty" || true
 	sudo dscacheutil -flushcache 2>/dev/null || true
 	sudo killall -HUP mDNSResponder 2>/dev/null || true
 	# Attempt service recovery (do not background-race overlapping restarts)
@@ -69,7 +72,7 @@ check_and_recover() {
 	sleep 5
 	if dig +time=3 +tries=1 @127.0.0.1 verify.controld.com &>/dev/null; then
 		echo "$(date): ctrld recovered — re-enforcing 127.0.0.1 DNS" >>"$LOG"
-		set_dns_all_interfaces "127.0.0.1"
+		set_dns_all_interfaces "127.0.0.1" || true
 	else
 		echo "$(date): ctrld failed to recover — DHCP DNS remains active" >>"$LOG"
 	fi
