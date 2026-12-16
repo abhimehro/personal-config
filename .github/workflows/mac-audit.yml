@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
+          persist-credentials: false
       - id: dynamic-ci
         name: Trunk Dynamic CI
         uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
@@ -49,7 +50,8 @@ jobs:
     needs: [dynamic-ci]
     if: >-
       !cancelled() &&
-      needs.dynamic-ci.outputs.shellcheck != 'false'
+      (needs.dynamic-ci.outputs.shellcheck != 'false' ||
+       needs.dynamic-ci.outputs.audit != 'false')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,8 +112,11 @@ jobs:
 
   audit-pass:
     name: Mac Audit All OS
-    needs: [audit]
+    needs: [audit, shellcheck]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - run: '[[ "${{ needs.audit.result }}" =~ ^(success|skipped)$ ]]'
+      - run: |
+          [[ "${{ needs.audit.result }}" =~ ^(success|skipped)$ ]]
+          [[ "${{ needs.shellcheck.result }}" =~ ^(success|skipped)$ ]]

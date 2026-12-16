@@ -42,6 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
+          persist-credentials: false
       - id: dynamic-ci
         name: Trunk Dynamic CI
         uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
@@ -251,6 +252,7 @@ jobs:
     needs: [codeql-analysis]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - run: '[[ "${{ needs.codeql-analysis.result }}" =~ ^(success|skipped)$ ]]'
 
@@ -323,7 +325,7 @@ jobs:
                   "${{ needs.dependency-scan.result }}" =~ ^(success|skipped)$ && \
                   "${{ needs.codeql-analysis.result }}" =~ ^(success|skipped)$ && \
                   "${{ needs.sbom-generation.result }}" =~ ^(success|skipped)$ ]]; then
-              echo "## ✅ All security scans passed"
+              echo "## ✅ All security scans passed or were skipped by Dynamic CI"
             else
               echo "## ⚠️  Some security scans failed"
               echo "Please review the failed scans above."
