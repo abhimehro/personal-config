@@ -19,6 +19,9 @@
 # Environment files and secrets
 .env
 .env.*
+
+# Vendored grok-god-mode hook ledger (local only)
+.grok/god-mode/ledger.jsonl
 !.env.pr-recap.template
 .secrets/
 configs/.gemini/oauth_creds.json

@@ -83,6 +83,19 @@ else
 	pass 'top-level [allowlist] does not cover docs/'
 fi
 
+IGNORE_FILE="$REPO_ROOT/.gitleaksignore"
+if printf '%s\n' "$TOP_ALLOWLIST" | grep -qiF 'grok/god-mode/godmode.py'; then
+	fail 'top-level [allowlist] covers .grok/god-mode/godmode.py -- whole-file blind spot'
+else
+	pass 'top-level [allowlist] does not cover vendored godmode.py'
+fi
+
+if [ -f "$IGNORE_FILE" ] && grep -q 'personal-config-generic-secret:39' "$IGNORE_FILE" && grep -q 'personal-config-generic-secret:408' "$IGNORE_FILE"; then
+	pass 'godmode guard fingerprints are in .gitleaksignore'
+else
+	fail '.gitleaksignore missing PR #2943 godmode fingerprints'
+fi
+
 # --------------------------------------------------------------- dynamic half
 
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -163,6 +176,27 @@ if grep -q '"material"' "$REPORT"; then
 	fail 'the prose word "material" is still reported as a secret'
 else
 	pass 'prose word "material" is suppressed'
+fi
+
+# PR #2943: .gitleaksignore must not blind godmode.py to new secrets.
+GODMODE_PROBE_DIR="$TEST_DIR/godmode-probe"
+mkdir -p "$GODMODE_PROBE_DIR/.grok/god-mode"
+cp "$REPO_ROOT/.grok/god-mode/godmode.py" "$GODMODE_PROBE_DIR/.grok/god-mode/godmode.py"
+cp "$IGNORE_FILE" "$GODMODE_PROBE_DIR/.gitleaksignore"
+printf '%s\n' "    password = '${SENTINEL}'" >>"$GODMODE_PROBE_DIR/.grok/god-mode/godmode.py"
+GODMODE_REPORT="$TEST_DIR/godmode-report.json"
+set +e
+gitleaks detect -c "$CONFIG" -s "$GODMODE_PROBE_DIR" --no-git --no-banner \
+	--report-format json --report-path "$GODMODE_REPORT" \
+	>"$TEST_DIR/godmode-stdout.txt" 2>"$TEST_DIR/godmode-stderr.txt"
+godmode_rc=$?
+set -e
+if [ -s "$GODMODE_REPORT" ] && grep -q "$SENTINEL" "$GODMODE_REPORT"; then
+	pass 'planted sentinel in scratch godmode.py still fires (ignore is fingerprint-scoped)'
+elif [ "$godmode_rc" -eq 0 ]; then
+	fail 'scratch godmode.py with planted sentinel was clean -- ignore is too broad'
+else
+	fail "scratch godmode probe inconclusive (exit $godmode_rc); see $TEST_DIR/godmode-stderr.txt"
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
