@@ -148,6 +148,31 @@ apply_preamble_command() {
 	fi
 }
 
+# NOTE: compound_depth is local to file_is_strict. Bash dynamic scope lets
+# this see it. A set inside if/while/until/for/case does not always run, so
+# it must not establish or clear strict mode.
+dispatch_preamble() {
+	local command="$1" allow_enable="$2" skip="${3:-0}" word=""
+	command="${command#"${command%%[![:space:]]*}"}"
+	word="${command%%[[:space:]]*}"
+	case "$word" in
+	fi | done | 'esac')
+		if ((compound_depth > 0)); then
+			compound_depth=$((compound_depth - 1))
+		fi
+		;;
+	esac
+	if ((compound_depth > 0)); then
+		skip=1
+	fi
+	apply_preamble_command "$command" "$allow_enable" "$skip" || return 1
+	case "$word" in
+	if | while | until | for | 'case')
+		compound_depth=$((compound_depth + 1))
+		;;
+	esac
+}
+
 # Heredoc words undergo quote removal without expansion.
 unquote_heredoc() {
 	local word="$1" quote="" char="" out=""
@@ -172,7 +197,7 @@ file_is_strict() {
 	local path="$1"
 	local n=0 line="" rest="" command="" quote="" char=""
 	local heredoc_index=0 operator target fd matched continued="" trailing
-	local parens=0 arithmetic_at=-1 may_enable=1 in_pipeline=0
+	local parens=0 arithmetic_at=-1 may_enable=1 in_pipeline=0 compound_depth=0
 	local -a heredocs=() strip_tabs=() quoted=()
 	# A redirection target can concatenate ordinary, quoted and escaped pieces.
 	local part_re="[^[:space:];&|<>()'\"\\\\]|'[^']*'|\"([^\"\\\\]|\\\\.)*\"|\\\\."
@@ -249,7 +274,8 @@ file_is_strict() {
 						if [[ $operator == '<<' || $operator == '<<-' ]]; then
 							strip_tabs+=("${operator#<<}")
 							heredocs+=("$(unquote_heredoc "$target")")
-							if [[ $target == "${heredocs[-1]}" ]]; then quoted+=(0); else quoted+=(1); fi
+							# ${arr[-1]} needs Bash 4.3. ${#arr[@]}-1 works on the Bash 4 this checker already requires.
+							if [[ $target == "${heredocs[${#heredocs[@]} - 1]}" ]]; then quoted+=(0); else quoted+=(1); fi
 						fi
 						fd="${command##*[[:space:]]}"
 						if [[ $operator != '&'* && $fd =~ ^[0-9]+$ ]]; then
@@ -264,25 +290,25 @@ file_is_strict() {
 					if ((parens == 0)); then
 						case "$rest" in
 						'||'* | '&&'*)
-							apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break 2
+							dispatch_preamble "$command" "$may_enable" "$in_pipeline" || break 2
 							in_pipeline=0
 							may_enable=0
 							rest="${rest:2}"
 							;;
 						'|'*)
-							apply_preamble_command "$command" "$may_enable" 1 || break 2
+							dispatch_preamble "$command" "$may_enable" 1 || break 2
 							in_pipeline=1
 							if [[ $rest == '|&'* ]]; then rest="${rest:1}"; fi
 							rest="${rest:1}"
 							;;
 						'&'*)
-							apply_preamble_command "$command" "$may_enable" 1 || break 2
+							dispatch_preamble "$command" "$may_enable" 1 || break 2
 							in_pipeline=0
 							may_enable=1
 							rest="${rest:1}"
 							;;
 						*)
-							apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break 2
+							dispatch_preamble "$command" "$may_enable" "$in_pipeline" || break 2
 							in_pipeline=0
 							may_enable=1
 							rest="${rest:1}"
@@ -299,7 +325,7 @@ file_is_strict() {
 		done
 		if [[ -z $quote ]] && ((parens == 0)); then
 			if [[ $command == *[![:space:]]* ]]; then
-				apply_preamble_command "$command" "$may_enable" "$in_pipeline" || break
+				dispatch_preamble "$command" "$may_enable" "$in_pipeline" || break
 				in_pipeline=0
 				may_enable=1
 			fi
@@ -489,6 +515,32 @@ set +u | cat
 : | set +o pipefail
 set +e &
 EOF
+	cat >"${tmp}/if-body" <<'EOF'
+#!/bin/bash
+if [[ ${1:-} == --strict ]]; then
+set -euo pipefail
+fi
+EOF
+	cat >"${tmp}/after-if" <<'EOF'
+#!/bin/bash
+if true; then
+echo hi
+fi
+set -euo pipefail
+EOF
+	cat >"${tmp}/while-body" <<'EOF'
+#!/bin/bash
+while false; do
+set -euo pipefail
+done
+EOF
+	cat >"${tmp}/if-disable" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+if false; then
+set +e
+fi
+EOF
 	local disable
 	for disable in '+e' '+u' '+o pipefail'; do
 		printf '#!/bin/bash\nset -euo pipefail; : && set %s\n' "$disable" >"${tmp}/cleared-inline"
@@ -507,6 +559,10 @@ EOF
 	if file_is_strict "${tmp}/redirection"; then pass "redirections are not operands"; else fail "redirection hid set options"; fi
 	if file_is_strict "${tmp}/literal-delimiter"; then fail "literal heredoc delimiter not recognized"; else pass "literal heredoc delimiter recognized"; fi
 	if file_is_strict "${tmp}/conditional"; then fail "conditional set enabled strict mode"; else pass "conditional set cannot establish strict mode"; fi
+	if file_is_strict "${tmp}/if-body"; then fail "set inside if was accepted"; else pass "set inside if rejected"; fi
+	if file_is_strict "${tmp}/after-if"; then pass "set after fi"; else fail "set after fi ignored"; fi
+	if file_is_strict "${tmp}/while-body"; then fail "set inside while was accepted"; else pass "set inside while rejected"; fi
+	if file_is_strict "${tmp}/if-disable"; then pass "set +e inside if stays local"; else fail "set +e inside if cleared strict mode"; fi
 
 	if file_is_strict "${tmp}/continued-heredoc"; then fail "continued delimiter was missed"; else pass "unquoted heredoc continuation"; fi
 	if file_is_strict "${tmp}/quoted-continuation"; then pass "quoted heredoc stays literal"; else fail "quoted heredoc lines were joined"; fi
