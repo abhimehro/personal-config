@@ -590,12 +590,87 @@ class ReconcileSkip(Exception):
         self.reason = reason
 
 
+_DRIFT_ACTIONS = frozenset({"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"})
+
+
+def _ledger_keys(items: list[Any]) -> set[str]:
+    """Item keys already present, including terminal rows that still occupy a key."""
+    keys: set[str] = set()
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("key"), str):
+            keys.add(item["key"])
+    return keys
+
+
+def _anchor_key_conflict(
+    item: dict[str, Any], live_head: str, taken_keys: set[str]
+) -> bool:
+    """True when repo#pr@live_head is incomplete or already occupied."""
+    repository = item.get("repository")
+    pr = item.get("pr")
+    if not repository or pr is None:
+        return True
+    new_key = f"{repository}#{pr}@{live_head}"
+    return new_key in taken_keys and new_key != item.get("key")
+
+
+def _changed_head_skip(
+    item: dict[str, Any], action: dict[str, Any], taken_keys: set[str]
+) -> str | None:
+    """Skip reason for a moved live head. None when that head stays put."""
+    live_head = str(action.get("live_head_sha") or "")
+    if not live_head or live_head == item.get("head_sha"):
+        return None
+    if SHA_RE.fullmatch(live_head) is None:
+        return "anchor_invalid_head"
+    if _anchor_key_conflict(item, live_head, taken_keys):
+        return "anchor_key_taken"
+    return None
+
+
+def _drift_skip_reason(
+    item: dict[str, Any],
+    action: dict[str, Any],
+    taken_keys: set[str],
+) -> str | None:
+    """
+    Return the apply-time skip this drift action would hit, if knowable now.
+
+    Mirrors ``_prepare_live_head``. A base-only update stays a real mutation
+    and returns None so it still consumes the cap. Sticky anchors are reported
+    even when the live head matches the recorded head.
+    """
+    if action.get("action") not in _DRIFT_ACTIONS:
+        return None
+    if _anchor_blocked(item, action):
+        return "sticky_anchor"
+    return _changed_head_skip(item, action, taken_keys)
+
+
+def _as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
+    """
+    Rewrite a knowable drift non-mutation into a report-only plan entry.
+
+    Apply still refuses sticky, invalid, and taken anchors. Planning the skip
+    up front keeps those recurring no-ops out of the per-save cap.
+    """
+    return {
+        "action": "DRIFT_HEAD_SKIPPED",
+        "key": action.get("key"),
+        "reason": reason,
+        "planned_action": action.get("action"),
+        "planned_reason": action.get("reason"),
+        "live_head_sha": action.get("live_head_sha"),
+        "live_base_sha": action.get("live_base_sha"),
+    }
+
+
 def _anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
     """Sticky security and non-bot head moves stay on their recorded anchor.
 
     REVIEW_SECURITY and human-authored packets are not silently re-intaken.
     """
-    if action.get("action") not in {"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"}:
+    if action.get("action") not in _DRIFT_ACTIONS:
         return False
     if item.get("guardrail_outcome") == "REVIEW_SECURITY":
         return True
@@ -649,7 +724,7 @@ def _prepare_live_head(
     ledger: dict[str, Any], item: dict[str, Any], action: dict[str, Any]
 ) -> None:
     """Rekey before a transition event is built. Skip leaves the item unchanged."""
-    if action.get("action") not in {"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"}:
+    if action.get("action") not in _DRIFT_ACTIONS:
         return
     if _anchor_blocked(item, action):
         raise ReconcileSkip("sticky_anchor")
@@ -1094,9 +1169,12 @@ def collect_actions(
     )
     # Duplicate termination runs first so a loser is not also backfilled.
     items = ledger.get("items") or []
+    # Keys include duplicate losers and terminal rows: a rekey into either is
+    # anchor_key_taken and must not consume an apply slot.
+    anchor_keys = _ledger_keys(items)
     actions, dup_losers = _duplicate_terminal_actions(items)
     for item in _live_items(items, dup_losers):
-        actions.extend(_action_for_item(item, policy))
+        actions.extend(_action_for_item(item, policy, anchor_keys))
         if limit is not None and len(actions) >= limit:
             del actions[limit:]
             break
@@ -1333,36 +1411,73 @@ def _ingest_action(
     }
 
 
+def _live_pr_view(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Live GitHub PR when the item names a repository and number."""
+    repo = str(item.get("repository") or "")
+    pr = item.get("pr")
+    if repo and pr:
+        return _gh_pr_view(repo, int(pr))
+    return None
+
+
+def _primary_action(
+    item: dict[str, Any],
+    live: dict[str, Any] | None,
+    policy: StalePolicy,
+    taken_keys: set[str] | None,
+) -> dict[str, Any] | None:
+    """Classify one item and rewrite a knowable drift skip as report-only."""
+    primary = classify_item(item, live, policy=policy)
+    if primary is None:
+        return None
+    # SECURITY: do not turn a sticky or invalid anchor into a capped mutation.
+    # Apply still raises ReconcileSkip if planning missed the skip.
+    skip = _drift_skip_reason(item, primary, taken_keys or set())
+    if skip is None:
+        return primary
+    return _as_drift_skip(primary, skip)
+
+
+def _without_stale_close(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop CLOSE_STALE so a sentinel hold is not paired with a close."""
+    return [action for action in actions if action.get("action") != "CLOSE_STALE"]
+
+
+def _with_side_actions(
+    item: dict[str, Any],
+    live: dict[str, Any] | None,
+    actions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Append path, security-tag, and sentinel-hold companions."""
+    # Data-only actions ride alongside the primary so guardrails see evidence.
+    planned = list(actions)
+    backfill = _path_backfill_action(item, live)
+    if backfill is not None:
+        planned.append(backfill)
+    reclassify = _security_tag_reconcile_action(item, live)
+    if reclassify is not None:
+        planned.append(reclassify)
+    sentinel_hold = _sentinel_hold_action(item, live)
+    if sentinel_hold is None:
+        return planned
+    # SECURITY: do not stale-close a PR this pass is about to hold.
+    planned = _without_stale_close(planned)
+    planned.append(sentinel_hold)
+    return planned
+
+
 def _action_for_item(
     item: Any,
     policy: StalePolicy,
+    taken_keys: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Look up and classify one nonterminal item; return planned actions."""
-    # Data-only actions (path backfill and title-only security tag clearing)
-    # ride alongside the primary action so guardrails evaluate real evidence.
-    if not isinstance(item, dict):
+    if not isinstance(item, dict) or item.get("lifecycle_state") == "TERMINAL":
         return []
-    if item.get("lifecycle_state") == "TERMINAL":
-        return []
-    repo = str(item.get("repository") or "")
-    pr = item.get("pr")
-    live = _gh_pr_view(repo, int(pr)) if repo and pr else None
-    primary = classify_item(item, live, policy=policy)
+    live = _live_pr_view(item)
+    primary = _primary_action(item, live, policy, taken_keys)
     actions = [primary] if primary is not None else []
-    backfill = _path_backfill_action(item, live)
-    if backfill is not None:
-        actions.append(backfill)
-    reclassify = _security_tag_reconcile_action(item, live)
-    if reclassify is not None:
-        actions.append(reclassify)
-    sentinel_hold = _sentinel_hold_action(item, live)
-    if sentinel_hold is not None:
-        # SECURITY: do not stale-close a PR this pass is about to hold.
-        actions = [
-            action for action in actions if action.get("action") != "CLOSE_STALE"
-        ]
-        actions.append(sentinel_hold)
-    return actions
+    return _with_side_actions(item, live, actions)
 
 
 def run_reconcile(
@@ -1384,8 +1499,10 @@ def run_reconcile(
     - Any INVENTORY_FAILED aborts the apply before any mutation (exit 3).
     - At most ``max_apply`` mutating actions (default 60, env
       PR_LIFECYCLE_MAX_APPLY; the CLI --max-apply sets it) are saved per CAS write: terminal transitions
-      first, then stale closes, re-anchors, other transitions, then intake.
-      The remainder is reported as ``deferred_count`` for the next run.
+      first, then stale closes, new open-PR intake, other transitions, then
+      head-drift re-anchors. DRIFT_HEAD_SKIPPED entries are reported and do
+      not consume the cap. The remainder is reported as ``deferred_count``
+      for the next run.
     - A CAS OPERATOR_CONFLICT re-fetches the ledger and re-plans from live
       state (never replays stale bytes), up to 3 attempts with jittered
       backoff; exhausting attempts returns exit 4.
@@ -1516,14 +1633,10 @@ def _apply_actions(
     }
     applied: list[dict[str, Any]] = []
     for action in actions:
-        if action["action"] in {
-            "LIVE_LOOKUP_FAILED",
-            "INGEST_OPEN_PR",
-            "INGEST_SKIPPED",
-            "TERMINAL_BUT_OPEN",
-            "INVENTORY_FAILED",
-            "PATH_BACKFILL_FAILED",
-        }:
+        if (
+            action["action"] in guards.REPORT_ONLY_ACTIONS
+            or action["action"] == "INGEST_OPEN_PR"
+        ):
             continue
         result = _apply_one(ledger, action, items_by_key)
         if result is not None:

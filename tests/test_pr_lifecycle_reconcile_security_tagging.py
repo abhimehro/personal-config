@@ -337,7 +337,13 @@ class SecurityReclassificationTests(unittest.TestCase):
             actions = reconcile.collect_actions(
                 {"items": [item]}, {"lifecycle": {}}, now=NOW
             )
-        self.assertEqual([action["action"] for action in actions], ["REANCHOR_HEAD"])
+        # REVIEW_SECURITY drift is a sticky anchor. Planning records the skip
+        # and does not reclassify; apply still refuses to move the anchor.
+        self.assertEqual(
+            [action["action"] for action in actions], ["DRIFT_HEAD_SKIPPED"]
+        )
+        self.assertEqual(actions[0]["reason"], "sticky_anchor")
+        self.assertEqual(actions[0]["planned_action"], "REANCHOR_HEAD")
         self.assertEqual(item, before)
 
     def test_path_backfill_does_not_clear_security_before_paths_are_applied(self):
