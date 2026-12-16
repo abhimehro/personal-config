@@ -60,8 +60,11 @@ process_services_parallel() {
 	local tmp_dir
 	tmp_dir=$(mktemp -d)
 
-	# Cleanup temp dir on return
-	trap 'rm -rf "$tmp_dir"' RETURN
+	# NOTE: a RETURN trap is not limited to this function. It also runs when
+	# the caller returns, after this local is gone, and set -u then aborts a
+	# check that already printed its result. Clear the trap in the handler so
+	# it runs once, while tmp_dir is still set.
+	trap 'rm -rf "$tmp_dir"; trap - RETURN' RETURN
 
 	local pids=()
 	local services=()
