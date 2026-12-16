@@ -346,6 +346,175 @@ class TestMediaServerHandler(unittest.TestCase):
         for ip, attempt in attempts.items():
             self.assertEqual(attempt["count"], 5, ip)
 
+    def test_check_auth_concurrent_burst_from_one_ip_is_capped_at_limit(self):
+        """Parallel bad requests from one IP cannot exceed the failure limit."""
+        import threading
+        import time
+        from unittest.mock import patch
+
+        self._enable_auth()
+        limit = infuse_media_server.AUTH_FAILURE_LIMIT
+        total = limit * 4
+        start = threading.Barrier(total)
+        outcomes = []
+        outcomes_lock = threading.Lock()
+
+        def worker():
+            handler = infuse_media_server.MediaServerHandler.__new__(
+                infuse_media_server.MediaServerHandler
+            )
+            handler.send_response = MagicMock()
+            handler.send_header = MagicMock()
+            handler.end_headers = MagicMock()
+            handler.wfile = MagicMock()
+            handler.client_address = ("192.168.1.77", 12345)
+            handler.headers = {"Authorization": "Basic wrong_token"}
+            start.wait()
+            handler.check_auth()
+            with outcomes_lock:
+                outcomes.append(handler.send_response.call_args[0][0])
+
+        def slow_compare(*_args):
+            # Widen the window between the limit check and failure recording.
+            time.sleep(0.02)
+            return False
+
+        threads = [threading.Thread(target=worker) for _ in range(total)]
+        with patch("infuse_media_server.secrets.compare_digest", slow_compare):
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+        # Exactly "limit" requests reach credential verification (401); the
+        # rest are rejected with 429 instead of getting extra password guesses.
+        self.assertEqual(outcomes.count(401), limit)
+        self.assertEqual(outcomes.count(429), total - limit)
+        with infuse_media_server.AUTH_LOCK:
+            self.assertEqual(
+                infuse_media_server.FAILED_AUTH_ATTEMPTS["192.168.1.77"]["count"],
+                limit,
+            )
+
+    def test_check_auth_samples_clock_under_the_lock(self):
+        """A request that waits for the lock is timestamped when it gets it."""
+        import threading
+        from unittest.mock import patch
+
+        self._enable_auth()
+        self.handler.client_address = ("192.168.1.55", 12345)
+        self.handler.headers = {"Authorization": "Basic wrong_token"}
+        clock = {"now": 1000.0}
+        started = threading.Event()
+
+        def worker():
+            started.set()
+            self.handler.check_auth()
+
+        with patch("infuse_media_server.time.time", side_effect=lambda: clock["now"]):
+            with infuse_media_server.AUTH_LOCK:
+                thread = threading.Thread(target=worker)
+                thread.start()
+                started.wait()
+                thread.join(timeout=0.2)  # worker is blocked on AUTH_LOCK
+                clock["now"] = 1030.0  # time passes while it waits
+            thread.join()
+
+        with infuse_media_server.AUTH_LOCK:
+            self.assertEqual(
+                infuse_media_server.FAILED_AUTH_ATTEMPTS["192.168.1.55"],
+                {"count": 1, "last_attempt": 1030.0},
+            )
+
+    def test_expired_record_behind_live_front_entry_restarts_count(self):
+        """Early-exit cleanup can leave an expired record behind a live one.
+
+        Such a record must neither block a valid login nor have its old count
+        revived by a new failure.
+        """
+        from unittest.mock import patch
+
+        self._enable_auth()
+        window = infuse_media_server.AUTH_LOCKOUT_WINDOW
+        limit = infuse_media_server.AUTH_FAILURE_LIMIT
+        ip = "192.168.1.60"
+        now = 5000.0
+        with infuse_media_server.AUTH_LOCK:
+            # Live record at the front stops the cleanup scan ...
+            infuse_media_server.FAILED_AUTH_ATTEMPTS["192.168.1.61"] = {
+                "count": 1,
+                "last_attempt": now - 10,
+            }
+            # ... while an expired record sits trapped behind it.
+            infuse_media_server.FAILED_AUTH_ATTEMPTS[ip] = {
+                "count": limit - 1,
+                "last_attempt": now - window - 5,
+            }
+
+        self.handler.client_address = (ip, 12345)
+        with patch("infuse_media_server.time.time", return_value=now):
+            self.handler.headers = {"Authorization": "Basic wrong_token"}
+            self.assertFalse(self.handler.check_auth())
+            self.handler.send_response.assert_called_with(401)
+
+        with infuse_media_server.AUTH_LOCK:
+            self.assertEqual(
+                infuse_media_server.FAILED_AUTH_ATTEMPTS[ip],
+                {"count": 1, "last_attempt": now},
+            )
+
+        # A valid login is accepted, not locked out by the stale count.
+        with patch("infuse_media_server.time.time", return_value=now + 1):
+            self.handler.headers = {"Authorization": "Basic mock_token"}
+            self.assertTrue(self.handler.check_auth())
+
+    def test_check_auth_window_boundary_is_exact(self):
+        """At exactly the window the record is kept but no longer blocks.
+
+        Eviction needs now - last > window and the 429 needs now - last < window,
+        as on main.
+        """
+        from unittest.mock import patch
+
+        self._enable_auth()
+        window = infuse_media_server.AUTH_LOCKOUT_WINDOW
+        ip = "192.168.1.70"
+        last = 2000.0
+        self.handler.client_address = (ip, 12345)
+        self.handler.headers = {"Authorization": "Basic mock_token"}
+
+        def seed():
+            with infuse_media_server.AUTH_LOCK:
+                infuse_media_server.FAILED_AUTH_ATTEMPTS.clear()
+                infuse_media_server.FAILED_AUTH_ATTEMPTS[ip] = {
+                    "count": infuse_media_server.AUTH_FAILURE_LIMIT,
+                    "last_attempt": last,
+                }
+
+        # Just inside the window: still blocked.
+        seed()
+        with patch("infuse_media_server.time.time", return_value=last + window - 0.001):
+            self.assertFalse(self.handler.check_auth())
+        self.handler.send_response.assert_called_with(429)
+
+        # Exactly at the window: not blocked, and a valid login clears the record.
+        seed()
+        with patch("infuse_media_server.time.time", return_value=last + window):
+            self.assertTrue(self.handler.check_auth())
+        with infuse_media_server.AUTH_LOCK:
+            self.assertNotIn(ip, infuse_media_server.FAILED_AUTH_ATTEMPTS)
+
+        # Exactly at the window, cleanup keeps the record ...
+        seed()
+        with patch("infuse_media_server.time.time", return_value=last + window):
+            with infuse_media_server.AUTH_LOCK:
+                self.handler._cleanup_expired_failed_attempts(last + window)
+                self.assertIn(ip, infuse_media_server.FAILED_AUTH_ATTEMPTS)
+        # ... and just past it evicts the record.
+        with infuse_media_server.AUTH_LOCK:
+            self.handler._cleanup_expired_failed_attempts(last + window + 0.001)
+            self.assertNotIn(ip, infuse_media_server.FAILED_AUTH_ATTEMPTS)
+
 
 if __name__ == "__main__":
     unittest.main()

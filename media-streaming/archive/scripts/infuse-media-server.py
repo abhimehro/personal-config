@@ -25,9 +25,11 @@ AUTH_FAILURE_LIMIT = 5  # failures allowed per client IP within the window
 AUTH_LOCKOUT_WINDOW = 60  # seconds; also sent as Retry-After on HTTP 429
 # Ordered by last failure (oldest first) so expired entries can be evicted
 # from the front without scanning every IP; guarded by AUTH_LOCK because
-# ThreadingTCPServer handles requests on worker threads.
+# ThreadingTCPServer handles requests on worker threads. Re-entrant because
+# check_auth holds it across the whole decision and _record_auth_failure
+# takes it again when called on its own.
 FAILED_AUTH_ATTEMPTS = collections.OrderedDict()
-AUTH_LOCK = threading.Lock()
+AUTH_LOCK = threading.RLock()
 
 DIRECTORY_LISTING_HEADER_TEMPLATE = """
         <!DOCTYPE html>
@@ -84,44 +86,54 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
 
         # Extract client IP
         client_ip = self.client_address[0]
-        now = time.time()
 
+        # The limit check, credential comparison and failure recording are one
+        # critical section, so a burst of parallel requests from one IP cannot
+        # all pass the check before any failure is recorded. The comparison is
+        # in-memory and constant-time; all HTTP writes happen after the lock is
+        # released. The clock is also sampled under the lock so recorded
+        # timestamps always agree with the dict order that front-eviction needs.
         with AUTH_LOCK:
+            now = time.time()
             self._cleanup_expired_failed_attempts(now)
-            is_limited = self._is_rate_limited(client_ip, now)
+            if self._is_rate_limited(client_ip, now):
+                outcome = "limited"
+            elif self._credentials_valid():
+                # Successful auth resets the counter safely
+                FAILED_AUTH_ATTEMPTS.pop(client_ip, None)
+                outcome = "ok"
+            else:
+                self._record_auth_failure(client_ip, now)
+                outcome = "denied"
 
-        if is_limited:
+        if outcome == "limited":
             self.send_response(429)
             self.send_header("Retry-After", str(AUTH_LOCKOUT_WINDOW))
             self.end_headers()
             self.wfile.write(b"Too Many Requests")
             return False
 
+        if outcome == "denied":
+            self.send_auth_request()
+            return False
+
+        return True
+
+    def _credentials_valid(self):
+        """Return True if the request carries the expected Basic credentials."""
         auth_header = self.headers.get("Authorization")
         if not auth_header:
-            self._record_auth_failure(client_ip, now)
-            self.send_auth_request()
             return False
 
         try:
             auth_type, auth_data = auth_header.split(" ", 1)
             if auth_type.lower() != "basic":
-                self._record_auth_failure(client_ip, now)
-                self.send_auth_request()
                 return False
 
             # ⚡ Performance: Compare base64 token directly to avoid decoding and splitting overhead
-            if secrets.compare_digest(auth_data, EXPECTED_AUTH_TOKEN):
-                # Successful auth resets the counter safely
-                with AUTH_LOCK:
-                    FAILED_AUTH_ATTEMPTS.pop(client_ip, None)
-                return True
+            return bool(secrets.compare_digest(auth_data, EXPECTED_AUTH_TOKEN))
         except Exception:
-            pass
-
-        self._record_auth_failure(client_ip, now)
-        self.send_auth_request()
-        return False
+            return False
 
     @staticmethod
     def _cleanup_expired_failed_attempts(now):
