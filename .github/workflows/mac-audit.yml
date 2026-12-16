@@ -20,8 +20,38 @@ permissions:
   contents: read
 
 jobs:
+  dynamic-ci:
+    name: Dynamic CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/heads/trunk-merge/')
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      shellcheck: ${{ steps.dynamic-ci.outputs.shellcheck }}
+      audit: ${{ steps.dynamic-ci.outputs.audit }}
+      audit-exclude: ${{ steps.dynamic-ci.outputs.audit-exclude }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+          persist-credentials: false
+      - id: dynamic-ci
+        name: Trunk Dynamic CI
+        uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
+        with:
+          token: ${{ secrets.TRUNK_API_TOKEN }}
+
   shellcheck:
     name: ShellCheck Lint
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      (needs.dynamic-ci.outputs.shellcheck != 'false' ||
+       needs.dynamic-ci.outputs.audit != 'false')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,12 +65,17 @@ jobs:
   audit:
     name: Mac Audit (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: shellcheck
+    needs: [dynamic-ci, shellcheck]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.audit != 'false' &&
+      needs.shellcheck.result == 'success'
 
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-      fail-fast: false
+        exclude: ${{ fromJSON(needs.dynamic-ci.outputs.audit-exclude || '[]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,3 +109,14 @@ jobs:
           name: audit-report-${{ matrix.os }}
           path: mac-audit/reports/*.txt
           retention-days: 30
+
+  audit-pass:
+    name: Mac Audit All OS
+    needs: [audit, shellcheck]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          [[ "${{ needs.audit.result }}" =~ ^(success|skipped)$ ]]
+          [[ "${{ needs.shellcheck.result }}" =~ ^(success|skipped)$ ]]
