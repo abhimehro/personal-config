@@ -3,7 +3,7 @@
 # Test script for controld-manager symlink protection
 # Verifies that the script correctly detects and rejects symlink attacks
 
-set -e
+set -euo pipefail
 
 echo "=========================================="
 echo "Testing Symlink Protection in controld-manager"
