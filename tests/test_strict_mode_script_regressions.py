@@ -15,7 +15,7 @@ MEDIA = Path("media-streaming/scripts")
 
 
 class TestStrictModeScriptRegressions(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.sandbox = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.home = self.sandbox / "home"
         self.home.mkdir()
@@ -32,12 +32,12 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.expect_status = 0
         self.script_root = ROOT
 
-    def mock(self, name, body):
+    def mock(self, name: str, body: str) -> None:
         path = self.bin / name
         path.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
         path.chmod(0o755)
 
-    def run_script(self, path, *args):
+    def run_script(self, path: str | Path, *args: str) -> str:
         result = subprocess.run(
             ["bash", str(self.script_root / path), *args],
             cwd=self.sandbox,
@@ -53,16 +53,16 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         )
         return result.stdout
 
-    def test_background_sample_reports_failure_but_exits_successfully(self):
+    def test_background_sample_reports_failure_but_exits_successfully(self) -> None:
         self.mock("cat", 'printf "reported %s\n" "$1"')
         output = self.run_script("run_bg.sh")
         self.assertEqual(output, "reported out.log\n")
 
-    def test_sync_sample_propagates_sigterm_status(self):
+    def test_sync_sample_propagates_sigterm_status(self) -> None:
         self.expect_status = 128 + signal.SIGTERM
         self.run_script("run_sync.sh")
 
-    def test_setup_gdrive_handles_eof_and_preserves_create_failure(self):
+    def test_setup_gdrive_handles_eof_and_preserves_create_failure(self) -> None:
         self.mock("rclone", 'printf "%s\\n" "$*" >> "$CALLS"\nexit 7')
         self.expect_status = 7
         self.run_script(MEDIA / "setup-gdrive.sh")
@@ -71,7 +71,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
             ["config create gdrive drive config_is_local false"],
         )
 
-    def test_failed_reconnect_rechecks_drive_and_only_deletes_with_consent(self):
+    def test_failed_reconnect_rechecks_drive_and_only_deletes_with_consent(self) -> None:
         self.mock(
             "rclone",
             'printf "%s\\n" "$*" >> "$CALLS"\n'
@@ -94,7 +94,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
                     self.assertIn("Old gdrive remote deleted", output)
                 self.assertEqual(self.calls.read_text().splitlines(), expected)
 
-    def media_library_fixture(self, *, webdav_target):
+    def media_library_fixture(self, *, webdav_target: bool) -> tuple[Path, Path]:
         script = MEDIA / "setup-media-library.sh"
         (self.sandbox / MEDIA).mkdir(parents=True)
         shutil.copyfile(ROOT / script, self.sandbox / script)
@@ -115,7 +115,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.mock("ipconfig", "exit 1")
         return script, target
 
-    def test_media_library_continues_after_optional_setup_failures(self):
+    def test_media_library_continues_after_optional_setup_failures(self) -> None:
         script, target = self.media_library_fixture(webdav_target=True)
         self.script_stdin = "y\n"
         self.script_root = self.sandbox
@@ -128,7 +128,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.assertIn("http://localhost:8088", output)
         self.assertEqual((self.home / target.name).resolve(strict=True), target)
 
-    def test_media_library_missing_webdav_target_still_fails(self):
+    def test_media_library_missing_webdav_target_still_fails(self) -> None:
         script, target = self.media_library_fixture(webdav_target=False)
         self.script_stdin = "y\n"
         self.expect_status = 1
@@ -138,7 +138,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.assertNotIn("Setup Complete", output)
         self.assertFalse((self.home / target.name).is_symlink())
 
-    def test_appstore_watchdog_clears_stale_state_when_process_is_absent(self):
+    def test_appstore_watchdog_clears_stale_state_when_process_is_absent(self) -> None:
         self.mock("pgrep", "exit 1")
         state = self.home / "Library/Application Support/appstoreagent-watchdog/paused_since"
         state.parent.mkdir(parents=True)
@@ -147,13 +147,13 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.assertIn("not currently running", output)
         self.assertFalse(state.exists())
 
-    def test_appstore_watchdog_survives_process_exiting_before_ps(self):
+    def test_appstore_watchdog_survives_process_exiting_before_ps(self) -> None:
         self.mock("pgrep", "echo 123")
         self.mock("ps", "exit 1")
         output = self.run_script("scripts/appstoreagent-watchdog.sh")
         self.assertIn("Could not read CPU usage for pid 123", output)
 
-    def test_network_watch_recovers_with_no_services_or_one_refusing_change(self):
+    def test_network_watch_recovers_with_no_services_or_one_refusing_change(self) -> None:
         self.mock("lsof", "exit 1")
         self.mock("dig", '[[ -f "$CALLS" ]]')
         self.mock("scutil", "exit 0")
@@ -195,7 +195,7 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
                 self.assertEqual(self.calls.read_text().splitlines(), expected)
                 self.assertIn("ctrld recovered", log.read_text(encoding="utf-8"))
 
-    def test_report_watchdog_skips_missing_or_malformed_samples_and_keeps_scanning(self):
+    def test_report_watchdog_skips_missing_or_malformed_samples_and_keeps_scanning(self) -> None:
         # This watchdog resets PATH. Bash functions mock the two process probes
         # without modifying the script or inspecting any processes on the host.
         startup = self.sandbox / "mock-functions"
@@ -222,7 +222,7 @@ ps() {
         self.assertIn("pid=104 elapsed_sec=609", alerts[0])
         self.assertTrue(output.rstrip().endswith("done"), output)
 
-    def test_terminal_doctor_reports_warning_after_failed_system_lookups(self):
+    def test_terminal_doctor_reports_warning_after_failed_system_lookups(self) -> None:
         self.env["USER"] = "fixture-user"
         self.mock("dscl", "exit 1")
         self.mock("ps", "exit 1")
@@ -246,7 +246,7 @@ esac"""
         self.assertIn("could not read login shell", log)
         self.assertIn("parent_comm=unknown", log)
 
-    def _init_hook_repo(self):
+    def _init_hook_repo(self) -> tuple[Path, Path]:
         self.env.update(
             GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TEMPLATE_DIR=""
         )
@@ -263,19 +263,21 @@ esac"""
         staged = self.sandbox / "staged note"
         return message, staged
 
-    def _hook_targets(self, message):
+    def _hook_targets(
+        self, message: Path
+    ) -> tuple[tuple[str, tuple[str, ...]], ...]:
         return (
             ("scripts/cursor_cloud_agent_commit_msg.sh", (str(message),)),
             ("scripts/cursor_cloud_agent_pre_commit.sh", ()),
         )
 
-    def test_commit_hooks_allow_an_unset_secret_list(self):
+    def test_commit_hooks_allow_an_unset_secret_list(self) -> None:
         message, _staged = self._init_hook_repo()
         for hook, args in self._hook_targets(message):
             with self.subTest(hook=hook):
                 self.assertEqual(self.run_script(hook, *args), "")
 
-    def test_commit_hooks_allow_text_that_is_not_the_secret(self):
+    def test_commit_hooks_allow_text_that_is_not_the_secret(self) -> None:
         message, staged = self._init_hook_repo()
         self.env["CLOUD_AGENT_INJECTED_SECRET_NAMES"] = "FIXTURE_VALUE"
         self.env["FIXTURE_VALUE"] = "placeholder-for-regression-test"
@@ -295,7 +297,7 @@ esac"""
                 output = self.run_script(hook, *args)
                 self.assertNotIn("placeholder-for-regression-test", output)
 
-    def test_commit_hooks_block_a_synthetic_secret(self):
+    def test_commit_hooks_block_a_synthetic_secret(self) -> None:
         message, staged = self._init_hook_repo()
         value = "placeholder-for-regression-test"
         self.env["CLOUD_AGENT_INJECTED_SECRET_NAMES"] = "FIXTURE_VALUE"
@@ -322,7 +324,7 @@ esac"""
                 self.assertIn("FIXTURE_VALUE", output)
                 self.assertIn("Line:    2", output)
 
-    def test_hermes_status_survives_launchctl_output_without_status_keys(self):
+    def test_hermes_status_survives_launchctl_output_without_status_keys(self) -> None:
         self.mock("launchctl", 'echo "no status keys"')
         output = self.run_script("raycast-scripts/hermes-status.sh")
         self.assertIn("process: not running", output)

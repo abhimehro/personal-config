@@ -18,7 +18,7 @@ STRICT = BASH + "set -euo pipefail\n"
 
 
 class TestBashStrictMode(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.repo = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         # Keep the fixture independent of a caller's Git repo, hooks and shell setup.
         self.env = {
@@ -35,20 +35,22 @@ class TestBashStrictMode(unittest.TestCase):
         self.write(EXCEPTIONS, "# path<TAB>reason\n", tracked=False)
         self.write("strict-baseline", STRICT)
 
-    def run_command(self, *args, check=False):
+    def run_command(
+        self, *args: str, check: bool = False
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             args, cwd=self.repo, env=self.env, stdin=subprocess.DEVNULL,
             capture_output=True, text=True, timeout=10, check=check,
         )
 
-    def write(self, path, contents, *, tracked=True):
+    def write(self, path: str | Path, contents: str, *, tracked: bool = True) -> None:
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(contents.encode("utf-8"))
         if tracked:
             self.run_command("git", "add", "--", str(path), check=True)
 
-    def assert_check(self, exit_code, *messages):
+    def assert_check(self, exit_code: int, *messages: str) -> str:
         result = self.run_command("bash", str(CHECKER))
         self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
         for message in messages:
@@ -56,7 +58,7 @@ class TestBashStrictMode(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         return result.stdout
 
-    def test_scan_uses_git_and_shebang_not_extension_or_executable_bit(self):
+    def test_scan_uses_git_and_shebang_not_extension_or_executable_bit(self) -> None:
         self.write("bin/needs strict mode", "#!/usr/bin/env bash\n")
         self.write("env-s", "#!/usr/bin/env -S bash -x\n")
         self.write("not-bash.sh", "#!/bin/sh\n")
@@ -72,7 +74,7 @@ class TestBashStrictMode(unittest.TestCase):
         )
         self.assertNotIn("missing strict mode: deleted", output)
 
-    def test_exclusions_match_components_and_specific_vendor_or_sourced_paths(self):
+    def test_exclusions_match_components_and_specific_vendor_or_sourced_paths(self) -> None:
         for path in (
             "nested/lib/helper", "libs/helper", "archive/helper", "nested/archived/helper",
             "configs/.config/mole/helper", "nested/mole.vendor/helper",
@@ -86,7 +88,7 @@ class TestBashStrictMode(unittest.TestCase):
             "missing strict mode: configs/op/plugins-local.sh", "2 failing check(s)",
         )
 
-    def test_preamble_limits_and_option_changes(self):
+    def test_preamble_limits_and_option_changes(self) -> None:
         self.write("line-80", BASH + "\n" * 78 + "set -euo pipefail")
         self.write("line-81", BASH + "\n" * 79 + "set -euo pipefail\n")
         self.write("crlf", BASH.replace("\n", "\r\n") + "\tset -euo pipefail # note\r\n")
@@ -103,14 +105,14 @@ class TestBashStrictMode(unittest.TestCase):
             "missing strict mode: operand-flags", "5 failing check(s)",
         )
 
-    def test_valid_exception_skips_only_the_named_script(self):
+    def test_valid_exception_skips_only_the_named_script(self) -> None:
         self.write("legacy helper", BASH)
         self.write(EXCEPTIONS, "# comment\r\n\r\nlegacy helper\tLegacy exit status")
         self.assert_check(0, "scanned 1 bash scripts", "PASS: bash strict mode")
         self.write("other/legacy helper", BASH)
         self.assert_check(1, "missing strict mode: other/legacy helper", "1 failing check(s)")
 
-    def test_invalid_exception_records_fail_with_actionable_diagnostics(self):
+    def test_invalid_exception_records_fail_with_actionable_diagnostics(self) -> None:
         self.write("legacy", BASH)
         self.write("archive/retired", BASH)
         self.write("posix.sh", "#!/bin/sh\n")
@@ -132,17 +134,17 @@ class TestBashStrictMode(unittest.TestCase):
             "7 failing check(s)",
         )
 
-    def test_missing_exception_file_fails(self):
+    def test_missing_exception_file_fails(self) -> None:
         (self.repo / EXCEPTIONS).unlink()
         self.assert_check(1, f"missing {self.repo / EXCEPTIONS}")
 
-    def test_empty_scan_fails_instead_of_passing_vacuously(self):
+    def test_empty_scan_fails_instead_of_passing_vacuously(self) -> None:
         (self.repo / "strict-baseline").unlink()
         self.assert_check(1, "scanned zero bash scripts")
 
 
 class TestBashStrictModeWorkflow(unittest.TestCase):
-    def test_pull_request_paths_include_extensionless_entrypoints(self):
+    def test_pull_request_paths_include_extensionless_entrypoints(self) -> None:
         path = ROOT / ".github/workflows/code-quality.yml"
         workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         paths = workflow["on"]["pull_request"]["paths"]
