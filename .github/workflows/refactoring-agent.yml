@@ -154,7 +154,7 @@ jobs:
       # Pin bc0d8b91: fixes spurious skill:github-pr-comment prepend in earlier tags.
       - id: refactor-attempt-1
         continue-on-error: true
-        uses: codescene-oss/pr-refactoring-agent@7127fd93283ac5883d945e91dd2a6bafec32de01 # v1.1.7
+        uses: codescene-oss/pr-refactoring-agent@c4aebba9da460d5e8eea59e53e1e834b1af3366f # v1.2.0
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           GOOGLE_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
@@ -184,7 +184,7 @@ jobs:
       - id: refactor-attempt-2
         if: steps.refactor-attempt-1.outcome == 'failure'
         continue-on-error: true
-        uses: codescene-oss/pr-refactoring-agent@7127fd93283ac5883d945e91dd2a6bafec32de01 # v1.1.7
+        uses: codescene-oss/pr-refactoring-agent@c4aebba9da460d5e8eea59e53e1e834b1af3366f # v1.2.0
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           GOOGLE_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
