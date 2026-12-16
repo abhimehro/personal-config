@@ -387,17 +387,20 @@ content check) whenever you can't trust the client-provided file type..."
 
 Use Notion as the durable shared memory and workspace across agents. Before
 starting any task that depends on Abhi's personal or project context, read the
-Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+Agent Operating Guide and the Agent Workflow Registry it links:
 <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
 
-- Mem is Abhi's primary personal notebook; agents create notes he needs to
-  review there via the Mem MCP. Notion is dedicated exclusively to agent use.
-  Stage 3 human-decision packets go to each repo's 'PR lifecycle: needs human
-  decision' GitHub issue; other workflow artifacts continue to land in their
-  Notion destinations. Do not redirect those handoffs to Mem.
+- Keep routine workflow notes in Notion. For ordinary approvals, record the
+  request and answer at the canonical source. For Stage 3, record both in the
+  repository's `PR lifecycle: needs human decision` GitHub issue. Send the
+  decision to PR Desk, the single publisher of one linked notice in the
+  dedicated Capacities Agent-to-Abhi Handoff space. On retry, enumerate and
+  reuse the matching open notice by deterministic `handoff-key`. See the
+  Agent-to-Abhi Handoff section of AGENTS.md for the key and retry rules.
+
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.
