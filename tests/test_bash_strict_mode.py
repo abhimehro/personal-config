@@ -138,6 +138,32 @@ class TestBashStrictMode(unittest.TestCase):
         (self.repo / EXCEPTIONS).unlink()
         self.assert_check(1, f"missing {self.repo / EXCEPTIONS}")
 
+    def test_nested_blocks_do_not_enable_strict_mode(self) -> None:
+        nested = (
+            "for item in sample; do\n"
+            "  if false; then\n"
+            "    :\n"
+            "  fi\n"
+            "  set -euo pipefail\n"
+            "done\n"
+        )
+        self.write("only-in-loop", BASH + nested)
+        self.write("after-loop", BASH + nested + "set -euo pipefail\n")
+        self.assert_check(1, "missing strict mode: only-in-loop", "1 failing check(s)")
+
+    def test_line_continuations_respect_the_physical_line_limit(self) -> None:
+        continued_set = "set -eu " + "\\" + "\n  -o pipefail\n"
+        self.write("completed-on-line-80", BASH + "\n" * 77 + continued_set)
+        self.write("completed-on-line-81", BASH + "\n" * 78 + continued_set)
+        self.assert_check(
+            1, "missing strict mode: completed-on-line-81", "1 failing check(s)"
+        )
+
+    def test_scanning_does_not_execute_tracked_script_contents(self) -> None:
+        self.write("side-effect", STRICT + "printf ran > checker-ran-script\n")
+        self.assert_check(0, "scanned 2 bash scripts", "PASS: bash strict mode")
+        self.assertFalse((self.repo / "checker-ran-script").exists())
+
     def test_empty_scan_fails_instead_of_passing_vacuously(self) -> None:
         (self.repo / "strict-baseline").unlink()
         self.assert_check(1, "scanned zero bash scripts")

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -12,6 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = Path("media-streaming/scripts")
+VPN = Path("windscribe-controld")
 
 
 class TestStrictModeScriptRegressions(unittest.TestCase):
@@ -328,6 +330,201 @@ esac"""
         self.mock("launchctl", 'echo "no status keys"')
         output = self.run_script("raycast-scripts/hermes-status.sh")
         self.assertIn("process: not running", output)
+
+    def test_ipv6_status_completes_with_no_network_services(self) -> None:
+        self.env["TMPDIR"] = str(self.sandbox)
+        self.mock(
+            "networksetup",
+            'if [[ "$*" == -listallnetworkservices ]]; then\n'
+            '  echo "An asterisk denotes a disabled service"\n'
+            'else\n'
+            '  printf "%s\\n" "$*" >> "$CALLS"\n'
+            '  exit 99\n'
+            'fi',
+        )
+        self.mock("ifconfig", "exit 1")
+        output = self.run_script("scripts/macos/ipv6-manager.sh", "status")
+        self.assertIn("Current IPv6 configuration:", output)
+        self.assertIn("No global IPv6 addresses found", output)
+        self.assertFalse(self.calls.exists(), "An empty service list triggered a query")
+
+    def test_arcade_burst_monitor_records_burst_when_process_lookups_fail(self) -> None:
+        script = Path("scripts/arcade-burst-monitor.sh")
+        source = (ROOT / script).read_text(encoding="utf-8")
+        self.script_root = self.sandbox
+        target = self.sandbox / script
+        target.parent.mkdir()
+        target.write_text(
+            source.replace('LOG_BIN="/usr/bin/log"', 'LOG_BIN="$MOCK_BIN/unified-log"'),
+            encoding="utf-8",
+        )
+        self.env.update(MOCK_BIN=str(self.bin), TMPDIR=str(self.sandbox))
+        self.mock("unified-log", 'printf "Calling launch handler (%s)\\n" {1..60}')
+        self.mock("date", 'if [[ "$1" == +%s ]]; then echo 3600; else echo now; fi')
+        self.mock(
+            "pgrep", '[[ "${*: -1}" == appstoreagent ]] || exit 1\nprintf "%s\\n" 123 456'
+        )
+        self.mock("ps", 'printf "%s\\n" "$*" >> "$CALLS"; exit 1')
+        output = self.run_script(script)
+        self.assertIn("BURST START", output)
+        self.assertIn("dasd n/a | appstoreagent n/a", output)
+        self.assertEqual(self.calls.read_text().splitlines(), ["-p 123 -o %cpu="])
+        state = self.home / "Library/Application Support/arcade-burst-monitor"
+        self.assertEqual((state / "last_check").read_text().strip(), "3600")
+
+    def test_surgical_cleanup_previews_each_item_and_cancels_on_eof(self) -> None:
+        junk = [self.home / name for name in ("first.log", "second.log")]
+        for path in junk:
+            path.touch()
+        output = self.run_script("scripts/macos/SURGICAL_CLEANUP.sh")
+        for path in junk:
+            self.assertIn(str(path), output)
+            self.assertTrue(path.is_file())
+        self.assertIn("Cleanup cancelled.", output)
+        self.assertFalse((self.home / "Desktop").exists())
+
+    def test_surgical_cleanup_counts_removals_and_warns_about_leftovers(self) -> None:
+        removable = self.home / "deleted.log"
+        leftover = self.home / "leftover.log"
+        for path in (removable, leftover):
+            path.touch()
+        self.mock(
+            "rm", '[[ "${*: -1}" != "$HOME/leftover.log" ]] || exit 1\n'
+            'exec /bin/rm "$@"',
+        )
+        self.script_stdin = "y\n"
+        output = self.run_script("scripts/macos/SURGICAL_CLEANUP.sh")
+        self.assertIn("Removing: deleted.log", output)
+        self.assertFalse(removable.exists())
+        self.assertTrue(leftover.exists())
+        self.assertIn("Some junk items may remain", output)
+        self.assertNotIn("All junk successfully removed!", output)
+
+    def test_vpn_setup_detects_an_early_tunnel_in_long_ifconfig_output(self) -> None:
+        # More than a pipe buffer: an early-exiting reader can kill the producer.
+        self.mock(
+            "ifconfig",
+            'printf "%s\\n" "utun0: flags=1" "    inet 192.0.2.10"\n'
+            'printf "%s\\n" "en0: flags=1"\n'
+            'printf "    inet6 2001:db8::%s\\n" {1..12000}',
+        )
+        self.mock("sudo", 'printf "%s\\n" "$*" >> "$CALLS"')
+        self.mock("dig", "exit 0")
+        self.mock("scutil", 'printf "%s\\n" "resolver #1" "  nameserver[0] : 127.0.0.1"')
+        output = self.run_script(VPN / "windscribe-controld-setup.sh")
+        self.assertIn("SUCCESS!", output)
+        self.assertIn(
+            "networksetup -setdnsservers Wi-Fi 127.0.0.1", self.calls.read_text().splitlines()
+        )
+
+    def test_vpn_setup_reports_missing_primary_nameserver(self) -> None:
+        self.mock("ifconfig", 'printf "%s\\n" "utun0: flags=1" "    inet 192.0.2.10"')
+        self.mock("sudo", "exit 0")
+        self.mock("scutil", 'echo "resolver #1"')
+        self.mock("dig", 'echo "unexpected dig" >> "$CALLS"; exit 99')
+        self.expect_status = 1
+        output = self.run_script(VPN / "windscribe-controld-setup.sh")
+        self.assertIn("System is NOT using Control D", output)
+        self.assertIn("Setup verification failed", output)
+        self.assertFalse(self.calls.exists())
+
+    def test_vpn_diagnostic_finishes_when_lookups_fail_or_fields_are_missing(self) -> None:
+        self.mock("pgrep", "exit 0")
+        self.mock("dig", "exit 1")
+        self.mock("ifconfig", 'printf "%s\\n" "utun0: flags=1" "    inet 192.0.2.10"')
+        for curl_body, location in (
+            ("exit 1", "Could not check location"),
+            ("""echo '{"city": "Fixture City"}'""", "VPN location: Fixture City"),
+        ):
+            with self.subTest(location=location):
+                self.mock("curl", curl_body)
+                output = self.run_script(VPN / "test-vpn-integration.sh")
+                self.assertIn("VPN interface: CONNECTED", output)
+                self.assertIn("Normal DNS: FAILED", output)
+                self.assertIn(location, output)
+                self.assertIn("Integration Test Summary:", output)
+
+    def test_vpn_verification_reports_lookup_errors_and_still_detects_tunnel(self) -> None:
+        self.mock("pgrep", "exit 0")
+        self.mock("sudo", 'echo "ctrld 123 user 4u IPv4 0 0t0 TCP *:53 (LISTEN)"')
+        self.mock("scutil", "exit 1")
+        self.mock("dig", '[[ "$1" == google.com ]] || exit 1\necho 192.0.2.20')
+        self.mock(
+            "ifconfig", 'echo "utun0: flags=1"\nprintf "en%s: flags=1\\n" {1..12000}'
+        )
+        output = self.run_script(VPN / "verify-integration.sh")
+        self.assertIn("System DNS not configured for Control D", output)
+        self.assertIn("Normal sites resolve correctly", output)
+        self.assertIn("VPN tunnel interface detected", output)
+        self.assertIn("Verification Complete", output)
+
+    def screen_capture_fixture(self) -> Path:
+        script = Path("maintenance/bin/screencapture_nag_remover.sh")
+        source = (ROOT / script).read_text(encoding="utf-8")
+        self.script_root = self.sandbox
+        target = self.sandbox / script
+        target.parent.mkdir(parents=True)
+        # Redirect hardcoded macOS tools in the disposable copy before execution.
+        for tool in (
+            "/bin/date", "/bin/launchctl", "/usr/bin/sw_vers", "/usr/bin/defaults",
+            "/usr/bin/killall", "/usr/bin/mdfind", "/usr/bin/open", "/usr/bin/sqlite3",
+        ):
+            name = Path(tool).name
+            source = source.replace(tool, f'"$MOCK_BIN/{name}"')
+            self.mock(name, "exit 99")
+        target.write_text(source, encoding="utf-8")
+        self.env["MOCK_BIN"] = str(self.bin)
+        self.mock("date", 'echo "2126-01-01 00:00:00 +0000"')
+        self.mock("sw_vers", 'echo "15.1"')
+        return script
+
+    def test_screen_capture_add_keeps_write_status_when_daemons_are_missing(self) -> None:
+        script = self.screen_capture_fixture()
+        plist_dir = self.home / "Library/Group Containers/group.com.apple.replayd"
+        plist_dir.mkdir(parents=True)
+        self.mock("mdfind", "exit 1")
+        self.mock("killall", 'printf "bounce:%s\\n" "$*" >> "$CALLS"; exit 1')
+        for write_status in (0, 7):
+            with self.subTest(write_status=write_status):
+                self.calls.unlink(missing_ok=True)
+                self.mock(
+                    "defaults",
+                    f'printf "write:%s:%s:%s\\n" "$1" "$3" "$4" >> "$CALLS"\n'
+                    f"exit {write_status}",
+                )
+                self.expect_status = write_status
+                self.run_script(script, "--add", "test.example.app")
+                expected = ["write:write:test.example.app:-dict"]
+                if write_status == 0:
+                    expected += ["bounce:-HUP replayd", "bounce:-u  cfprefsd"]
+                self.assertEqual(self.calls.read_text().splitlines(), expected)
+
+    def test_screen_capture_install_rejects_missing_or_invalid_access_count(self) -> None:
+        script = self.screen_capture_fixture()
+        agent = self.home / "Library/LaunchAgents/screencapture-nag-remover.plist"
+        agent.parent.mkdir(parents=True)
+        self.mock("sleep", "exit 0")
+        self.mock("open", 'printf "opened settings\\n" >> "$CALLS"')
+        self.mock(
+            "launchctl", 'printf "%s\\n" "$1" >> "$CALLS"\n'
+            'if [[ "$1" == bootout ]]; then exit 3; fi',
+        )
+        for query in ("exit 0", "echo bad", "echo 00", "echo 1; exit 1"):
+            with self.subTest(query=query):
+                self.calls.unlink(missing_ok=True)
+                self.mock("sqlite3", query)
+                self.expect_status = 1
+                self.run_script(script, "--install")
+                self.assertFalse(agent.exists())
+                self.assertEqual(self.calls.read_text().splitlines(), ["bootout", "opened settings"])
+
+        self.calls.unlink()
+        self.mock("sqlite3", "echo 1")
+        self.expect_status = 0
+        self.assertIn("installed screencapture-nag-remover LaunchAgent", self.run_script(script, "--install"))
+        self.assertEqual(self.calls.read_text().splitlines(), ["bootout", "bootstrap"])
+        self.assertEqual(plistlib.loads(agent.read_bytes())["Label"], "screencapture-nag-remover.agent")
+        self.assertEqual(agent.stat().st_mode & 0o777, 0o644)
 
 
 if __name__ == "__main__":
