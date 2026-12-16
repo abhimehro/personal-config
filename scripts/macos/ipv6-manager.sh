@@ -2,7 +2,7 @@
 # IPv6 Manager for macOS
 # Disables/Enables IPv6 to prevent issues with IPv4-only VPN tunnels
 
-set -e
+set -euo pipefail
 
 # --- UX Definitions ---
 # Colors
@@ -60,8 +60,11 @@ process_services_parallel() {
 	local tmp_dir
 	tmp_dir=$(mktemp -d)
 
-	# Cleanup temp dir on return
-	trap 'rm -rf "$tmp_dir"' RETURN
+	# NOTE: a RETURN trap is not limited to this function. It also runs when
+	# the caller returns, after this local is gone, and set -u then aborts a
+	# check that already printed its result. Clear the trap in the handler so
+	# it runs once, while tmp_dir is still set.
+	trap 'rm -rf "$tmp_dir"; trap - RETURN' RETURN
 
 	local pids=()
 	local services=()
@@ -73,7 +76,8 @@ process_services_parallel() {
 		[[ -n $service ]] && all_services+=("$service")
 	done < <(get_network_services)
 
-	for service in "${all_services[@]}"; do
+	# Bash 3.2 treats empty arrays as unbound under nounset. Expand only set elements.
+	for service in ${all_services[@]+"${all_services[@]}"}; do
 		services+=("$service")
 
 		# Use index for filename to avoid collision and overhead
@@ -83,11 +87,13 @@ process_services_parallel() {
 	done
 
 	# 2. Wait for all fetches to complete
-	wait "${pids[@]}" 2>/dev/null || true
+	if [[ -n ${pids[0]:-} ]]; then
+		wait "${pids[@]}" 2>/dev/null || true
+	fi
 
 	# 3. Process results sequentially
 	i=0
-	for service in "${services[@]}"; do
+	for service in ${services[@]+"${services[@]}"}; do
 		local info_file="$tmp_dir/$i"
 
 		# Invoke callback with service name and path to info file
