@@ -40,6 +40,7 @@
     "media-streaming/**",
     "copilot-demo/**",
     "adguard/**",
-    "maintenance/config/**"
+    "maintenance/config/**",
+    ".grok/god-mode/**"
   ]
 }

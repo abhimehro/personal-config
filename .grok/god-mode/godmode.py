@@ -39,17 +39,26 @@ STOP = set(
 )
 
 
+def _find_root_upward(here: Path, *rel_parts: str) -> Path | None:
+    marker = Path(*rel_parts)
+    for candidate in (here, *here.parents):
+        path = candidate / marker
+        if path.is_dir() if len(rel_parts) > 1 else path.exists():
+            return candidate
+    return None
+
+
 def find_root(start: Path | None = None) -> Path:
     env = os.environ.get("GOD_MODE_ROOT") or os.environ.get("GROK_WORKSPACE_ROOT")
     if env:
         return Path(env).resolve()
     here = (start or Path.cwd()).resolve()
-    for p in [here, *here.parents]:
-        if (p / ".grok" / "god-mode").is_dir():
-            return p
-    for p in [here, *here.parents]:
-        if (p / ".git").exists():
-            return p
+    grok = _find_root_upward(here, ".grok", "god-mode")
+    if grok is not None:
+        return grok
+    git_root = _find_root_upward(here, ".git")
+    if git_root is not None:
+        return git_root
     return here
 
 
@@ -164,31 +173,47 @@ def all_notes(p: Paths, kinds=KINDS) -> list[Note]:
     return notes
 
 
-def add_note(
-    p: Paths, kind: str, title: str, body: str = "", tags=None, paths=None, source: str = ""
-) -> tuple[Note, bool]:
-    if kind not in KINDS:
-        raise SystemExit(f"kind must be one of: {', '.join(KINDS)}")
-    title = " ".join(title.split())
-    for n in all_notes(p, (kind,)):
-        if similarity(n.title, title) >= SIMILAR:
-            n.meta["count"] = str(max(n.num("count"), 1) + 1)
-            n.meta["last_used"] = today()
-            if body and body.strip() not in n.body:
-                n.body = (n.body + f"\n\nAlso seen ({today()}): " + body.strip()).strip()
-            if tags:
-                n.meta["tags"] = sorted(set(n.meta.get("tags") or []) | set(tags))
-            if paths:
-                n.meta["paths"] = sorted(set(n.meta.get("paths") or []) | set(paths))
-            n.save()
-            return n, True
+def _find_similar_note(p: Paths, kind: str, title: str) -> Note | None:
+    for note in all_notes(p, (kind,)):
+        if similarity(note.title, title) >= SIMILAR:
+            return note
+    return None
+
+
+def _bump_similar_note(note: Note, body: str, tags, paths) -> Note:
+    note.meta["count"] = str(max(note.num("count"), 1) + 1)
+    note.meta["last_used"] = today()
+    if body and body.strip() not in note.body:
+        note.body = (note.body + f"\n\nAlso seen ({today()}): " + body.strip()).strip()
+    if tags:
+        note.meta["tags"] = sorted(set(note.meta.get("tags") or []) | set(tags))
+    if paths:
+        note.meta["paths"] = sorted(set(note.meta.get("paths") or []) | set(paths))
+    note.save()
+    return note
+
+
+def _new_note_path(p: Paths, kind: str, title: str) -> Path:
     d = p.kind_dir(kind)
     path = d / f"{slugify(title)}.md"
     i = 2
     while path.exists():
         path = d / f"{slugify(title)}-{i}.md"
         i += 1
-    n = Note(
+    return path
+
+
+def add_note(
+    p: Paths, kind: str, title: str, body: str = "", tags=None, paths=None, source: str = ""
+) -> tuple[Note, bool]:
+    if kind not in KINDS:
+        raise SystemExit(f"kind must be one of: {', '.join(KINDS)}")
+    title = " ".join(title.split())
+    existing = _find_similar_note(p, kind, title)
+    if existing is not None:
+        return _bump_similar_note(existing, body, tags, paths), True
+    path = _new_note_path(p, kind, title)
+    note = Note(
         path,
         {
             "title": title,
@@ -203,8 +228,8 @@ def add_note(
         },
         body or title,
     )
-    n.save()
-    return n, False
+    note.save()
+    return note, False
 
 
 def glob_match(pattern: str, path: str) -> bool:

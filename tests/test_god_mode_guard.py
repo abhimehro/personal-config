@@ -131,9 +131,12 @@ class CursorGuardFailSafe(unittest.TestCase):
         spec.loader.exec_module(mod)
         return mod
 
-    def invoke_guard(self, mod, payload: dict, env: dict | None = None, run_side_effect=None, run_return=None):
+    def invoke_guard(self, mod, payload: dict, **opts):
         from io import StringIO
 
+        env = opts.get("env")
+        run_side_effect = opts.get("run_side_effect")
+        run_return = opts.get("run_return")
         stdin_bak, stdout_bak = sys.stdin, sys.stdout
         stderr_capture = StringIO()
         merged = os.environ.copy()
