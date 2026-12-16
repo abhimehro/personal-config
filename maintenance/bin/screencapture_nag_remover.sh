@@ -17,7 +17,7 @@ INTERVAL=86400 #run every 24h
 
 MAJ=0
 MIN=0
-IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null || true) || true
+IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null) || true
 MAJ="${MAJ:-0}"
 MIN="${MIN:-0}"
 if ((MAJ < 15)); then
@@ -159,15 +159,19 @@ EOF
 }
 
 _uninstall_launchagent() {
-	/bin/launchctl bootout gui/$UID "$AGENT_PLIST" 2>/dev/null
-	/bin/rm 2>/dev/null "$AGENT_PLIST"
+	# A first install has no job, and a repeat uninstall has no plist.
+	# Either miss must not skip the rest of install or uninstall.
+	/bin/launchctl bootout "gui/$UID" "$AGENT_PLIST" 2>/dev/null || true
+	/bin/rm -f "$AGENT_PLIST" 2>/dev/null || true
 	echo "uninstalled $SELF LaunchAgent"
 }
 
 _install_launchagent() {
 	_uninstall_launchagent &>/dev/null
-	read -r FDA_TEST < <(
-		/usr/bin/sqlite3 "$TCC_DB" <<-EOS
+	# sqlite3 fails closed when the TCC db is unreadable. That is "not granted",
+	# and the Full Disk Access instructions below still have to run.
+	FDA_TEST="$(
+		/usr/bin/sqlite3 "$TCC_DB" 2>/dev/null <<-EOS || true
 			SELECT COUNT(client)
 			FROM access
 			WHERE
@@ -175,7 +179,9 @@ _install_launchagent() {
 				service = 'kTCCServiceSystemPolicyAllFiles' AND
 				auth_value = 2
 		EOS
-	)
+	)"
+	FDA_TEST="${FDA_TEST//$'\n'/}"
+	[[ ${FDA_TEST:-} =~ ^[0-9]+$ ]] || FDA_TEST=0
 	if ((FDA_TEST == 0)); then
 		/bin/cat <<-EOF >&2
 			┌──────────────────────────────────────────────────────────────────────────────────────┐
@@ -217,7 +223,9 @@ _install_launchagent() {
 		</dict>
 		</plist>
 	EOF
-	/bin/chmod 644 "$PLIST"
+	# The approvals file may not exist yet. A missing chmod target must not
+	# skip bootstrap of the agent plist just written above.
+	/bin/chmod 644 "$PLIST" 2>/dev/null || true
 	if /bin/launchctl bootstrap gui/$UID "$AGENT_PLIST"; then
 		echo "installed $SELF LaunchAgent"
 	fi
@@ -298,7 +306,8 @@ case ${1:-} in
 	;;
 esac
 
-[[ -e $PLIST ]] || _create_plist
+# Creation can be denied without FDA. The touch below prints that diagnostic.
+[[ -e $PLIST ]] || _create_plist || true
 if ! /usr/bin/touch "$PLIST" 2>/dev/null; then
 	if [[ -n ${__CFBundleIdentifier:-} ]]; then
 		TERMINAL_NAME=$(_bundleid_to_name "$__CFBundleIdentifier")

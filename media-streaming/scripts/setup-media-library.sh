@@ -23,7 +23,11 @@ echo
 
 # Function to check if remote exists
 check_remote() {
-	rclone listremotes | grep -q "^$1:$"
+	local remotes
+	# Capture first. grep -q on the pipe SIGPIPEs rclone, and pipefail then
+	# reports a present remote as missing.
+	remotes="$(rclone listremotes)" || return 1
+	grep -q "^$1:$" <<<"$remotes"
 }
 
 # Function to setup Google Drive

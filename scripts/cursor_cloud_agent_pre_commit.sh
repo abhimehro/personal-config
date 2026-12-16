@@ -102,7 +102,9 @@ for raw_name in "${SECRET_NAMES[@]}"; do
 		if [ "${BINARY_FILES[$FILE]:-}" = "1" ]; then
 			# For binary files, check if secret exists in the diff (added content only)
 			# No line number or pragma support for binary files
-			if git diff "${DIFF_ARGS[@]}" -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -v '^+++ [ab/]' | grep -qaFi -e "$SECRET_VALUE"; then
+			# grep must read the whole diff. -q exits at the first hit and SIGPIPEs
+			# git diff; under pipefail that non-zero status hides a real match.
+			if git diff "${DIFF_ARGS[@]}" -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -v '^+++ [ab/]' | grep -aFi -e "$SECRET_VALUE" >/dev/null; then
 				FOUND_ANY=1
 				FINDINGS="$FINDINGS
   Secret:  $SECRET_NAME

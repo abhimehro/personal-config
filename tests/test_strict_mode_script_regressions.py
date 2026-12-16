@@ -28,18 +28,29 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
             "CALLS": str(self.calls),
             "LC_ALL": "C",
         }
+        self.script_stdin = ""
+        self.expect_status = 0
+        self.script_root = ROOT
 
     def mock(self, name, body):
         path = self.bin / name
         path.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
         path.chmod(0o755)
 
-    def run_script(self, path, *args, stdin="", status=0, root=ROOT):
+    def run_script(self, path, *args):
         result = subprocess.run(
-            ["bash", str(root / path), *args], cwd=self.sandbox, env=self.env,
-            input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=10,
+            ["bash", str(self.script_root / path), *args],
+            cwd=self.sandbox,
+            env=self.env,
+            input=self.script_stdin,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
         )
-        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertEqual(
+            result.returncode, self.expect_status, result.stdout + result.stderr
+        )
         return result.stdout
 
     def test_background_sample_reports_failure_but_exits_successfully(self):
@@ -48,11 +59,13 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         self.assertEqual(output, "reported out.log\n")
 
     def test_sync_sample_propagates_sigterm_status(self):
-        self.run_script("run_sync.sh", status=128 + signal.SIGTERM)
+        self.expect_status = 128 + signal.SIGTERM
+        self.run_script("run_sync.sh")
 
     def test_setup_gdrive_handles_eof_and_preserves_create_failure(self):
         self.mock("rclone", 'printf "%s\\n" "$*" >> "$CALLS"\nexit 7')
-        self.run_script(MEDIA / "setup-gdrive.sh", status=7)
+        self.expect_status = 7
+        self.run_script(MEDIA / "setup-gdrive.sh")
         self.assertEqual(
             self.calls.read_text().splitlines(),
             ["config create gdrive drive config_is_local false"],
@@ -72,7 +85,8 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
         for stdin, deletion in (("", False), ("\ny\n", True)):
             with self.subTest(stdin=stdin):
                 self.calls.write_text("")
-                output = self.run_script(MEDIA / "fix-gdrive.sh", stdin=stdin)
+                self.script_stdin = stdin
+                output = self.run_script(MEDIA / "fix-gdrive.sh")
                 self.assertIn("Reconnect failed", output)
                 expected = ["listremotes", "about gdrive:", "config reconnect gdrive:", "about gdrive:"]
                 if deletion:
@@ -103,7 +117,9 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
 
     def test_media_library_continues_after_optional_setup_failures(self):
         script, target = self.media_library_fixture(webdav_target=True)
-        output = self.run_script(script, stdin="y\n", root=self.sandbox)
+        self.script_stdin = "y\n"
+        self.script_root = self.sandbox
+        output = self.run_script(script)
         calls = self.calls.read_text().splitlines()
         self.assertIn("config", calls)
         self.assertLess(calls.index("mkdir gdrive:Media"), calls.index("mkdir gdrive:Media/4K"))
@@ -114,7 +130,10 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
 
     def test_media_library_missing_webdav_target_still_fails(self):
         script, target = self.media_library_fixture(webdav_target=False)
-        output = self.run_script(script, stdin="y\n", status=1, root=self.sandbox)
+        self.script_stdin = "y\n"
+        self.expect_status = 1
+        self.script_root = self.sandbox
+        output = self.run_script(script)
         self.assertIn(f"Missing: {target}", output)
         self.assertNotIn("Setup Complete", output)
         self.assertFalse((self.home / target.name).is_symlink())
@@ -160,7 +179,8 @@ class TestStrictModeScriptRegressions(unittest.TestCase):
                     'echo "An asterisk denotes a disabled service"\n'
                     + ('printf "%s\\n" "Wi-Fi" "USB Ethernet"' if services else ":"),
                 )
-                self.run_script("configs/bin/ctrld-network-watch.sh", status=23)
+                self.expect_status = 23
+                self.run_script("configs/bin/ctrld-network-watch.sh")
                 expected = ["dscacheutil -flushcache", "killall -HUP mDNSResponder", "ctrld service restart"]
                 if services:
                     expected = [
@@ -217,7 +237,8 @@ ps() {
 esac"""
         for name in ("agent-bash", "agent-zsh"):
             self.mock(name, launcher)
-        output = self.run_script("configs/bin/agent-term-doctor", "--json", status=1)
+        self.expect_status = 1
+        output = self.run_script("configs/bin/agent-term-doctor", "--json")
         summary = json.loads(output)
         self.assertEqual(summary["status"], "warn")
         self.assertEqual(summary["failures"], 0)
@@ -225,45 +246,81 @@ esac"""
         self.assertIn("could not read login shell", log)
         self.assertIn("parent_comm=unknown", log)
 
-    def test_commit_hooks_allow_clean_input_and_block_a_synthetic_secret(self):
+    def _init_hook_repo(self):
         self.env.update(
             GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TEMPLATE_DIR=""
         )
+        subprocess.run(
+            ["git", "init", "-q"],
+            cwd=self.sandbox,
+            env=self.env,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+        )
         message = self.sandbox / "message"
         staged = self.sandbox / "staged note"
-        hooks = (
+        return message, staged
+
+    def _hook_targets(self, message):
+        return (
             ("scripts/cursor_cloud_agent_commit_msg.sh", (str(message),)),
             ("scripts/cursor_cloud_agent_pre_commit.sh", ()),
         )
 
-        def git(*args):
-            subprocess.run(
-                ["git", *args], cwd=self.sandbox, env=self.env, check=True,
-                stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
-            )
-
-        git("init", "-q")
-        for hook, args in hooks:
-            with self.subTest(hook=hook, case="unset configuration"):
+    def test_commit_hooks_allow_an_unset_secret_list(self):
+        message, _staged = self._init_hook_repo()
+        for hook, args in self._hook_targets(message):
+            with self.subTest(hook=hook):
                 self.assertEqual(self.run_script(hook, *args), "")
 
+    def test_commit_hooks_allow_text_that_is_not_the_secret(self):
+        message, staged = self._init_hook_repo()
         self.env["CLOUD_AGENT_INJECTED_SECRET_NAMES"] = "FIXTURE_VALUE"
+        self.env["FIXTURE_VALUE"] = "placeholder-for-regression-test"
+        for file in (message, staged):
+            file.write_text("First line\nordinary text\n" + "padding\n" * 12000)
+        subprocess.run(
+            ["git", "add", "--", staged.name],
+            cwd=self.sandbox,
+            env=self.env,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+        )
+        for hook, args in self._hook_targets(message):
+            with self.subTest(hook=hook):
+                output = self.run_script(hook, *args)
+                self.assertNotIn("placeholder-for-regression-test", output)
+
+    def test_commit_hooks_block_a_synthetic_secret(self):
+        message, staged = self._init_hook_repo()
         value = "placeholder-for-regression-test"
+        self.env["CLOUD_AGENT_INJECTED_SECRET_NAMES"] = "FIXTURE_VALUE"
         self.env["FIXTURE_VALUE"] = value
-        for actual_status, line in ((0, "ordinary text"), (1, value)):
-            # A long tail lets an early grep match close the pipeline before
-            # the upstream process finishes writing.
-            for file in (message, staged):
-                file.write_text("First line\n" + line + "\n" + "padding\n" * 12000)
-            git("add", "--", staged.name)
-            for hook, args in hooks:
-                with self.subTest(hook=hook, status=actual_status):
-                    output = self.run_script(hook, *args, status=actual_status)
-                    self.assertNotIn(value, output)
-                    if actual_status:
-                        self.assertIn("COMMIT BLOCKED", output)
-                        self.assertIn("FIXTURE_VALUE", output)
-                        self.assertIn("Line:    2", output)
+        # A long tail lets an early grep match close the pipeline before the
+        # upstream process finishes writing. The hook still has to block.
+        for file in (message, staged):
+            file.write_text("First line\n" + value + "\n" + "padding\n" * 12000)
+        subprocess.run(
+            ["git", "add", "--", staged.name],
+            cwd=self.sandbox,
+            env=self.env,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+        )
+        self.expect_status = 1
+        for hook, args in self._hook_targets(message):
+            with self.subTest(hook=hook):
+                output = self.run_script(hook, *args)
+                self.assertNotIn(value, output)
+                self.assertIn("COMMIT BLOCKED", output)
+                self.assertIn("FIXTURE_VALUE", output)
+                self.assertIn("Line:    2", output)
 
     def test_hermes_status_survives_launchctl_output_without_status_keys(self):
         self.mock("launchctl", 'echo "no status keys"')

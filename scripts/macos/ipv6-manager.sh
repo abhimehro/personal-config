@@ -73,27 +73,35 @@ process_services_parallel() {
 		[[ -n $service ]] && all_services+=("$service")
 	done < <(get_network_services)
 
-	for service in "${all_services[@]}"; do
-		services+=("$service")
+	# Bash 3.2 (macOS /bin/bash) treats "${empty[@]}" as unbound under nounset.
+	# The length is safe, and an empty list is "no services", not a crash.
+	if ((${#all_services[@]} > 0)); then
+		for service in "${all_services[@]}"; do
+			services+=("$service")
 
-		# Use index for filename to avoid collision and overhead
-		(networksetup -getinfo "$service" 2>/dev/null >"$tmp_dir/$i") &
-		pids+=($!)
-		((i += 1))
-	done
+			# Use index for filename to avoid collision and overhead
+			(networksetup -getinfo "$service" 2>/dev/null >"$tmp_dir/$i") &
+			pids+=($!)
+			((i += 1))
+		done
+	fi
 
 	# 2. Wait for all fetches to complete
-	wait "${pids[@]}" 2>/dev/null || true
+	if ((${#pids[@]} > 0)); then
+		wait "${pids[@]}" 2>/dev/null || true
+	fi
 
 	# 3. Process results sequentially
 	i=0
-	for service in "${services[@]}"; do
-		local info_file="$tmp_dir/$i"
+	if ((${#services[@]} > 0)); then
+		for service in "${services[@]}"; do
+			local info_file="$tmp_dir/$i"
 
-		# Invoke callback with service name and path to info file
-		"$callback_func" "$service" "$info_file"
-		((i += 1))
-	done
+			# Invoke callback with service name and path to info file
+			"$callback_func" "$service" "$info_file"
+			((i += 1))
+		done
+	fi
 }
 
 # Disable IPv6 on all interfaces
