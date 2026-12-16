@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1863
+ledger_revision: 1864
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -53634,25 +53634,25 @@ items:
   - Updated_Seatek_Analysis.R
   - tests/testthat/test-calculate_summary_stats.R
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1161 open. Do not merge the original; do not update its branch.'
-  next_action: 'Stage 2: work item s2-20261210-Seatek_Analysis-1161 — recover the
-    still-unique change (Updated_Seatek_Analysis.R, tests/testthat/test-calculate_summary_stats.R)
-    onto current main as a new focused PR, addressing open reviewer findings. Original
-    stays OPEN.'
+  safe_default: 'Leave #1161 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1259.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-Seatek_Analysis-1161 consumed by Stage 2 run 20261216 -> recovery PR #1259. After #1259 merges, #1161 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1259 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1161
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1259
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261210-Seatek_Analysis-1161-wi
-  revision: 1
-  updated_at_utc: '2026-12-10T14:52:47Z'
+  - evt-s2-20261216-Seatek_Analysis-1161-a
+  - evt-s2-20261216-Seatek_Analysis-1161-h
+  revision: 3
+  updated_at_utc: '2026-12-16T16:03:16Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 795fb68670b043b7a92af22d390cd345accda310
@@ -57041,6 +57041,73 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-15T16:01:53Z'
+- key: abhimehro/Seatek_Analysis#1259@329bad6863d966396038bd0c5aacca4f8c6c24a5
+  repository: abhimehro/Seatek_Analysis
+  pr: 1259
+  url: https://github.com/abhimehro/Seatek_Analysis/pull/1259
+  base_sha: d2780046bb7e24e966b2d0128fa14f89855783de
+  head_sha: 329bad6863d966396038bd0c5aacca4f8c6c24a5
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - Updated_Seatek_Analysis.R
+  - tests/testthat/test-calculate_summary_stats.R
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1259 (Stage 2 run 20261216; WI s2-20261210-Seatek_Analysis-1161, recovers #1161). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1259
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1161
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-16T16:03:16Z'
+- key: abhimehro/ctrld-sync#1503@28e26ed968304a86aafc5eba3e58a99aa0a754f8
+  repository: abhimehro/ctrld-sync
+  pr: 1503
+  url: https://github.com/abhimehro/ctrld-sync/pull/1503
+  base_sha: 1c180cddcaa3ee2e79efd46006893ece52ad787a
+  head_sha: 28e26ed968304a86aafc5eba3e58a99aa0a754f8
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - tests/test_config.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1503 (Stage 2 run 20261216; no WI; Abhi Dec 15 sign-off, regression-test guard for the PyYAML 6.0.4 merge-precedence bug; #1450 bump itself held, recovers #1450). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1503
+  - https://github.com/abhimehro/ctrld-sync/pull/1450
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-16T16:03:16Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
@@ -100571,6 +100638,44 @@ events:
   reason: live PR state=MERGED mergedBy=abhimehro
   successful: null
   policy_revision: null
+- event_id: evt-s2-20261216-Seatek_Analysis-1161-a
+  kind: HANDOFF
+  item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310:evt-s2-20261216-Seatek_Analysis-1161-a
+  status: PROJECTED
+  created_at_utc: '2026-12-16T16:03:16Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261216: activate WI s2-20261210-Seatek_Analysis-1161 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+- event_id: evt-s2-20261216-Seatek_Analysis-1161-h
+  kind: HANDOFF
+  item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310:evt-s2-20261216-Seatek_Analysis-1161-h
+  status: PROJECTED
+  created_at_utc: '2026-12-16T16:03:16Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261210-Seatek_Analysis-1161 consumed. Recovery PR #1259 (non-draft; base main d2780046, head 329bad68) carries #1161s split of calculate_summary_stats into aggregate_metric_stats + add_pct_nonmissing with identical non-empty output. All 5 kilo findings addressed: inaccurate hoist comment removed; results_count == 0 yields NA_real_ (no Inf/NaN) in both data.table and data.frame branches; empty input keeps mains error contract with a clear message; edge tests added (all-NA metric, results_count 0 dt+df, single sensor, empty-input message). Empty data.table aggregate test intentionally omitted (unverified data.table zero-row grouped semantics). Diff limited to allowed paths; git diff --check clean; R tests rely on GitHub Actions (no local R). Snyk comment needed on #1259 head. Original #1161 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -100608,49 +100713,6 @@ stage2_work_items:
   attempt_count: 0
   current_owner: stage2
   creation_event_id: evt-s1-20261110-series_correction_project_updated-499-wi
-  history: []
-- work_item_id: s2-20261210-Seatek_Analysis-1161
-  source_item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
-  repository: abhimehro/Seatek_Analysis
-  pr: 1161
-  base_sha: d2780046bb7e24e966b2d0128fa14f89855783de
-  head_sha: 795fb68670b043b7a92af22d390cd345accda310
-  allowed_paths:
-  - Updated_Seatek_Analysis.R
-  - tests/testthat/test-calculate_summary_stats.R
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - renv.lock
-  - requirements*.txt
-  repair_description: 'Recover the #1161 decomposition of calculate_summary_stats
-    (aggregate_metric_stats + add_pct_nonmissing helpers) onto current main as a new
-    focused PR, resolving all 5 unresolved kilo-code-bot findings: drop the inaccurate
-    ''hoist compute_vector_summary_stats'' comment; guard results_count == 0 in both
-    data.table and data.frame branches (no Inf/NaN; keep main''s existing empty-input
-    error contract in test-calculate_summary_stats.R); add edge-case tests (empty
-    input, results_count 0, single sensor, all-NA metric). Behaviour on non-empty
-    input must be unchanged. Do not touch functions outside calculate_summary_stats
-    (Stage 3 still reconciles Seatek#1043/#1118 on the same file). Original #1161
-    stays OPEN.'
-  required_test_command: Rscript -e 'testthat::test_dir("tests/testthat")'
-  expected_test_result: Rscript -e 'testthat::test_dir("tests/testthat")' exits 0
-  acceptance_criteria:
-  - Diff is limited to Updated_Seatek_Analysis.R and tests/testthat/test-calculate_summary_stats.R.
-  - Rscript -e 'testthat::test_dir("tests/testthat")' exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - Every unresolved reviewer finding named in repair_description is addressed or
-    explicitly answered in the PR body.
-  - 'Replacement is a new normal (non-draft) PR linking #1161; original #1161 stays
-    OPEN and its branch is untouched.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/Seatek_Analysis/pull/1161
-  expiry_utc: '2026-12-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261210-Seatek_Analysis-1161-wi
   history: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
