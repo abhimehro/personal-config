@@ -602,38 +602,54 @@ def _ledger_keys(items: list[Any]) -> set[str]:
     return keys
 
 
-def _drift_skip_reason(
-    item: dict[str, Any],
-    action: dict[str, Any],
-    taken_keys: set[str],
-) -> str | None:
-    """Return the apply-time skip this drift action would hit, if knowable now.
+def _anchor_key_conflict(
+    item: dict[str, Any], live_head: str, taken_keys: set[str]
+) -> bool:
+    """True when repo#pr@live_head is incomplete or already occupied."""
+    repository = item.get("repository")
+    pr = item.get("pr")
+    if not repository or pr is None:
+        return True
+    new_key = f"{repository}#{pr}@{live_head}"
+    return new_key in taken_keys and new_key != item.get("key")
 
-    Mirrors ``_prepare_live_head``. A base-only update (live head empty or
-    already the recorded head) is a real mutation and returns None so it still
-    consumes the cap. Sticky, invalid, and taken-key skips do not.
-    """
-    if action.get("action") not in _DRIFT_ACTIONS:
-        return None
-    if _anchor_blocked(item, action):
-        return "sticky_anchor"
+
+def _changed_head_skip(
+    item: dict[str, Any], action: dict[str, Any], taken_keys: set[str]
+) -> str | None:
+    """Skip reason for a moved live head. None when that head stays put."""
     live_head = str(action.get("live_head_sha") or "")
     if not live_head or live_head == item.get("head_sha"):
         return None
     if SHA_RE.fullmatch(live_head) is None:
         return "anchor_invalid_head"
-    repository = item.get("repository")
-    pr = item.get("pr")
-    if not repository or pr is None:
-        return "anchor_key_taken"
-    new_key = f"{repository}#{pr}@{live_head}"
-    if new_key in taken_keys and new_key != item.get("key"):
+    if _anchor_key_conflict(item, live_head, taken_keys):
         return "anchor_key_taken"
     return None
 
 
+def _drift_skip_reason(
+    item: dict[str, Any],
+    action: dict[str, Any],
+    taken_keys: set[str],
+) -> str | None:
+    """
+    Return the apply-time skip this drift action would hit, if knowable now.
+
+    Mirrors ``_prepare_live_head``. A base-only update stays a real mutation
+    and returns None so it still consumes the cap. Sticky anchors are reported
+    even when the live head matches the recorded head.
+    """
+    if action.get("action") not in _DRIFT_ACTIONS:
+        return None
+    if _anchor_blocked(item, action):
+        return "sticky_anchor"
+    return _changed_head_skip(item, action, taken_keys)
+
+
 def _as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
-    """Rewrite a knowable drift non-mutation into a report-only plan entry.
+    """
+    Rewrite a knowable drift non-mutation into a report-only plan entry.
 
     Apply still refuses sticky, invalid, and taken anchors. Planning the skip
     up front keeps those recurring no-ops out of the per-save cap.
@@ -1395,43 +1411,73 @@ def _ingest_action(
     }
 
 
+def _live_pr_view(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Live GitHub PR when the item names a repository and number."""
+    repo = str(item.get("repository") or "")
+    pr = item.get("pr")
+    if repo and pr:
+        return _gh_pr_view(repo, int(pr))
+    return None
+
+
+def _primary_action(
+    item: dict[str, Any],
+    live: dict[str, Any] | None,
+    policy: StalePolicy,
+    taken_keys: set[str] | None,
+) -> dict[str, Any] | None:
+    """Classify one item and rewrite a knowable drift skip as report-only."""
+    primary = classify_item(item, live, policy=policy)
+    if primary is None:
+        return None
+    # SECURITY: do not turn a sticky or invalid anchor into a capped mutation.
+    # Apply still raises ReconcileSkip if planning missed the skip.
+    skip = _drift_skip_reason(item, primary, taken_keys or set())
+    if skip is None:
+        return primary
+    return _as_drift_skip(primary, skip)
+
+
+def _without_stale_close(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop CLOSE_STALE so a sentinel hold is not paired with a close."""
+    return [action for action in actions if action.get("action") != "CLOSE_STALE"]
+
+
+def _with_side_actions(
+    item: dict[str, Any],
+    live: dict[str, Any] | None,
+    actions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Append path, security-tag, and sentinel-hold companions."""
+    # Data-only actions ride alongside the primary so guardrails see evidence.
+    planned = list(actions)
+    backfill = _path_backfill_action(item, live)
+    if backfill is not None:
+        planned.append(backfill)
+    reclassify = _security_tag_reconcile_action(item, live)
+    if reclassify is not None:
+        planned.append(reclassify)
+    sentinel_hold = _sentinel_hold_action(item, live)
+    if sentinel_hold is None:
+        return planned
+    # SECURITY: do not stale-close a PR this pass is about to hold.
+    planned = _without_stale_close(planned)
+    planned.append(sentinel_hold)
+    return planned
+
+
 def _action_for_item(
     item: Any,
     policy: StalePolicy,
     taken_keys: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Look up and classify one nonterminal item; return planned actions."""
-    # Data-only actions (path backfill and title-only security tag clearing)
-    # ride alongside the primary action so guardrails evaluate real evidence.
-    if not isinstance(item, dict):
+    if not isinstance(item, dict) or item.get("lifecycle_state") == "TERMINAL":
         return []
-    if item.get("lifecycle_state") == "TERMINAL":
-        return []
-    repo = str(item.get("repository") or "")
-    pr = item.get("pr")
-    live = _gh_pr_view(repo, int(pr)) if repo and pr else None
-    primary = classify_item(item, live, policy=policy)
-    if primary is not None:
-        # SECURITY: do not turn a sticky or invalid anchor into a capped
-        # mutation. Apply still raises ReconcileSkip if planning missed it.
-        skip = _drift_skip_reason(item, primary, taken_keys or set())
-        if skip is not None:
-            primary = _as_drift_skip(primary, skip)
+    live = _live_pr_view(item)
+    primary = _primary_action(item, live, policy, taken_keys)
     actions = [primary] if primary is not None else []
-    backfill = _path_backfill_action(item, live)
-    if backfill is not None:
-        actions.append(backfill)
-    reclassify = _security_tag_reconcile_action(item, live)
-    if reclassify is not None:
-        actions.append(reclassify)
-    sentinel_hold = _sentinel_hold_action(item, live)
-    if sentinel_hold is not None:
-        # SECURITY: do not stale-close a PR this pass is about to hold.
-        actions = [
-            action for action in actions if action.get("action") != "CLOSE_STALE"
-        ]
-        actions.append(sentinel_hold)
-    return actions
+    return _with_side_actions(item, live, actions)
 
 
 def run_reconcile(
