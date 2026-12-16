@@ -45,7 +45,7 @@ Gate (presence-only):
 Mirrors CodeScene’s OpenCode auth pattern:
 
 1. Resolve model (`VISUAL_RECAP_MODEL` or `mistral/mistral-medium-latest`)
-2. Install pinned `opencode-ai@1.18.3`
+2. Install pinned `opencode-linux-x64@1.18.3` from the reviewed npm lockfile
 3. Write `~/.local/share/opencode/auth.json` (mode 600) from `MISTRAL_API_KEY`
 4. **SECURITY:** strip PR-head `opencode.json` / `.opencode`, write
    least-privilege permission config (edit only `recap-source.json`; deny
@@ -96,8 +96,7 @@ Re-run jobs on a prior run.
    header value` and can leak JWT fragments into
    the sticky comment; Lesson 0ei)
 2. Optional repo vars: `VISUAL_RECAP_AGENT=opencode`,
-   `VISUAL_RECAP_MODEL=mistral/mistral-medium-latest`, `RECAP_CLI_VERSION` (pins
-   `@agent-native/recap-cli`, not core)
+   `VISUAL_RECAP_MODEL=mistral/mistral-medium-latest`
 3. Open / ready-for-review a non-draft PR and confirm the sticky recap comment
 4. On failure at **Collect bounded diff** with `spawn tsx ENOENT`: workflow is
    still on `@agent-native/core` — must use `@agent-native/recap-cli` (Lesson
@@ -119,3 +118,18 @@ Re-run jobs on a prior run.
    after a deterministic repair; then optionally runs a **time-capped** agent
    repair when`repairable=true`(Lesson 0ej). Not a token issue — rotate`PLAN_RECAP_TOKEN`
    only for auth / JWT-leak cases (0ei).
+
+## Updating the recap tools
+
+`.github/recap-tools/` pins the recap CLI, the three Linux x64 agent
+executables, and Playwright's library. The workflow reads the manifest and lock
+from the repository's default branch, installs with `npm ci --ignore-scripts` in runner
+temporary storage, and invokes those copies. `RECAP_CLI_VERSION` is no longer
+read. Recaps do not fall back to floating versions if the default branch lacks
+the lockfile. The read-only Recap tool smoke test in Code Quality checks PR
+lockfiles before merge without using provider credentials. On upgrades, change
+the exact versions in `package.json`, regenerate
+the lock with `npm install --package-lock-only --ignore-scripts`, and verify
+each executable path and its `--version` (or recap CLI `recap --help`).
+Screenshots use Chrome supplied by the Ubuntu runner rather than downloading a
+browser during the workflow.
