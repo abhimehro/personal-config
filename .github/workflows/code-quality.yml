@@ -26,11 +26,43 @@ on:
     branches:
       - main
       - master
+      - trunk-merge/**
   workflow_dispatch:
 
 jobs:
+  dynamic-ci:
+    name: Dynamic CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/heads/trunk-merge/')
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      recap-tools-smoke: ${{ steps.dynamic-ci.outputs.recap-tools-smoke }}
+      shell-quality: ${{ steps.dynamic-ci.outputs.shell-quality }}
+      python-quality: ${{ steps.dynamic-ci.outputs.python-quality }}
+      security-gate: ${{ steps.dynamic-ci.outputs.security-gate }}
+      test: ${{ steps.dynamic-ci.outputs.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+          persist-credentials: false
+      - id: dynamic-ci
+        name: Trunk Dynamic CI
+        uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
+        with:
+          token: ${{ secrets.TRUNK_API_TOKEN }}
+
   recap-tools-smoke:
     name: Recap tool smoke test
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.recap-tools-smoke != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -66,6 +98,10 @@ jobs:
 
   shell-quality:
     name: Shell Script Quality
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.shell-quality != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,6 +142,10 @@ jobs:
 
   python-quality:
     name: Python Code Quality
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.python-quality != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -164,6 +204,10 @@ jobs:
 
   security-gate:
     name: CWE-78 Security Gate
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.security-gate != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -171,6 +215,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -191,6 +237,10 @@ jobs:
 
   test:
     name: Run All Tests (shell + Python)
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.test != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
