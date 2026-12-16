@@ -13,6 +13,7 @@ permissions:
 engine: copilot
 tools:
   github:
+    version: "v0.31.0@sha256:7b1384cdd6d025c09256af2fb6cb79bc5e87aedc957c8826b5e50d8cb82f0be3"
     toolsets: [default, discussions]
 safe-outputs:
   create-issue:
