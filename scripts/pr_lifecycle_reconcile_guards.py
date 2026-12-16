@@ -15,6 +15,9 @@ from typing import Any
 from pr_lifecycle_config import is_excluded
 
 # Report-only actions never mutate the ledger and never count against the cap.
+# DRIFT_HEAD_SKIPPED is a drift action apply would refuse (sticky anchor,
+# invalid head, or a key that is already taken). Those skips recur every run
+# if they occupy a slot, and they starve newly opened PR intake.
 REPORT_ONLY_ACTIONS = frozenset(
     {
         "LIVE_LOOKUP_FAILED",
@@ -22,6 +25,7 @@ REPORT_ONLY_ACTIONS = frozenset(
         "TERMINAL_BUT_OPEN",
         "INVENTORY_FAILED",
         "PATH_BACKFILL_FAILED",
+        "DRIFT_HEAD_SKIPPED",
     }
 )
 DEFAULT_MAX_APPLY = 60
@@ -109,15 +113,21 @@ def stale_close_hold_reason(
 
 
 def action_priority(action: dict[str, Any]) -> int:
-    """Lower sorts first: terminal bookkeeping, stale closes, re-anchors, intake."""
+    """Lower sorts first within the mutating slice of ``select_batch``.
+
+    Terminal bookkeeping and stale closes stay ahead of intake: they finish
+    in one run. New open-PR intake sorts ahead of head-drift re-anchors so a
+    drift backlog cannot fill the apply cap before new PRs are ingested.
+    Drift skips are report-only and never reach this sort.
+    """
     name = str(action.get("action", ""))
     if name.startswith("TERMINAL_"):
         return 0
     if name == "CLOSE_STALE":
         return 1
-    if name in {"REANCHOR_HEAD", "SHA_DRIFT_REINTAKE"}:
-        return 2
     if name == "INGEST_OPEN_PR":
+        return 2
+    if name in {"REANCHOR_HEAD", "SHA_DRIFT_REINTAKE"}:
         return 4
     return 3
 

@@ -49,7 +49,57 @@ class SelectBatchTest(unittest.TestCase):
         ]
         selected, deferred = guards.select_batch(actions, 3)
         self.assertEqual([a["id"] for a in selected], [3, 4, 6, 5])
-        self.assertEqual([a["id"] for a in deferred], [2, 1])
+        # Intake (id 1) sorts ahead of head-drift re-anchors (id 2).
+        self.assertEqual([a["id"] for a in deferred], [1, 2])
+
+    def test_ingest_sorts_ahead_of_real_head_drift(self):
+        actions = [
+            {"action": "REANCHOR_HEAD", "id": "drift"},
+            {"action": "SHA_DRIFT_REINTAKE", "id": "reintake"},
+            {"action": "INGEST_OPEN_PR", "id": "new"},
+            {"action": "BACKFILL_PATHS", "id": "paths"},
+        ]
+        selected, deferred = guards.select_batch(actions, 10)
+        self.assertEqual(
+            [action["id"] for action in selected],
+            ["new", "paths", "drift", "reintake"],
+        )
+        self.assertEqual(deferred, [])
+
+    def test_drift_head_skips_do_not_consume_cap(self):
+        skips = [
+            {"action": "DRIFT_HEAD_SKIPPED", "id": f"s{index}"} for index in range(60)
+        ]
+        ingests = [
+            {"action": "INGEST_OPEN_PR", "id": f"i{index}"} for index in range(60)
+        ]
+        drifts = [
+            {"action": "REANCHOR_HEAD", "id": f"r{index}"} for index in range(5)
+        ]
+        # Real drift is listed first so a stable pre-sort would have filled the cap.
+        selected, deferred = guards.select_batch(drifts + skips + ingests, 60)
+        self.assertEqual(
+            [action["id"] for action in deferred],
+            [f"r{index}" for index in range(5)],
+        )
+        self.assertEqual(
+            [
+                action["id"]
+                for action in selected
+                if action["action"] == "INGEST_OPEN_PR"
+            ],
+            [f"i{index}" for index in range(60)],
+        )
+        self.assertEqual(
+            sum(action["action"] == "DRIFT_HEAD_SKIPPED" for action in selected),
+            60,
+        )
+
+    def test_real_head_drift_still_consumes_cap(self):
+        actions = [{"action": "REANCHOR_HEAD", "id": index} for index in range(61)]
+        selected, deferred = guards.select_batch(actions, 60)
+        self.assertEqual(len(selected), 60)
+        self.assertEqual([action["id"] for action in deferred], [60])
 
     def test_cap_env_and_floor(self):
         with mock.patch.dict("os.environ", {"PR_LIFECYCLE_MAX_APPLY": "7"}):
@@ -97,6 +147,37 @@ class RunReconcileGuardTest(unittest.TestCase):
         self.assertEqual(out["aborted"], "INVENTORY_FAILED")
         apply_.assert_not_called()
         commit.assert_not_called()
+
+    def test_new_prs_selected_when_drift_skips_fill_a_naive_cap(self):
+        skips = [
+            {"action": "DRIFT_HEAD_SKIPPED", "id": f"s{index}"} for index in range(60)
+        ]
+        ingests = [
+            {"action": "INGEST_OPEN_PR", "id": f"i{index}"} for index in range(60)
+        ]
+        drifts = [
+            {"action": "REANCHOR_HEAD", "id": f"r{index}"} for index in range(5)
+        ]
+        rc, out, _build, apply_, _commit, _sleep = self._run(
+            [_plan(drifts + skips + ingests)],
+            commit_side_effect=[{"commit_sha": "c"}],
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(out["deferred_count"], 5)
+        selected = apply_.call_args.args[1]
+        self.assertEqual(
+            [
+                action["id"]
+                for action in selected
+                if action["action"] == "INGEST_OPEN_PR"
+            ],
+            [f"i{index}" for index in range(60)],
+        )
+        self.assertEqual(
+            sum(action["action"] == "DRIFT_HEAD_SKIPPED" for action in selected),
+            60,
+        )
+        self.assertNotIn("REANCHOR_HEAD", [action["action"] for action in selected])
 
     def test_cap_defers_remainder(self):
         actions = [{"action": "TERMINAL_CLOSED"} for _ in range(5)]

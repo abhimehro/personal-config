@@ -590,12 +590,71 @@ class ReconcileSkip(Exception):
         self.reason = reason
 
 
+_DRIFT_ACTIONS = frozenset({"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"})
+
+
+def _ledger_keys(items: list[Any]) -> set[str]:
+    """Item keys already present, including terminal rows that still occupy a key."""
+    keys: set[str] = set()
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("key"), str):
+            keys.add(item["key"])
+    return keys
+
+
+def _drift_skip_reason(
+    item: dict[str, Any],
+    action: dict[str, Any],
+    taken_keys: set[str],
+) -> str | None:
+    """Return the apply-time skip this drift action would hit, if knowable now.
+
+    Mirrors ``_prepare_live_head``. A base-only update (live head empty or
+    already the recorded head) is a real mutation and returns None so it still
+    consumes the cap. Sticky, invalid, and taken-key skips do not.
+    """
+    if action.get("action") not in _DRIFT_ACTIONS:
+        return None
+    if _anchor_blocked(item, action):
+        return "sticky_anchor"
+    live_head = str(action.get("live_head_sha") or "")
+    if not live_head or live_head == item.get("head_sha"):
+        return None
+    if SHA_RE.fullmatch(live_head) is None:
+        return "anchor_invalid_head"
+    repository = item.get("repository")
+    pr = item.get("pr")
+    if not repository or pr is None:
+        return "anchor_key_taken"
+    new_key = f"{repository}#{pr}@{live_head}"
+    if new_key in taken_keys and new_key != item.get("key"):
+        return "anchor_key_taken"
+    return None
+
+
+def _as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
+    """Rewrite a knowable drift non-mutation into a report-only plan entry.
+
+    Apply still refuses sticky, invalid, and taken anchors. Planning the skip
+    up front keeps those recurring no-ops out of the per-save cap.
+    """
+    return {
+        "action": "DRIFT_HEAD_SKIPPED",
+        "key": action.get("key"),
+        "reason": reason,
+        "planned_action": action.get("action"),
+        "planned_reason": action.get("reason"),
+        "live_head_sha": action.get("live_head_sha"),
+        "live_base_sha": action.get("live_base_sha"),
+    }
+
+
 def _anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
     """Sticky security and non-bot head moves stay on their recorded anchor.
 
     REVIEW_SECURITY and human-authored packets are not silently re-intaken.
     """
-    if action.get("action") not in {"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"}:
+    if action.get("action") not in _DRIFT_ACTIONS:
         return False
     if item.get("guardrail_outcome") == "REVIEW_SECURITY":
         return True
@@ -649,7 +708,7 @@ def _prepare_live_head(
     ledger: dict[str, Any], item: dict[str, Any], action: dict[str, Any]
 ) -> None:
     """Rekey before a transition event is built. Skip leaves the item unchanged."""
-    if action.get("action") not in {"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"}:
+    if action.get("action") not in _DRIFT_ACTIONS:
         return
     if _anchor_blocked(item, action):
         raise ReconcileSkip("sticky_anchor")
@@ -1094,9 +1153,12 @@ def collect_actions(
     )
     # Duplicate termination runs first so a loser is not also backfilled.
     items = ledger.get("items") or []
+    # Keys include duplicate losers and terminal rows: a rekey into either is
+    # anchor_key_taken and must not consume an apply slot.
+    anchor_keys = _ledger_keys(items)
     actions, dup_losers = _duplicate_terminal_actions(items)
     for item in _live_items(items, dup_losers):
-        actions.extend(_action_for_item(item, policy))
+        actions.extend(_action_for_item(item, policy, anchor_keys))
         if limit is not None and len(actions) >= limit:
             del actions[limit:]
             break
@@ -1336,6 +1398,7 @@ def _ingest_action(
 def _action_for_item(
     item: Any,
     policy: StalePolicy,
+    taken_keys: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Look up and classify one nonterminal item; return planned actions."""
     # Data-only actions (path backfill and title-only security tag clearing)
@@ -1348,6 +1411,12 @@ def _action_for_item(
     pr = item.get("pr")
     live = _gh_pr_view(repo, int(pr)) if repo and pr else None
     primary = classify_item(item, live, policy=policy)
+    if primary is not None:
+        # SECURITY: do not turn a sticky or invalid anchor into a capped
+        # mutation. Apply still raises ReconcileSkip if planning missed it.
+        skip = _drift_skip_reason(item, primary, taken_keys or set())
+        if skip is not None:
+            primary = _as_drift_skip(primary, skip)
     actions = [primary] if primary is not None else []
     backfill = _path_backfill_action(item, live)
     if backfill is not None:
@@ -1384,8 +1453,10 @@ def run_reconcile(
     - Any INVENTORY_FAILED aborts the apply before any mutation (exit 3).
     - At most ``max_apply`` mutating actions (default 60, env
       PR_LIFECYCLE_MAX_APPLY; the CLI --max-apply sets it) are saved per CAS write: terminal transitions
-      first, then stale closes, re-anchors, other transitions, then intake.
-      The remainder is reported as ``deferred_count`` for the next run.
+      first, then stale closes, new open-PR intake, other transitions, then
+      head-drift re-anchors. DRIFT_HEAD_SKIPPED entries are reported and do
+      not consume the cap. The remainder is reported as ``deferred_count``
+      for the next run.
     - A CAS OPERATOR_CONFLICT re-fetches the ledger and re-plans from live
       state (never replays stale bytes), up to 3 attempts with jittered
       backoff; exhausting attempts returns exit 4.
@@ -1516,14 +1587,10 @@ def _apply_actions(
     }
     applied: list[dict[str, Any]] = []
     for action in actions:
-        if action["action"] in {
-            "LIVE_LOOKUP_FAILED",
-            "INGEST_OPEN_PR",
-            "INGEST_SKIPPED",
-            "TERMINAL_BUT_OPEN",
-            "INVENTORY_FAILED",
-            "PATH_BACKFILL_FAILED",
-        }:
+        if (
+            action["action"] in guards.REPORT_ONLY_ACTIONS
+            or action["action"] == "INGEST_OPEN_PR"
+        ):
             continue
         result = _apply_one(ledger, action, items_by_key)
         if result is not None:
