@@ -20,6 +20,11 @@ set -euo pipefail
 LOG="${HOME:?HOME is required}/Public/Scripts/controld_monitor.log"
 mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
 
+# A full disk or a replaced log file must not skip DHCP fallback or the restart.
+log_event() {
+	echo "$(date): $*" 2>/dev/null >>"$LOG" || true
+}
+
 # Function to get all active network services dynamically
 # Uses the same pattern as scripts/lib/network-utils.sh
 get_network_services() {
@@ -31,10 +36,10 @@ get_network_services() {
 set_dns_all_interfaces() {
 	local dns_value="${1:?dns value is required}"
 	local services
-	services="$(get_network_services || true)"
+	services="$(get_network_services)"
 
 	if [[ -z $services ]]; then
-		echo "$(date): No network services found" 2>/dev/null >>"$LOG" || true
+		log_event "No network services found"
 		return 1
 	fi
 
@@ -54,7 +59,7 @@ check_and_recover() {
 	# Foreign :53 (Colima limactl) — do not restart thrash; leave DHCP.
 	if command -v lsof >/dev/null 2>&1; then
 		if lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk 'NR>1 && $1 !~ /ctrld/ {found=1} END{exit !found}'; then
-			echo "$(date): foreign :53 holder present — skipping ctrld restart (free port first)" 2>/dev/null >>"$LOG" || true
+			log_event "foreign :53 holder present — skipping ctrld restart (free port first)"
 			return 0
 		fi
 	fi
@@ -63,7 +68,7 @@ check_and_recover() {
 		return 0
 	fi
 
-	echo "$(date): ctrld unresponsive after network event — falling back to DHCP" 2>/dev/null >>"$LOG" || true
+	log_event "ctrld unresponsive after network event — falling back to DHCP"
 	set_dns_all_interfaces "Empty" || true
 	sudo dscacheutil -flushcache 2>/dev/null || true
 	sudo killall -HUP mDNSResponder 2>/dev/null || true
@@ -71,10 +76,10 @@ check_and_recover() {
 	sudo ctrld service restart >/dev/null 2>&1 || true
 	sleep 5
 	if dig +time=3 +tries=1 @127.0.0.1 verify.controld.com &>/dev/null; then
-		echo "$(date): ctrld recovered — re-enforcing 127.0.0.1 DNS" 2>/dev/null >>"$LOG" || true
+		log_event "ctrld recovered — re-enforcing 127.0.0.1 DNS"
 		set_dns_all_interfaces "127.0.0.1" || true
 	else
-		echo "$(date): ctrld failed to recover — DHCP DNS remains active" 2>/dev/null >>"$LOG" || true
+		log_event "ctrld failed to recover — DHCP DNS remains active"
 	fi
 }
 

@@ -24,7 +24,9 @@ echo
 # Function to check if remote exists
 check_remote() {
 	local remotes
-	remotes=$(rclone listremotes) || return $?
+	# Capture first. grep -q on the pipe SIGPIPEs rclone, and pipefail then
+	# reports a present remote as missing.
+	remotes="$(rclone listremotes)" || return $?
 	grep -Fxq -- "$1:" <<<"$remotes"
 }
 

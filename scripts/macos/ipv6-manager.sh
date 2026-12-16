@@ -73,6 +73,7 @@ process_services_parallel() {
 		[[ -n $service ]] && all_services+=("$service")
 	done < <(get_network_services)
 
+	# Bash 3.2 treats empty arrays as unbound under nounset. Expand only set elements.
 	for service in ${all_services[@]+"${all_services[@]}"}; do
 		services+=("$service")
 

@@ -17,7 +17,7 @@ INTERVAL=86400 #run every 24h
 
 MAJ=0
 MIN=0
-IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null || true) || true
+IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null) || true
 MAJ="${MAJ:-0}"
 MIN="${MIN:-0}"
 if ((MAJ < 15)); then
@@ -176,8 +176,9 @@ _uninstall_launchagent() {
 _install_launchagent() {
 	_uninstall_launchagent >/dev/null
 	local FDA_TEST
-	if ! read -r FDA_TEST < <(
-		/usr/bin/sqlite3 "$TCC_DB" <<-EOS
+	# A query error, empty result, or malformed output cannot grant access.
+	FDA_TEST=$(
+		/usr/bin/sqlite3 "$TCC_DB" 2>/dev/null <<-EOS
 			SELECT COUNT(client)
 			FROM access
 			WHERE
@@ -185,7 +186,8 @@ _install_launchagent() {
 				service = 'kTCCServiceSystemPolicyAllFiles' AND
 				auth_value = 2
 		EOS
-	) || ((FDA_TEST == 0)); then
+	) || FDA_TEST=""
+	if [[ ! $FDA_TEST =~ ^[0-9]+$ || ! $FDA_TEST =~ [1-9] ]]; then
 		/bin/cat <<-EOF >&2
 			┌──────────────────────────────────────────────────────────────────────────────────────┐
 			│  For the LaunchAgent to work properly, you must grant Full Disk Access to /bin/bash  │

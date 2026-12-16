@@ -22,6 +22,8 @@ fi
 # The listener lives on a grandchild process, so walk the launchd job's whole tree
 pids=()
 if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
+	# The job can unload between the check above and this read. An empty pid
+	# means "not running"; it must not abort the rest of the status output.
 	root="$(launchctl print "gui/$uid/$label" 2>/dev/null | sed -nE 's/^	pid = ([0-9]+)$/\1/p')" || root=""
 	if [[ -n $root ]]; then
 		pids+=("$root")

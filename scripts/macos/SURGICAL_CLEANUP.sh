@@ -278,9 +278,11 @@ verify_cleanup() {
 			find_args+=("-name" "${REMOVE_PATTERNS[$i]}")
 		done
 
-		# Let find finish before checking whether it printed any matches.
-		local matches
-		if matches=$(find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print 2>/dev/null) && [[ -n $matches ]]; then
+		# find must finish. grep -q SIGPIPEs it, and pipefail then reports
+		# "no junk" while matches are still in the home directory.
+		local remaining
+		remaining="$(find "$HOME" -maxdepth 1 \( "${find_args[@]}" \) -print 2>/dev/null || true)"
+		if [[ -n $remaining ]]; then
 			remaining_junk=$((remaining_junk + 1))
 		fi
 	fi

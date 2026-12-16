@@ -102,6 +102,8 @@ for raw_name in "${SECRET_NAMES[@]}"; do
 		if [ "${BINARY_FILES[$FILE]:-}" = "1" ]; then
 			# Force a patch for binary files so added bytes reach the scanner.
 			# No line number or pragma support for binary files
+			# grep must read the whole diff. -q exits at the first hit and SIGPIPEs
+			# git diff; under pipefail that non-zero status hides a real match.
 			if git diff "${DIFF_ARGS[@]}" --text -U0 -- "$FILE" 2>/dev/null | grep -a '^+' | grep -av '^+++ [ab/]' | grep -aFi -e "$SECRET_VALUE" >/dev/null; then
 				FOUND_ANY=1
 				FINDINGS="$FINDINGS
