@@ -74,14 +74,19 @@ _SHELL_TOOLS = frozenset({"shell", "bash", "run_terminal_cmd", "terminal"})
 _READ_TOOLS = frozenset({"read", "readfile", "tabread"})
 
 
+_PRETOOL_BUILDERS = (
+    (_SHELL_TOOLS, _pretool_shell_event),
+    (_READ_TOOLS, _pretool_read_event),
+)
+
+
 def _cursor_from_pretooluse(data: dict) -> dict | None:
     tool = str(data.get("tool_name") or data.get("toolName") or "")
     inp = _parse_tool_input(data.get("tool_input") or data.get("toolInput") or data.get("arguments") or {})
     lowered = tool.lower()
-    if lowered in _SHELL_TOOLS:
-        return _pretool_shell_event(inp)
-    if lowered in _READ_TOOLS:
-        return _pretool_read_event(inp)
+    for names, builder in _PRETOOL_BUILDERS:
+        if lowered in names:
+            return builder(inp)
     if tool:
         return {"toolName": tool, "toolInput": inp}
     return None
@@ -139,7 +144,8 @@ def _run_guard_subprocess(event: dict) -> subprocess.CompletedProcess[str] | Non
     env = os.environ.copy()
     env.setdefault("GOD_MODE_ROOT", str(ROOT))
     try:
-        return subprocess.run(
+        # SECURITY: spawn vendored guard only; argv is fixed (no shell).
+        return subprocess.run(  # nosec B603
             [sys.executable, *_GUARD_CMD],
             input=json.dumps(event),
             capture_output=True,

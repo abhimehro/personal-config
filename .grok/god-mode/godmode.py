@@ -89,16 +89,19 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _stem_token(w: str) -> str:
+    for suf in ("ing", "ed", "es", "s"):
+        if len(w) > 4 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
 def words(text: str) -> list[str]:
     out = []
     for w in re.findall(r"[a-z0-9_]+", text.lower()):
         if w in STOP or len(w) < 2:
             continue
-        for suf in ("ing", "ed", "es", "s"):
-            if len(w) > 4 and w.endswith(suf):
-                w = w[: -len(suf)]
-                break
-        out.append(w)
+        out.append(_stem_token(w))
     return out
 
 
@@ -354,31 +357,48 @@ def write_learned(p: Paths) -> tuple[Path, int]:
     return out, len(lessons)
 
 
+def _gc_merge_twins(p: Paths, notes: list[Note], dry: bool) -> tuple[list[Note], list[str]]:
+    keep: list[Note] = []
+    merged: list[str] = []
+    for x in notes:
+        twin = next((k for k in keep if similarity(k.title, x.title) >= SIMILAR), None)
+        if twin is None:
+            keep.append(x)
+            continue
+        merged.append(f"{x.path.relative_to(p.root)} -> {twin.path.relative_to(p.root)}")
+        if dry:
+            continue
+        twin.meta["count"] = str(twin.num("count") + max(x.num("count"), 1))
+        twin.meta["hits"] = str(twin.num("hits") + x.num("hits"))
+        if x.body not in twin.body:
+            twin.body += f"\n\nMerged: {x.body}"
+        twin.save()
+        x.path.unlink()
+    return keep, merged
+
+
+def _gc_archive_excess(
+    p: Paths, kind: str, keep: list[Note], cutoff: str, max_per_kind: int, dry: bool
+) -> list[str]:
+    archived: list[str] = []
+    for i, x in enumerate(keep):
+        stale = kind != "decision" and x.num("hits") == 0 and x.meta.get("last_used", today()) < cutoff
+        if not stale and i < max_per_kind:
+            continue
+        archived.append(str(x.path.relative_to(p.root)))
+        if not dry:
+            archive_note(p, x.path)
+    return archived
+
+
 def gc(p: Paths, days: int = 90, max_per_kind: int = 200, dry: bool = False) -> dict:
     report = {"merged": [], "archived": []}
     cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     for kind in KINDS:
         notes = sorted(all_notes(p, (kind,)), key=rank, reverse=True)
-        keep: list[Note] = []
-        for x in notes:
-            twin = next((k for k in keep if similarity(k.title, x.title) >= SIMILAR), None)
-            if twin:
-                report["merged"].append(f"{x.path.relative_to(p.root)} -> {twin.path.relative_to(p.root)}")
-                if not dry:
-                    twin.meta["count"] = str(twin.num("count") + max(x.num("count"), 1))
-                    twin.meta["hits"] = str(twin.num("hits") + x.num("hits"))
-                    if x.body not in twin.body:
-                        twin.body += f"\n\nMerged: {x.body}"
-                    twin.save()
-                    x.path.unlink()
-                continue
-            keep.append(x)
-        for i, x in enumerate(keep):
-            stale = kind != "decision" and x.num("hits") == 0 and x.meta.get("last_used", today()) < cutoff
-            if stale or i >= max_per_kind:
-                report["archived"].append(str(x.path.relative_to(p.root)))
-                if not dry:
-                    archive_note(p, x.path)
+        keep, merged = _gc_merge_twins(p, notes, dry)
+        report["merged"].extend(merged)
+        report["archived"].extend(_gc_archive_excess(p, kind, keep, cutoff, max_per_kind, dry))
     if not dry:
         write_index(p)
         write_learned(p)
