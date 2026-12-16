@@ -212,32 +212,40 @@ def glob_match(pattern: str, path: str) -> bool:
     return re.fullmatch(rx, path) is not None or path.startswith(pattern.rstrip("*/") + "/")
 
 
+def _note_term_counts(note: Note) -> Counter:
+    tags = " ".join(note.meta.get("tags") or [])
+    return Counter(words(note.title) * 3 + words(tags) * 2 + words(note.body))
+
+
+def _recall_score_note(note: Note, q: list[str], doc_freq: Counter, n_docs: int, counts: Counter, files) -> float:
+    s = 0.0
+    for w in q:
+        if not counts[w]:
+            continue
+        idf = math.log(1 + (n_docs - doc_freq[w] + 0.5) / (doc_freq[w] + 0.5))
+        s += idf * counts[w] / (counts[w] + 1.2)
+    for f in files or []:
+        if any(glob_match(g, f) for g in note.meta.get("paths") or []):
+            s += 2.0
+    if s <= 0:
+        return 0.0
+    return s + 0.15 * math.log1p(note.num("count")) + 0.1 * math.log1p(note.num("hits"))
+
+
 def recall(p: Paths, query: str, kinds=KINDS, n: int = 5, files=None, touch: bool = True) -> list[tuple[float, Note]]:
     notes = all_notes(p, kinds)
     if not notes:
         return []
     q = words(query)
-    docs = {
-        id(x): Counter(words(x.title) * 3 + words(" ".join(x.meta.get("tags") or [])) * 2 + words(x.body))
-        for x in notes
-    }
-    df = Counter()
-    for c in docs.values():
-        df.update(set(c))
+    counts_by_id = {id(x): _note_term_counts(x) for x in notes}
+    doc_freq = Counter()
+    for c in counts_by_id.values():
+        doc_freq.update(set(c))
     n_docs = len(notes)
-    scored = []
+    scored: list[tuple[float, Note]] = []
     for x in notes:
-        c = docs[id(x)]
-        s = 0.0
-        for w in q:
-            if c[w]:
-                idf = math.log(1 + (n_docs - df[w] + 0.5) / (df[w] + 0.5))
-                s += idf * c[w] / (c[w] + 1.2)
-        for f in files or []:
-            if any(glob_match(g, f) for g in x.meta.get("paths") or []):
-                s += 2.0
+        s = _recall_score_note(x, q, doc_freq, n_docs, counts_by_id[id(x)], files)
         if s > 0:
-            s += 0.15 * math.log1p(x.num("count")) + 0.1 * math.log1p(x.num("hits"))
             scored.append((s, x))
     scored.sort(key=lambda t: -t[0])
     top = scored[:n]
@@ -378,23 +386,39 @@ DENY_BASH = [
 SECRET_PATH = re.compile(r"(^|/)(\.env(\.[\w.-]+)?|[^/]+\.pem|id_rsa[^/]*|credentials)$")
 
 
-def guard(event: dict) -> tuple[bool, str]:
+def _guard_tool_input(event: dict) -> tuple[str, dict]:
     tool = str(event.get("toolName") or event.get("tool_name") or "")
     inp = event.get("toolInput") or event.get("tool_input") or {}
     if not isinstance(inp, dict):
         inp = {"command": str(inp)}
+    return tool, inp
+
+
+def _guard_bash(cmd: str) -> tuple[bool, str]:
+    for rx, why in DENY_BASH:
+        if not re.search(rx, cmd):
+            continue
+        if "example" in cmd and ".env" in cmd and "cat" in why:
+            continue
+        return False, why
+    return True, ""
+
+
+def _guard_read_path(path: str) -> tuple[bool, str]:
+    if not path or not SECRET_PATH.search(path):
+        return True, ""
+    if path.endswith((".example", ".sample", ".template")):
+        return True, ""
+    return False, f"{Path(path).name} looks like a secrets file"
+
+
+def guard(event: dict) -> tuple[bool, str]:
+    tool, inp = _guard_tool_input(event)
     if tool.lower() in ("bash", "shell", "run_terminal_cmd", "terminal"):
         cmd = str(inp.get("command") or inp.get("cmd") or "")
-        for rx, why in DENY_BASH:
-            if re.search(rx, cmd):
-                if "example" in cmd and ".env" in cmd and "cat" in why:
-                    continue
-                return False, why
-    else:
-        path = str(inp.get("file_path") or inp.get("path") or inp.get("target_file") or "")
-        if path and SECRET_PATH.search(path) and not path.endswith((".example", ".sample", ".template")):
-            return False, f"{Path(path).name} looks like a secrets file"
-    return True, ""
+        return _guard_bash(cmd)
+    path = str(inp.get("file_path") or inp.get("path") or inp.get("target_file") or "")
+    return _guard_read_path(path)
 
 
 def ledger_rows(p: Paths, days: int = 30) -> list[dict]:
@@ -450,67 +474,99 @@ def cmd_doctor(_a) -> None:
         print(f"{'ok ' if okay else '-- '} {label:<15} {note}")
 
 
+def _memory_add(p: Paths, a) -> None:
+    n, merged = add_note(p, a.kind, a.title, read_body(a.body), split(a.tags), split(a.paths), a.source or "")
+    write_index(p)
+    if a.kind == "lesson":
+        write_learned(p)
+    print(("merged into " if merged else "added ") + str(n.path.relative_to(p.root)) + f" (seen {n.num('count')}x)")
+
+
+def _memory_recall_json(res: list[tuple[float, Note]], root: Path) -> None:
+    print(
+        json.dumps(
+            [
+                {
+                    "title": x.title,
+                    "kind": x.kind,
+                    "file": str(x.path.relative_to(root)),
+                    "score": round(s, 2),
+                    "body": x.body[:600],
+                }
+                for s, x in res
+            ],
+            indent=2,
+        )
+    )
+
+
+def _memory_recall_text(res: list[tuple[float, Note]], root: Path) -> None:
+    if not res:
+        print("nothing in memory for this yet")
+        return
+    for _, x in res:
+        print(f"[{x.kind}] {x.title}  ({x.path.relative_to(root)})")
+        for ln in x.body.splitlines()[:4]:
+            print(f"    {ln}")
+
+
+def _memory_recall(p: Paths, a) -> None:
+    kinds = tuple(split(a.kind)) or KINDS
+    res = recall(p, a.query, kinds, a.n, split(a.files), touch=not a.peek)
+    if a.json:
+        _memory_recall_json(res, p.root)
+        return
+    _memory_recall_text(res, p.root)
+
+
+def _memory_gc(p: Paths, a) -> None:
+    r = gc(p, a.days, a.max, a.dry_run)
+    if a.json:
+        print(json.dumps(r, indent=2))
+        return
+    print(f"merged {len(r['merged'])}, archived {len(r['archived'])}" + (" (dry run)" if a.dry_run else ""))
+    for line in r["merged"] + r["archived"]:
+        print("  " + line)
+
+
+def _memory_archive(p: Paths, a) -> None:
+    for f in a.files_pos:
+        src = (p.root / f).resolve()
+        if p.mem.resolve() in src.parents and src.exists():
+            print("archived", archive_note(p, src).relative_to(p.root))
+    write_index(p)
+
+
+def _memory_handoff(p: Paths, a) -> None:
+    text = read_body(a.body or "-").strip()
+    save_handoff(p, text)
+    write_index(p)
+    print("handoff saved")
+
+
+def _memory_stats(p: Paths) -> None:
+    notes = all_notes(p)
+    c = Counter(x.kind for x in notes)
+    print(", ".join(f"{k}: {c.get(k, 0)}" for k in KINDS))
+    idx = p.rules / "memory-index.md"
+    print(f"index: about {len(idx.read_text()) // 4 if idx.exists() else 0} tokens loaded per session")
+
+
 def cmd_memory(a) -> None:
     p = P()
-    if a.action == "add":
-        n, merged = add_note(p, a.kind, a.title, read_body(a.body), split(a.tags), split(a.paths), a.source or "")
-        write_index(p)
-        if a.kind == "lesson":
-            write_learned(p)
-        print(("merged into " if merged else "added ") + str(n.path.relative_to(p.root)) + f" (seen {n.num('count')}x)")
-    elif a.action == "recall":
-        kinds = tuple(split(a.kind)) or KINDS
-        res = recall(p, a.query, kinds, a.n, split(a.files), touch=not a.peek)
-        if a.json:
-            print(
-                json.dumps(
-                    [
-                        {
-                            "title": x.title,
-                            "kind": x.kind,
-                            "file": str(x.path.relative_to(p.root)),
-                            "score": round(s, 2),
-                            "body": x.body[:600],
-                        }
-                        for s, x in res
-                    ],
-                    indent=2,
-                )
-            )
-            return
-        if not res:
-            print("nothing in memory for this yet")
-        for s, x in res:
-            print(f"[{x.kind}] {x.title}  ({x.path.relative_to(p.root)})")
-            for ln in x.body.splitlines()[:4]:
-                print(f"    {ln}")
-    elif a.action == "index":
-        print(write_index(p).relative_to(p.root))
-    elif a.action == "gc":
-        r = gc(p, a.days, a.max, a.dry_run)
-        if a.json:
-            print(json.dumps(r, indent=2))
-        else:
-            print(f"merged {len(r['merged'])}, archived {len(r['archived'])}" + (" (dry run)" if a.dry_run else ""))
-            for line in r["merged"] + r["archived"]:
-                print("  " + line)
-    elif a.action == "archive":
-        for f in a.files_pos:
-            src = (p.root / f).resolve()
-            if p.mem.resolve() in src.parents and src.exists():
-                print("archived", archive_note(p, src).relative_to(p.root))
-        write_index(p)
-    elif a.action == "handoff":
-        text = read_body(a.body or "-").strip()
-        save_handoff(p, text)
-        write_index(p)
-        print("handoff saved")
-    elif a.action == "stats":
-        notes = all_notes(p)
-        c = Counter(x.kind for x in notes)
-        print(", ".join(f"{k}: {c.get(k, 0)}" for k in KINDS))
-        idx = p.rules / "memory-index.md"
-        print(f"index: about {len(idx.read_text()) // 4 if idx.exists() else 0} tokens loaded per session")
+    actions = {
+        "add": lambda: _memory_add(p, a),
+        "recall": lambda: _memory_recall(p, a),
+        "index": lambda: print(write_index(p).relative_to(p.root)),
+        "gc": lambda: _memory_gc(p, a),
+        "archive": lambda: _memory_archive(p, a),
+        "handoff": lambda: _memory_handoff(p, a),
+        "stats": lambda: _memory_stats(p),
+    }
+    handler = actions.get(a.action)
+    if handler is None:
+        raise SystemExit(f"unknown memory action: {a.action}")
+    handler()
 
 
 def cmd_learn(a) -> None:
@@ -621,17 +677,21 @@ def main(argv=None) -> None:
 
     a = ap.parse_args(argv)
     if a.cmd == "memory":
-        if a.action == "add":
-            a.kind, a.title = a.kind_or_query, a.title
-            if not a.title:
-                raise SystemExit('usage: memory add KIND "TITLE" [--body TEXT|-]')
-        elif a.action == "recall":
-            a.query = " ".join(x for x in [a.kind_or_query, a.title] if x)
-        elif a.action == "archive":
-            a.files_pos = [x for x in [a.kind_or_query, a.title, *a.files_pos] if x]
-        elif a.action == "handoff" and a.kind_or_query and not a.body:
-            a.body = a.kind_or_query
+        _normalize_memory_args(a)
     a.fn(a)
+
+
+def _normalize_memory_args(a) -> None:
+    if a.action == "add":
+        a.kind, a.title = a.kind_or_query, a.title
+        if not a.title:
+            raise SystemExit('usage: memory add KIND "TITLE" [--body TEXT|-]')
+    elif a.action == "recall":
+        a.query = " ".join(x for x in [a.kind_or_query, a.title] if x)
+    elif a.action == "archive":
+        a.files_pos = [x for x in [a.kind_or_query, a.title, *a.files_pos] if x]
+    elif a.action == "handoff" and a.kind_or_query and not a.body:
+        a.body = a.kind_or_query
 
 
 if __name__ == "__main__":
