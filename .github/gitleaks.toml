@@ -257,9 +257,6 @@ paths = [
   '''(?i)validate_repo_structure\.sh$''',
   '''(?i)scripts/repair-controld-keepalive\.sh$''',
   '''(?i)scripts/lib/.*\.sh$''',
-  # Vendored grok-god-mode guard (PR #2943): SECRET_PATH deny strings and
-  # detection regex are not credentials. Single-file scope only.
-  '''(?i)^\.grok/god-mode/godmode\.py$''',
 ]
 
 # Exclude specific test patterns

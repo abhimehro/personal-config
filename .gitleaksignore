@@ -1,0 +1,4 @@
+# PR #2943 — grok-god-mode guard deny-regex false positive (fingerprint allowlist).
+# Do not add a whole-file path blind spot for .grok/god-mode/godmode.py.
+c0f4a2dcca0a96e8c182c07cbccdc4216ab74af1:.grok/god-mode/godmode.py:personal-config-generic-secret:408
+bb7309b5fdc811d19378bfe780a55d7e08ab1be5:.grok/god-mode/godmode.py:personal-config-generic-secret:395
