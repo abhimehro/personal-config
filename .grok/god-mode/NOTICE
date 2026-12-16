@@ -1,0 +1,11 @@
+grok-god-mode (guard hook + shared memory subset)
+
+Upstream: https://github.com/chuplung/grok-god-mode
+Pinned commit: a95b18a027b7fabaebd90b09d442a15eb1b380a0
+License: MIT (see LICENSE in this directory)
+
+This directory contains a trimmed vendored copy: PreToolUse guard, optional
+hook ledger, and shared repo memory commands only. Other upstream features
+(workflows, model routing, dashboard, CI, etc.) are intentionally excluded.
+
+Copyright (c) 2026 choopyplug1 (upstream author)

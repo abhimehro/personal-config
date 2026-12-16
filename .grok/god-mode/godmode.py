@@ -1,0 +1,638 @@
+#!/usr/bin/env python3
+"""Vendored subset of grok-god-mode: guard hooks and shared repo memory.
+
+Upstream: https://github.com/chuplung/grok-god-mode @ a95b18a027b7fabaebd90b09d442a15eb1b380a0
+Stdlib only, Python 3.9+. No network I/O.
+
+    python3 godmode.py doctor
+    python3 godmode.py hook guard          # stdin: hook JSON
+    python3 godmode.py memory recall "…"
+    python3 godmode.py learn add "…"
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import math
+import os
+import re
+import shutil
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+VERSION = "1.0.0-personal-config-vendored"
+
+KINDS = ("decision", "gotcha", "fix", "check", "lesson")
+PLURAL = {"decision": "decisions", "gotcha": "gotchas", "fix": "fixes", "check": "checks", "lesson": "lessons"}
+PROMOTE_AT = 2
+MAX_LEARNED_RULES = 25
+INDEX_LINES = 60
+SIMILAR = 0.6
+
+STOP = set(
+    "a an and are as at be but by can do does for from has have how i if in into is it its "
+    "not of on or so that the then this to was we what when where which while with you your "
+    "should must will would after before again".split()
+)
+
+
+def find_root(start: Path | None = None) -> Path:
+    env = os.environ.get("GOD_MODE_ROOT") or os.environ.get("GROK_WORKSPACE_ROOT")
+    if env:
+        return Path(env).resolve()
+    here = (start or Path.cwd()).resolve()
+    for p in [here, *here.parents]:
+        if (p / ".grok" / "god-mode").is_dir():
+            return p
+    for p in [here, *here.parents]:
+        if (p / ".git").exists():
+            return p
+    return here
+
+
+class Paths:
+    def __init__(self, root: Path):
+        self.root = root
+        self.grok = root / ".grok"
+        self.gm = self.grok / "god-mode"
+        self.mem = self.grok / "memory"
+        self.rules = self.grok / "rules"
+        self.ledger = self.gm / "ledger.jsonl"
+        self.handoff = self.mem / "handoff.md"
+        self.archive = self.mem / "archive"
+
+    def kind_dir(self, kind: str) -> Path:
+        return self.mem / PLURAL[kind]
+
+
+def P() -> Paths:
+    return Paths(find_root())
+
+
+def today() -> str:
+    return dt.date.today().isoformat()
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def words(text: str) -> list[str]:
+    out = []
+    for w in re.findall(r"[a-z0-9_]+", text.lower()):
+        if w in STOP or len(w) < 2:
+            continue
+        for suf in ("ing", "ed", "es", "s"):
+            if len(w) > 4 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        out.append(w)
+    return out
+
+
+def similarity(a: str, b: str) -> float:
+    sa, sb = set(words(a)), set(words(b))
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / len(sa | sb)
+
+
+def slugify(text: str, limit: int = 60) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return (s[:limit].rstrip("-")) or "note"
+
+
+class Note:
+    def __init__(self, path: Path, meta: dict, body: str):
+        self.path, self.meta, self.body = path, meta, body
+
+    @property
+    def title(self) -> str:
+        return self.meta.get("title", self.path.stem)
+
+    @property
+    def kind(self) -> str:
+        return self.meta.get("kind", "")
+
+    def num(self, key: str) -> int:
+        try:
+            return int(self.meta.get(key, 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def save(self) -> None:
+        lines = ["---"]
+        for k in ("title", "kind", "tags", "paths", "created", "last_used", "hits", "count", "source"):
+            v = self.meta.get(k)
+            if v in (None, "", []):
+                continue
+            if isinstance(v, list):
+                v = "[" + ", ".join(v) + "]"
+            lines.append(f"{k}: {v}")
+        lines += ["---", "", self.body.strip(), ""]
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("\n".join(lines))
+
+    @classmethod
+    def load(cls, path: Path) -> "Note":
+        text = path.read_text()
+        meta: dict = {}
+        body = text
+        m = re.match(r"^---\n(.*?)\n---\n?(.*)$", text, re.S)
+        if m:
+            body = m.group(2)
+            for line in m.group(1).splitlines():
+                if ":" not in line:
+                    continue
+                k, v = line.split(":", 1)
+                v = v.strip()
+                if v.startswith("[") and v.endswith("]"):
+                    v = [x.strip() for x in v[1:-1].split(",") if x.strip()]
+                meta[k.strip()] = v
+        return cls(path, meta, body.strip())
+
+
+def all_notes(p: Paths, kinds=KINDS) -> list[Note]:
+    notes = []
+    for kind in kinds:
+        d = p.kind_dir(kind)
+        if d.is_dir():
+            notes += [Note.load(f) for f in sorted(d.glob("*.md"))]
+    return notes
+
+
+def add_note(
+    p: Paths, kind: str, title: str, body: str = "", tags=None, paths=None, source: str = ""
+) -> tuple[Note, bool]:
+    if kind not in KINDS:
+        raise SystemExit(f"kind must be one of: {', '.join(KINDS)}")
+    title = " ".join(title.split())
+    for n in all_notes(p, (kind,)):
+        if similarity(n.title, title) >= SIMILAR:
+            n.meta["count"] = str(max(n.num("count"), 1) + 1)
+            n.meta["last_used"] = today()
+            if body and body.strip() not in n.body:
+                n.body = (n.body + f"\n\nAlso seen ({today()}): " + body.strip()).strip()
+            if tags:
+                n.meta["tags"] = sorted(set(n.meta.get("tags") or []) | set(tags))
+            if paths:
+                n.meta["paths"] = sorted(set(n.meta.get("paths") or []) | set(paths))
+            n.save()
+            return n, True
+    d = p.kind_dir(kind)
+    path = d / f"{slugify(title)}.md"
+    i = 2
+    while path.exists():
+        path = d / f"{slugify(title)}-{i}.md"
+        i += 1
+    n = Note(
+        path,
+        {
+            "title": title,
+            "kind": kind,
+            "tags": sorted(set(tags or [])),
+            "paths": sorted(set(paths or [])),
+            "created": today(),
+            "last_used": today(),
+            "hits": "0",
+            "count": "1",
+            "source": source,
+        },
+        body or title,
+    )
+    n.save()
+    return n, False
+
+
+def glob_match(pattern: str, path: str) -> bool:
+    rx = re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", ".")
+    return re.fullmatch(rx, path) is not None or path.startswith(pattern.rstrip("*/") + "/")
+
+
+def recall(p: Paths, query: str, kinds=KINDS, n: int = 5, files=None, touch: bool = True) -> list[tuple[float, Note]]:
+    notes = all_notes(p, kinds)
+    if not notes:
+        return []
+    q = words(query)
+    docs = {
+        id(x): Counter(words(x.title) * 3 + words(" ".join(x.meta.get("tags") or [])) * 2 + words(x.body))
+        for x in notes
+    }
+    df = Counter()
+    for c in docs.values():
+        df.update(set(c))
+    n_docs = len(notes)
+    scored = []
+    for x in notes:
+        c = docs[id(x)]
+        s = 0.0
+        for w in q:
+            if c[w]:
+                idf = math.log(1 + (n_docs - df[w] + 0.5) / (df[w] + 0.5))
+                s += idf * c[w] / (c[w] + 1.2)
+        for f in files or []:
+            if any(glob_match(g, f) for g in x.meta.get("paths") or []):
+                s += 2.0
+        if s > 0:
+            s += 0.15 * math.log1p(x.num("count")) + 0.1 * math.log1p(x.num("hits"))
+            scored.append((s, x))
+    scored.sort(key=lambda t: -t[0])
+    top = scored[:n]
+    if touch:
+        for _, x in top:
+            x.meta["hits"] = str(x.num("hits") + 1)
+            x.meta["last_used"] = today()
+            x.save()
+    return top
+
+
+def rank(n: Note) -> tuple:
+    return (n.num("count"), n.num("hits"), n.meta.get("last_used", ""))
+
+
+def handoffs(p: Paths) -> list[str]:
+    if not p.handoff.exists():
+        return []
+    parts = re.split(r"(?m)^## ", p.handoff.read_text())
+    return ["## " + x.strip() for x in parts if x.strip()]
+
+
+def save_handoff(p: Paths, text: str, keep: int = 3) -> None:
+    entry = f"## {now()[:16].replace('T', ' ')} UTC\n{text}"
+    p.handoff.parent.mkdir(parents=True, exist_ok=True)
+    p.handoff.write_text("\n\n".join([entry, *handoffs(p)][:keep]) + "\n")
+
+
+def write_index(p: Paths) -> Path:
+    notes = all_notes(p)
+    lines = [
+        "# Project memory (auto-generated by grok-god-mode, do not edit)",
+        "",
+        "Before a task, run `python3 .grok/god-mode/godmode.py memory recall \"<task>\"` and read",
+        "the notes it returns. Open a file below only when its line matters to the task.",
+        "",
+    ]
+    hs = handoffs(p)
+    if hs:
+        first = hs[0].splitlines()
+        lines += [f"## Last handoff ({first[0][3:]})", *first[1:6], ""]
+    budget = INDEX_LINES - len(lines)
+    by_kind = defaultdict(list)
+    for x in notes:
+        by_kind[x.kind].append(x)
+    for kind in ("decision", "gotcha", "fix", "check"):
+        items = sorted(by_kind.get(kind, []), key=rank, reverse=True)
+        if not items or budget <= 2:
+            continue
+        lines.append(f"## {PLURAL[kind].capitalize()} ({len(items)})")
+        budget -= 1
+        for x in items[: max(1, min(len(items), budget // 3))]:
+            rel = x.path.relative_to(p.root)
+            lines.append(f"- {x.title} → `{rel}`")
+            budget -= 1
+        lines.append("")
+    p.rules.mkdir(parents=True, exist_ok=True)
+    out = p.rules / "memory-index.md"
+    out.write_text("\n".join(lines).rstrip() + "\n")
+    return out
+
+
+def write_learned(p: Paths) -> tuple[Path, int]:
+    lessons = [x for x in all_notes(p, ("lesson",)) if x.num("count") >= PROMOTE_AT]
+    lessons.sort(key=rank, reverse=True)
+    lessons = lessons[:MAX_LEARNED_RULES]
+    lines = [
+        "# Learned rules (auto-generated by grok-god-mode, do not edit)",
+        "",
+        "Each rule below came from a real mistake in this project that happened more than once.",
+        "Follow them. Change one by editing its lesson file in .grok/memory/lessons/.",
+        "",
+    ]
+    for x in lessons:
+        lines.append(f"- {x.title} (seen {x.num('count')}x)")
+    if not lessons:
+        lines.append("- (none yet: a lesson becomes a rule after it shows up twice)")
+    p.rules.mkdir(parents=True, exist_ok=True)
+    out = p.rules / "learned.md"
+    out.write_text("\n".join(lines) + "\n")
+    return out, len(lessons)
+
+
+def gc(p: Paths, days: int = 90, max_per_kind: int = 200, dry: bool = False) -> dict:
+    report = {"merged": [], "archived": []}
+    cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    for kind in KINDS:
+        notes = sorted(all_notes(p, (kind,)), key=rank, reverse=True)
+        keep: list[Note] = []
+        for x in notes:
+            twin = next((k for k in keep if similarity(k.title, x.title) >= SIMILAR), None)
+            if twin:
+                report["merged"].append(f"{x.path.relative_to(p.root)} -> {twin.path.relative_to(p.root)}")
+                if not dry:
+                    twin.meta["count"] = str(twin.num("count") + max(x.num("count"), 1))
+                    twin.meta["hits"] = str(twin.num("hits") + x.num("hits"))
+                    if x.body not in twin.body:
+                        twin.body += f"\n\nMerged: {x.body}"
+                    twin.save()
+                    x.path.unlink()
+                continue
+            keep.append(x)
+        for i, x in enumerate(keep):
+            stale = kind != "decision" and x.num("hits") == 0 and x.meta.get("last_used", today()) < cutoff
+            if stale or i >= max_per_kind:
+                report["archived"].append(str(x.path.relative_to(p.root)))
+                if not dry:
+                    archive_note(p, x.path)
+    if not dry:
+        write_index(p)
+        write_learned(p)
+    return report
+
+
+def archive_note(p: Paths, path: Path) -> Path:
+    dest = p.archive / path.parent.name / path.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(dest))
+    return dest
+
+
+# ----------------------------------------------------------------- guard hook
+
+DENY_BASH = [
+    (r"\bgit\s+push\b[^|;&]*\s(--force(?!-with-lease)|-f)\b", "force push is blocked by grok-god-mode"),
+    (r"\bgit\s+push\b[^|;&]*\s(\S+:)?(main|master)\b", "pushing to main or master is blocked: open a PR"),
+    (
+        r"\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(/|~|\$HOME|\.{2}|\.git)(\s|/?$|/\*)",
+        "recursive delete of a root, home, parent or .git folder",
+    ),
+    (r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b", "piping a download into a shell"),
+    (r"\bgit\s+clean\s+-[a-zA-Z]*x", "git clean -x deletes ignored files such as .env"),
+    (
+        r"(\bcat|\bless|\bhead|\btail|\bmore)\s+[^|;&]*(\.env\b|\.pem\b|id_rsa|\.aws/credentials)",
+        "reading a secrets file",
+    ),
+]
+SECRET_PATH = re.compile(r"(^|/)(\.env(\.[\w.-]+)?|[^/]+\.pem|id_rsa[^/]*|credentials)$")
+
+
+def guard(event: dict) -> tuple[bool, str]:
+    tool = str(event.get("toolName") or event.get("tool_name") or "")
+    inp = event.get("toolInput") or event.get("tool_input") or {}
+    if not isinstance(inp, dict):
+        inp = {"command": str(inp)}
+    if tool.lower() in ("bash", "shell", "run_terminal_cmd", "terminal"):
+        cmd = str(inp.get("command") or inp.get("cmd") or "")
+        for rx, why in DENY_BASH:
+            if re.search(rx, cmd):
+                if "example" in cmd and ".env" in cmd and "cat" in why:
+                    continue
+                return False, why
+    else:
+        path = str(inp.get("file_path") or inp.get("path") or inp.get("target_file") or "")
+        if path and SECRET_PATH.search(path) and not path.endswith((".example", ".sample", ".template")):
+            return False, f"{Path(path).name} looks like a secrets file"
+    return True, ""
+
+
+def ledger_rows(p: Paths, days: int = 30) -> list[dict]:
+    if not p.ledger.exists():
+        return []
+    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).isoformat()
+    rows = []
+    for line in p.ledger.read_text().splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("ts", "") >= cutoff:
+            rows.append(r)
+    return rows
+
+
+def read_body(v: str | None) -> str:
+    if v == "-":
+        return sys.stdin.read()
+    return v or ""
+
+
+def split(v) -> list[str]:
+    if not v:
+        return []
+    if isinstance(v, list):
+        return [x for item in v for x in split(item)]
+    return [x.strip() for x in str(v).split(",") if x.strip()]
+
+
+# ----------------------------------------------------------------- CLI
+
+def cmd_doctor(_a) -> None:
+    p = P()
+    checks = []
+    checks.append(("python", sys.version_info >= (3, 9), sys.version.split()[0]))
+    for label, path in [
+        ("godmode.py", p.gm / "godmode.py"),
+        ("hooks", p.grok / "hooks" / "god-mode.json"),
+        ("memory", p.mem),
+    ]:
+        rel = str(path.relative_to(p.root)) if path.exists() else "missing"
+        checks.append((label, path.exists(), rel))
+    idx = p.rules / "memory-index.md"
+    size = len(idx.read_text()) // 4 if idx.exists() else 0
+    checks.append(("memory index", idx.exists(), f"about {size} tokens per session"))
+    learned = p.rules / "learned.md"
+    checks.append(
+        ("learned rules", learned.exists(), str(learned.relative_to(p.root)) if learned.exists() else "missing")
+    )
+    for label, okay, note in checks:
+        print(f"{'ok ' if okay else '-- '} {label:<15} {note}")
+
+
+def cmd_memory(a) -> None:
+    p = P()
+    if a.action == "add":
+        n, merged = add_note(p, a.kind, a.title, read_body(a.body), split(a.tags), split(a.paths), a.source or "")
+        write_index(p)
+        if a.kind == "lesson":
+            write_learned(p)
+        print(("merged into " if merged else "added ") + str(n.path.relative_to(p.root)) + f" (seen {n.num('count')}x)")
+    elif a.action == "recall":
+        kinds = tuple(split(a.kind)) or KINDS
+        res = recall(p, a.query, kinds, a.n, split(a.files), touch=not a.peek)
+        if a.json:
+            print(
+                json.dumps(
+                    [
+                        {
+                            "title": x.title,
+                            "kind": x.kind,
+                            "file": str(x.path.relative_to(p.root)),
+                            "score": round(s, 2),
+                            "body": x.body[:600],
+                        }
+                        for s, x in res
+                    ],
+                    indent=2,
+                )
+            )
+            return
+        if not res:
+            print("nothing in memory for this yet")
+        for s, x in res:
+            print(f"[{x.kind}] {x.title}  ({x.path.relative_to(p.root)})")
+            for ln in x.body.splitlines()[:4]:
+                print(f"    {ln}")
+    elif a.action == "index":
+        print(write_index(p).relative_to(p.root))
+    elif a.action == "gc":
+        r = gc(p, a.days, a.max, a.dry_run)
+        if a.json:
+            print(json.dumps(r, indent=2))
+        else:
+            print(f"merged {len(r['merged'])}, archived {len(r['archived'])}" + (" (dry run)" if a.dry_run else ""))
+            for line in r["merged"] + r["archived"]:
+                print("  " + line)
+    elif a.action == "archive":
+        for f in a.files_pos:
+            src = (p.root / f).resolve()
+            if p.mem.resolve() in src.parents and src.exists():
+                print("archived", archive_note(p, src).relative_to(p.root))
+        write_index(p)
+    elif a.action == "handoff":
+        text = read_body(a.body or "-").strip()
+        save_handoff(p, text)
+        write_index(p)
+        print("handoff saved")
+    elif a.action == "stats":
+        notes = all_notes(p)
+        c = Counter(x.kind for x in notes)
+        print(", ".join(f"{k}: {c.get(k, 0)}" for k in KINDS))
+        idx = p.rules / "memory-index.md"
+        print(f"index: about {len(idx.read_text()) // 4 if idx.exists() else 0} tokens loaded per session")
+
+
+def cmd_learn(a) -> None:
+    p = P()
+    if a.action == "add":
+        kind = "check" if a.check else "lesson"
+        n, merged = add_note(p, kind, a.text, a.evidence or "", split(a.tags), split(a.paths), a.source or "")
+        _, total = write_learned(p)
+        write_index(p)
+        state = "rule" if kind == "lesson" and n.num("count") >= PROMOTE_AT else kind
+        print(f"{'merged' if merged else 'added'}: {n.title} (seen {n.num('count')}x, now a {state}; {total} learned rules)")
+    else:
+        out, total = write_learned(p)
+        print(f"{out.relative_to(p.root)}: {total} rules")
+
+
+def cmd_ledger(a) -> None:
+    p = P()
+    if a.action == "add":
+        row = json.loads(a.json) if a.json else {}
+        row.setdefault("type", "event")
+        row["ts"] = now()
+        p.ledger.parent.mkdir(parents=True, exist_ok=True)
+        with p.ledger.open("a") as fh:
+            fh.write(json.dumps(row) + "\n")
+        print("logged")
+    else:
+        rows = ledger_rows(p, a.days)
+        by_type = Counter(r.get("type", "?") for r in rows)
+        print(json.dumps({"events": len(rows), "by_type": dict(by_type)}, indent=2))
+
+
+def cmd_hook(a) -> None:
+    raw = sys.stdin.read()
+    try:
+        event = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        event = {}
+    if a.name == "guard":
+        if os.environ.get("GOD_MODE_GUARD") == "off":
+            return
+        ok, why = guard(event)
+        if not ok:
+            print(json.dumps({"decision": "deny", "reason": why}))
+            sys.exit(2)
+    elif a.name == "ledger":
+        p = P()
+        row = {
+            "type": "event",
+            "ts": now(),
+            "event": event.get("hookEventName") or os.environ.get("GROK_HOOK_EVENT", ""),
+            "session": event.get("sessionId") or os.environ.get("GROK_SESSION_ID", ""),
+            "tool": event.get("toolName", ""),
+        }
+        try:
+            p.ledger.parent.mkdir(parents=True, exist_ok=True)
+            with p.ledger.open("a") as fh:
+                fh.write(json.dumps(row) + "\n")
+        except OSError:
+            pass
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="godmode.py", description="grok-god-mode (vendored) " + VERSION)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("doctor", help="check the vendored install")
+    s.set_defaults(fn=cmd_doctor)
+
+    s = sub.add_parser("memory", help="shared project memory")
+    s.add_argument("action", choices=["add", "recall", "index", "gc", "archive", "handoff", "stats"])
+    s.add_argument("kind_or_query", nargs="?", default="")
+    s.add_argument("title", nargs="?", default="")
+    s.add_argument("files_pos", nargs="*", default=[])
+    s.add_argument("--body")
+    s.add_argument("--tags")
+    s.add_argument("--paths")
+    s.add_argument("--source")
+    s.add_argument("--kind")
+    s.add_argument("--files", nargs="*")
+    s.add_argument("-n", type=int, default=5)
+    s.add_argument("--peek", action="store_true", help="recall without counting a hit")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--days", type=int, default=90)
+    s.add_argument("--max", type=int, default=200)
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_memory)
+
+    s = sub.add_parser("learn", help="turn mistakes into rules and checks")
+    s.add_argument("action", choices=["add", "rules"])
+    s.add_argument("text", nargs="?", default="")
+    s.add_argument("--check", action="store_true", help="save as a review check instead of a rule")
+    s.add_argument("--evidence")
+    s.add_argument("--tags")
+    s.add_argument("--paths")
+    s.add_argument("--source")
+    s.set_defaults(fn=cmd_learn)
+
+    s = sub.add_parser("ledger", help="append-only hook event log")
+    s.add_argument("action", choices=["add", "stats"])
+    s.add_argument("--json")
+    s.add_argument("--days", type=int, default=7)
+    s.set_defaults(fn=cmd_ledger)
+
+    s = sub.add_parser("hook", help="entry point for Grok Build hooks")
+    s.add_argument("name", choices=["guard", "ledger"])
+    s.set_defaults(fn=cmd_hook)
+
+    a = ap.parse_args(argv)
+    if a.cmd == "memory":
+        if a.action == "add":
+            a.kind, a.title = a.kind_or_query, a.title
+            if not a.title:
+                raise SystemExit('usage: memory add KIND "TITLE" [--body TEXT|-]')
+        elif a.action == "recall":
+            a.query = " ".join(x for x in [a.kind_or_query, a.title] if x)
+        elif a.action == "archive":
+            a.files_pos = [x for x in [a.kind_or_query, a.title, *a.files_pos] if x]
+        elif a.action == "handoff" and a.kind_or_query and not a.body:
+            a.body = a.kind_or_query
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
