@@ -25560,7 +25560,14 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #499 open. Do not merge the conflicting original; do not update
     its branch.'
-  next_action: 'Stage 2: work item s2-20261216-series_correction_project_updated-499 (re-booked 2026-12-16 under Abhi''s Dec 16 2:42 PM CT decision; supersedes expired s2-20261110-series_correction_project_updated-499) — recover #499 as a new focused PR with river_mile_map.json as fallback only (never overriding SENSOR_TO_RIVER, #597), refresh RIVER_TO_SENSORS, clean ProcessingError on malformed maps, sensor-keyed map (#576, --series all keeps [26, 27]); allowed paths add scripts/tests/test_spreadsheet_safety.py. After the recovery PR opens, Stage 3 closes #499 (re-checking its head SHA first). Original stays OPEN until then.'
+  next_action: 'Stage 2: work item s2-20261216-series_correction_project_updated-499
+    (re-booked 2026-12-16 under Abhi''s Dec 16 2:42 PM CT decision; supersedes expired
+    s2-20261110-series_correction_project_updated-499) — recover #499 as a new focused
+    PR with river_mile_map.json as fallback only (never overriding SENSOR_TO_RIVER,
+    #597), refresh RIVER_TO_SENSORS, clean ProcessingError on malformed maps, sensor-keyed
+    map (#576, --series all keeps [26, 27]); allowed paths add scripts/tests/test_spreadsheet_safety.py.
+    After the recovery PR opens, Stage 3 closes #499 (re-checking its head SHA first).
+    Original stays OPEN until then.'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/499
   attempts:
@@ -53636,8 +53643,12 @@ items:
   current_owner: stage3
   next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #1161 OPEN. Do not merge the original or update its branch. Unique remainder lives in recovery PR #1259.'
-  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-Seatek_Analysis-1161 consumed by Stage 2 run 20261216 -> recovery PR #1259. After #1259 merges, #1161 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence. If #1259 is rejected, record the reason; do not re-book the same approach.'
+  safe_default: 'Leave #1161 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #1259.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-Seatek_Analysis-1161 consumed
+    by Stage 2 run 20261216 -> recovery PR #1259. After #1259 merges, #1161 has no
+    unique content left and is a CLOSED_SUPERSEDED candidate under Stage 3 cooldown/evidence.
+    If #1259 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1161
   - https://github.com/abhimehro/Seatek_Analysis/pull/1259
@@ -55453,7 +55464,8 @@ items:
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'None; merged by Stage 1 on 2026-12-16 (Rule 2 + Abhi''s Dec 16 3:13 PM CT Dependabot branch-update green light).'
+  next_action: None; merged by Stage 1 on 2026-12-16 (Rule 2 + Abhi's Dec 16 3:13
+    PM CT Dependabot branch-update green light).
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1935
   attempts:
@@ -56454,7 +56466,8 @@ items:
   next_owner: none
   terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'None; merged by Stage 1 on 2026-12-16 (Rule 2 + Abhi''s Dec 16 3:13 PM CT Dependabot branch-update green light).'
+  next_action: None; merged by Stage 1 on 2026-12-16 (Rule 2 + Abhi's Dec 16 3:13
+    PM CT Dependabot branch-update green light).
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1196
   attempts:
@@ -57062,7 +57075,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1259 (Stage 2 run 20261216; WI s2-20261210-Seatek_Analysis-1161, recovers #1161). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1259 (Stage 2 run
+    20261216; WI s2-20261210-Seatek_Analysis-1161, recovers #1161). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative
+    (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1259
   - https://github.com/abhimehro/Seatek_Analysis/pull/1161
@@ -57095,7 +57111,11 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1503 (Stage 2 run 20261216; no WI; Abhi Dec 15 sign-off, regression-test guard for the PyYAML 6.0.4 merge-precedence bug; #1450 bump itself held, recovers #1450). Validation/merge support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none yet on this head).'
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1503 (Stage 2 run
+    20261216; no WI; Abhi Dec 15 sign-off, regression-test guard for the PyYAML 6.0.4
+    merge-precedence bug; #1450 bump itself held, recovers #1450). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative
+    (none yet on this head).'
   evidence_urls:
   - https://github.com/abhimehro/ctrld-sync/pull/1503
   - https://github.com/abhimehro/ctrld-sync/pull/1450
@@ -100654,7 +100674,9 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 run 20261216: activate WI s2-20261210-Seatek_Analysis-1161 (attempt 1) after mandatory PR discussion review (description, commits, all comments/threads, Snyk findings comment, current diff vs origin/main).'
+  reason: 'Stage 2 run 20261216: activate WI s2-20261210-Seatek_Analysis-1161 (attempt
+    1) after mandatory PR discussion review (description, commits, all comments/threads,
+    Snyk findings comment, current diff vs origin/main).'
 - event_id: evt-s2-20261216-Seatek_Analysis-1161-h
   kind: HANDOFF
   item_key: abhimehro/Seatek_Analysis#1161@795fb68670b043b7a92af22d390cd345accda310
@@ -100673,7 +100695,17 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 2 APPLY: WI s2-20261210-Seatek_Analysis-1161 consumed. Recovery PR #1259 (non-draft; base main d2780046, head 329bad68) carries #1161s split of calculate_summary_stats into aggregate_metric_stats + add_pct_nonmissing with identical non-empty output. All 5 kilo findings addressed: inaccurate hoist comment removed; results_count == 0 yields NA_real_ (no Inf/NaN) in both data.table and data.frame branches; empty input keeps mains error contract with a clear message; edge tests added (all-NA metric, results_count 0 dt+df, single sensor, empty-input message). Empty data.table aggregate test intentionally omitted (unverified data.table zero-row grouped semantics). Diff limited to allowed paths; git diff --check clean; R tests rely on GitHub Actions (no local R). Snyk comment needed on #1259 head. Original #1161 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
+  reason: 'Stage 2 APPLY: WI s2-20261210-Seatek_Analysis-1161 consumed. Recovery PR
+    #1259 (non-draft; base main d2780046, head 329bad68) carries #1161s split of calculate_summary_stats
+    into aggregate_metric_stats + add_pct_nonmissing with identical non-empty output.
+    All 5 kilo findings addressed: inaccurate hoist comment removed; results_count
+    == 0 yields NA_real_ (no Inf/NaN) in both data.table and data.frame branches;
+    empty input keeps mains error contract with a clear message; edge tests added
+    (all-NA metric, results_count 0 dt+df, single sensor, empty-input message). Empty
+    data.table aggregate test intentionally omitted (unverified data.table zero-row
+    grouped semantics). Diff limited to allowed paths; git diff --check clean; R tests
+    rely on GitHub Actions (no local R). Snyk comment needed on #1259 head. Original
+    #1161 stays OPEN; Stage 3 reconciles. Do not close from Stage 2.'
 - event_id: evt-s1-20261216-series_correction_project_updated-499-rebook-a
   kind: ACKNOWLEDGEMENT
   item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -100692,7 +100724,16 @@ events:
   acknowledged_at_utc: '2026-12-16T20:47:49Z'
   policy_revision: null
   successful: null
-  reason: 'REBOOK_STAGE2_WI by Stage 1 on 2026-12-16 under Abhi''s direct decision (Dec 16 2026 2:42 PM CT, relayed by PR Desk; overrides the older note never to re-book the consumed Nov 10 series#499 WI; outside the 5-item booking cap). Expired WI s2-20261110-series_correction_project_updated-499 superseded by s2-20261216-series_correction_project_updated-499 (expiry 2026-12-23T17:00:00Z, renewed Stage 2 lease). Live gate: #499 OPEN, CONFLICTING/DIRTY, head 785783d3845e == ledger head; series main 08c955234e79. allowed_paths = old paths + scripts/tests/test_spreadsheet_safety.py. Recovery as a new PR: river_mile_map.json fallback only, refresh RIVER_TO_SENSORS, clean ProcessingError on malformed maps, sensor-keyed map so --series all keeps [26, 27]. Stage 3 closes #499 after the recovery PR opens, re-checking its head SHA. Ledger bookkeeping only; no PR touched.'
+  reason: 'REBOOK_STAGE2_WI by Stage 1 on 2026-12-16 under Abhi''s direct decision
+    (Dec 16 2026 2:42 PM CT, relayed by PR Desk; overrides the older note never to
+    re-book the consumed Nov 10 series#499 WI; outside the 5-item booking cap). Expired
+    WI s2-20261110-series_correction_project_updated-499 superseded by s2-20261216-series_correction_project_updated-499
+    (expiry 2026-12-23T17:00:00Z, renewed Stage 2 lease). Live gate: #499 OPEN, CONFLICTING/DIRTY,
+    head 785783d3845e == ledger head; series main 08c955234e79. allowed_paths = old
+    paths + scripts/tests/test_spreadsheet_safety.py. Recovery as a new PR: river_mile_map.json
+    fallback only, refresh RIVER_TO_SENSORS, clean ProcessingError on malformed maps,
+    sensor-keyed map so --series all keeps [26, 27]. Stage 3 closes #499 after the
+    recovery PR opens, re-checking its head SHA. Ledger bookkeeping only; no PR touched.'
 - event_id: evt-s1-20261216-email_security_pipeline-1935-merged
   kind: TERMINAL
   item_key: abhimehro/email-security-pipeline#1935@3a0bf85157bdde783848e750942cd0c3e3976207
@@ -100711,7 +100752,16 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 1 squash-merged email-security-pipeline#1935 (Dependabot release-drafter 7.10.0 -> 7.11.0, .github/workflows/release-drafter.yml +1/-1, pinned SHA kept, no permissions change) at 2026-12-16T21:21:01Z, merge commit eb135e92a43713aba2dd3a329b849b2afb039468. Authorized by Rule 2 (Dependabot lane) and Abhi''s Dec 16 2026 3:13 PM CT Dependabot branch-update green light (relayed by PR Desk). Branch updated from main via GitHub update-branch: head 3a0bf851 -> f69465b58fe174faffc423876881665b1f6eb235 (merge of 3a0bf851 + main e80ec4e9); PR diff vs main unchanged (diff sha256 47e1bcd1..., same as guardrail evidence). Post-update: all checks green, dependency-review success with 0 vulnerabilities (interim Snyk path), no threads, no changes requested, Kilo no issues, sinatra LOW with no findings. Routine-approved at f69465b5.'
+  reason: 'Stage 1 squash-merged email-security-pipeline#1935 (Dependabot release-drafter
+    7.10.0 -> 7.11.0, .github/workflows/release-drafter.yml +1/-1, pinned SHA kept,
+    no permissions change) at 2026-12-16T21:21:01Z, merge commit eb135e92a43713aba2dd3a329b849b2afb039468.
+    Authorized by Rule 2 (Dependabot lane) and Abhi''s Dec 16 2026 3:13 PM CT Dependabot
+    branch-update green light (relayed by PR Desk). Branch updated from main via GitHub
+    update-branch: head 3a0bf851 -> f69465b58fe174faffc423876881665b1f6eb235 (merge
+    of 3a0bf851 + main e80ec4e9); PR diff vs main unchanged (diff sha256 47e1bcd1...,
+    same as guardrail evidence). Post-update: all checks green, dependency-review
+    success with 0 vulnerabilities (interim Snyk path), no threads, no changes requested,
+    Kilo no issues, sinatra LOW with no findings. Routine-approved at f69465b5.'
 - event_id: evt-s1-20261216-Seatek_Analysis-1196-merged
   kind: TERMINAL
   item_key: abhimehro/Seatek_Analysis#1196@2f13b5ee14f4fe15c314495ca93e094c1412a296
@@ -100730,7 +100780,16 @@ events:
   acknowledged_at_utc: null
   policy_revision: null
   successful: null
-  reason: 'Stage 1 squash-merged Seatek_Analysis#1196 (Dependabot release-drafter 7.10.0 -> 7.11.0, .github/workflows/release-drafter.yml +1/-1, pinned SHA kept, no permissions change) at 2026-12-16T21:22:00Z, merge commit 799f901f211ef3054eb42d4819c648bfcf9cc8eb. Authorized by Rule 2 (Dependabot lane) and Abhi''s Dec 16 2026 3:13 PM CT Dependabot branch-update green light (relayed by PR Desk). Branch updated from main via GitHub update-branch: head 2f13b5ee -> 30fa3a5808eaf60dde5f6680466ffbe0312c4464 (merge of 2f13b5ee + main d2780046); PR diff vs main unchanged (diff sha256 81f20281..., same as guardrail evidence). Post-update: all checks green, dependency-review success with 0 vulnerabilities (interim Snyk path), no threads, no changes requested, Kilo no issues, sinatra LOW with no findings. Routine-approved at 30fa3a58.'
+  reason: 'Stage 1 squash-merged Seatek_Analysis#1196 (Dependabot release-drafter
+    7.10.0 -> 7.11.0, .github/workflows/release-drafter.yml +1/-1, pinned SHA kept,
+    no permissions change) at 2026-12-16T21:22:00Z, merge commit 799f901f211ef3054eb42d4819c648bfcf9cc8eb.
+    Authorized by Rule 2 (Dependabot lane) and Abhi''s Dec 16 2026 3:13 PM CT Dependabot
+    branch-update green light (relayed by PR Desk). Branch updated from main via GitHub
+    update-branch: head 2f13b5ee -> 30fa3a5808eaf60dde5f6680466ffbe0312c4464 (merge
+    of 2f13b5ee + main d2780046); PR diff vs main unchanged (diff sha256 81f20281...,
+    same as guardrail evidence). Post-update: all checks green, dependency-review
+    success with 0 vulnerabilities (interim Snyk path), no threads, no changes requested,
+    Kilo no issues, sinatra LOW with no findings. Routine-approved at 30fa3a58.'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -100773,7 +100832,10 @@ stage2_work_items:
     action: SUPERSEDED
     superseded_by: s2-20261216-series_correction_project_updated-499
     by: stage1
-    note: 'Expired 2026-11-17T17:00:00Z, never attempted (attempt_count 0). Re-booked as s2-20261216-series_correction_project_updated-499 by Stage 1 on 2026-12-16 under Abhi''s direct decision (Dec 16 2026 2:42 PM CT, relayed by PR Desk). Kept for audit; expired, so not claimable.'
+    note: Expired 2026-11-17T17:00:00Z, never attempted (attempt_count 0). Re-booked
+      as s2-20261216-series_correction_project_updated-499 by Stage 1 on 2026-12-16
+      under Abhi's direct decision (Dec 16 2026 2:42 PM CT, relayed by PR Desk). Kept
+      for audit; expired, so not claimable.
 - work_item_id: s2-20261216-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
   repository: abhimehro/series_correction_project_updated
@@ -100792,7 +100854,18 @@ stage2_work_items:
   - .trunk/**
   - .agents/**
   - scripts/requirements*.txt
-  repair_description: 'REBOOK of expired WI s2-20261110-series_correction_project_updated-499 (expired 2026-11-17) under Abhi''s direct decision, Dec 16 2026 2:42 PM CT, relayed by PR Desk: recover #499 (load the committed JSON river-mile map by default) as a NEW normal (non-draft) PR onto current main, with these corrections: (1) scripts/river_mile_map.json is used ONLY as a fallback when neither an inline map nor a map path is set, and never overrides a user''s own SENSOR_TO_RIVER config (issue #597); (2) refresh RIVER_TO_SENSORS whenever the JSON map path is used; (3) malformed or unreadable map files raise a clean ProcessingError; (4) the map is keyed by sensor, so --series all with an inline map must not select all 32 sensors (issue #576) and must keep main''s selection [26, 27]; (5) add coverage in scripts/tests/test_spreadsheet_safety.py. Stage 2 ledger lease renewed by this booking. After the recovery PR opens, Stage 3 closes #499 (re-checking #499''s head SHA first). Stage 2 does not close #499.'
+  repair_description: 'REBOOK of expired WI s2-20261110-series_correction_project_updated-499
+    (expired 2026-11-17) under Abhi''s direct decision, Dec 16 2026 2:42 PM CT, relayed
+    by PR Desk: recover #499 (load the committed JSON river-mile map by default) as
+    a NEW normal (non-draft) PR onto current main, with these corrections: (1) scripts/river_mile_map.json
+    is used ONLY as a fallback when neither an inline map nor a map path is set, and
+    never overrides a user''s own SENSOR_TO_RIVER config (issue #597); (2) refresh
+    RIVER_TO_SENSORS whenever the JSON map path is used; (3) malformed or unreadable
+    map files raise a clean ProcessingError; (4) the map is keyed by sensor, so --series
+    all with an inline map must not select all 32 sensors (issue #576) and must keep
+    main''s selection [26, 27]; (5) add coverage in scripts/tests/test_spreadsheet_safety.py.
+    Stage 2 ledger lease renewed by this booking. After the recovery PR opens, Stage
+    3 closes #499 (re-checking #499''s head SHA first). Stage 2 does not close #499.'
   required_test_command: python3 -m pytest scripts/tests -q
   expected_test_result: python3 -m pytest scripts/tests -q exits 0
   acceptance_criteria:
@@ -100800,9 +100873,9 @@ stage2_work_items:
     README.md, setup.py and scripts/tests/test_spreadsheet_safety.py.
   - 'Replacement is a new normal (non-draft) PR linking #499; #499''s branch is untouched
     by Stage 2.'
-  - scripts/river_mile_map.json is used only as a fallback when neither an inline map
-    nor a map path is set; it never overrides a user's SENSOR_TO_RIVER config (issue
-    #597).
+  - scripts/river_mile_map.json is used only as a fallback when neither an inline
+    map nor a map path is set; it never overrides a user's SENSOR_TO_RIVER config
+    (issue
   - RIVER_TO_SENSORS is refreshed when the JSON map path is used.
   - Malformed or unreadable map files raise a clean ProcessingError.
   - 'The map is keyed by sensor: --series all with an inline map does not select all
