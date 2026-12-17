@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1867
+ledger_revision: 1868
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -25554,26 +25554,29 @@ items:
   - scripts/batch_correction.py
   - scripts/tests/test_batch_correction.py
   guardrail_outcome: HOLD_EVIDENCE
-  lifecycle_state: STAGE2_ACTIVE
-  current_owner: stage2
-  next_owner: stage2
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: 'Leave #499 open. Do not merge the conflicting original; do not update its
-    branch.'
-  next_action: 'Stage 2 ACTIVE (run 20261217): WI s2-20261216-series_correction_project_updated-499
-    claimed, lease renewed; recovery PR being prepared off series main 08c95523. Original
-    #499 stays OPEN; Stage 3 closes it after the recovery PR opens (re-check head 785783d3).'
+  safe_default: 'Leave #499 OPEN until Stage 3 reconciles. Do not merge the original or update
+    its branch. Unique remainder lives in recovery PR #708.'
+  next_action: 'STAGE3_RECONCILIATION: WI s2-20261216-series_correction_project_updated-499
+    consumed by Stage 2 run 20261217 -> recovery PR #708. Per Abhi Dec 16 decision Stage 3
+    closes #499 (CLOSED_SUPERSEDED) after re-checking head 785783d3845e57e253972ca0533a0d0557b47a91.
+    If #708 is rejected, record the reason; do not re-book the same approach.'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/499
+  - https://github.com/abhimehro/series_correction_project_updated/pull/708
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261110-series_correction_project_updated-499-wi
   - evt-s2-20261217-series_correction_project_updated-499-a
-  revision: 2
-  updated_at_utc: '2026-12-17T16:05:00Z'
+  - evt-s2-20261217-series_correction_project_updated-499-h
+  revision: 3
+  updated_at_utc: '2026-12-17T16:25:00Z'
 - key: abhimehro/series_correction_project_updated#501@00151e0e81f4f36c7ca792068766580ebea432e6
   repository: abhimehro/series_correction_project_updated
   pr: 501
@@ -57122,6 +57125,45 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-16T16:03:16Z'
+- key: abhimehro/series_correction_project_updated#708@fbf063425b304a60ca77e4aaf353736ab625959f
+  repository: abhimehro/series_correction_project_updated
+  pr: 708
+  url: https://github.com/abhimehro/series_correction_project_updated/pull/708
+  base_sha: 08c955234e7982c31f48cc52a4b2fad6a2a20eaa
+  head_sha: fbf063425b304a60ca77e4aaf353736ab625959f
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - README.md
+  - scripts/batch_correction.py
+  - scripts/tests/test_batch_correction.py
+  - scripts/tests/test_spreadsheet_safety.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #708 (Stage 2 run 20261217;
+    WI s2-20261216-series_correction_project_updated-499, recovers #499). Validation/merge
+    support per Dec 9 directive; Snyk findings comment under abhimehro is authoritative (none
+    yet on this head).'
+  evidence_urls:
+  - https://github.com/abhimehro/series_correction_project_updated/pull/708
+  - https://github.com/abhimehro/series_correction_project_updated/pull/499
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-17T16:25:00Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
@@ -100810,116 +100852,37 @@ events:
     series main 08c95523). #499 head re-checked 785783d3 (OPEN, CONFLICTING). No overlapping
     active outside-agent PR on scripts/batch_correction.py (#696 Devin touches export_comparison_sheets.py
     only).'
-stage2_work_items:
-- work_item_id: s2-20261110-series_correction_project_updated-499
-  source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
-  repository: abhimehro/series_correction_project_updated
-  pr: 499
-  base_sha: 42c1affad2ae8cf897e50607c1d8f23274da0563
-  head_sha: 785783d3845e57e253972ca0533a0d0557b47a91
-  allowed_paths:
-  - scripts/batch_correction.py
-  - scripts/tests/test_batch_correction.py
-  - README.md
-  - setup.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - .trunk/**
-  - .agents/**
-  - scripts/requirements*.txt
-  repair_description: 'Recover the unique cursor fix from #499 (load the committed
-    JSON river-mile map by default in scripts/batch_correction.py, with tests; README
-    note; setup.py package-data line only if the JSON is not already packaged) onto
-    current main as a new focused PR. Original #499 stays OPEN.'
-  required_test_command: python3 -m pytest scripts/tests -q
-  expected_test_result: python3 -m pytest scripts/tests -q exits 0
-  acceptance_criteria:
-  - Diff is limited to scripts/batch_correction.py and scripts/tests/test_batch_correction.py
-    and README.md and setup.py.
-  - python3 -m pytest scripts/tests -q exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - 'Replacement is a new normal (non-draft) PR linking #499; original #499 stays
-    OPEN and its branch is untouched.'
-  provenance_urls:
-  - https://github.com/abhimehro/series_correction_project_updated/pull/499
-  expiry_utc: '2026-11-17T17:00:00Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261110-series_correction_project_updated-499-wi
-  history:
-  - at_utc: '2026-12-16T20:47:49Z'
-    action: SUPERSEDED
-    superseded_by: s2-20261216-series_correction_project_updated-499
-    by: stage1
-    note: Expired 2026-11-17T17:00:00Z, never attempted (attempt_count 0). Re-booked
-      as s2-20261216-series_correction_project_updated-499 by Stage 1 on 2026-12-16
-      under Abhi's direct decision (Dec 16 2026 2:42 PM CT, relayed by PR Desk). Kept
-      for audit; expired, so not claimable.
-- work_item_id: s2-20261216-series_correction_project_updated-499
-  source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
-  repository: abhimehro/series_correction_project_updated
-  pr: 499
-  base_sha: 08c955234e7982c31f48cc52a4b2fad6a2a20eaa
-  head_sha: 785783d3845e57e253972ca0533a0d0557b47a91
-  allowed_paths:
-  - scripts/batch_correction.py
-  - scripts/tests/test_batch_correction.py
-  - README.md
-  - setup.py
-  - scripts/tests/test_spreadsheet_safety.py
-  prohibited_paths:
-  - .github/**
-  - .jules/**
-  - .trunk/**
-  - .agents/**
-  - scripts/requirements*.txt
-  repair_description: 'REBOOK of expired WI s2-20261110-series_correction_project_updated-499
-    (expired 2026-11-17) under Abhi''s direct decision, Dec 16 2026 2:42 PM CT, relayed by
-    PR Desk: recover #499 (load the committed JSON river-mile map by default) as a NEW normal
-    (non-draft) PR onto current main, with these corrections: (1) scripts/river_mile_map.json
-    is used ONLY as a fallback when neither an inline map nor a map path is set, and never
-    overrides a user''s own SENSOR_TO_RIVER config (issue #597); (2) refresh RIVER_TO_SENSORS
-    whenever the JSON map path is used; (3) malformed or unreadable map files raise a clean
-    ProcessingError; (4) the map is keyed by sensor, so --series all with an inline map must
-    not select all 32 sensors (issue #576) and must keep main''s selection [26, 27]; (5) add
-    coverage in scripts/tests/test_spreadsheet_safety.py. Stage 2 ledger lease renewed by
-    this booking. After the recovery PR opens, Stage 3 closes #499 (re-checking #499''s head
-    SHA first). Stage 2 does not close #499.'
-  required_test_command: python3 -m pytest scripts/tests -q
-  expected_test_result: python3 -m pytest scripts/tests -q exits 0
-  acceptance_criteria:
-  - Diff is limited to scripts/batch_correction.py, scripts/tests/test_batch_correction.py,
-    README.md, setup.py and scripts/tests/test_spreadsheet_safety.py.
-  - 'Replacement is a new normal (non-draft) PR linking #499; #499''s branch is untouched
-    by Stage 2.'
-  - scripts/river_mile_map.json is used only as a fallback when neither an inline map nor
-    a map path is set; it never overrides a user's SENSOR_TO_RIVER config (issue
-  - RIVER_TO_SENSORS is refreshed when the JSON map path is used.
-  - Malformed or unreadable map files raise a clean ProcessingError.
-  - 'The map is keyed by sensor: --series all with an inline map does not select all 32 sensors
-    (issue #576); main selects [26, 27].'
-  - Tests for the above are added in scripts/tests/test_spreadsheet_safety.py.
-  - python3 -m pytest scripts/tests -q exits 0 (or matches main's baseline).
-  - git diff --check exits 0.
-  - 'After the recovery PR is open, Stage 3 closes #499, re-checking #499 head SHA 785783d3845e57e253972ca0533a0d0557b47a91
-    first.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under abhimehro
-    (or Desk/Abhi-approved alternative) before merge.
-  provenance_urls:
-  - https://github.com/abhimehro/series_correction_project_updated/pull/499
-  - https://github.com/abhimehro/series_correction_project_updated/issues/576
-  - https://github.com/abhimehro/series_correction_project_updated/issues/597
-  expiry_utc: '2026-12-23T17:00:00Z'
-  attempt_count: 1
-  current_owner: stage2
-  creation_event_id: evt-s1-20261216-series_correction_project_updated-499-rebook-a
-  history:
-  - at_utc: '2026-12-17T16:05:00Z'
-    action: CLAIMED
-    by: stage2
-    note: Stage 2 run 20261217 claimed WI (attempt 1) and renewed the Stage 2 lease; expiry
-      unchanged 2026-12-23T17:00:00Z.
+- event_id: evt-s2-20261217-series_correction_project_updated-499-h
+  kind: HANDOFF
+  item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_ACTIVE
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91:evt-s2-20261217-series_correction_project_updated-499-h
+  status: PROJECTED
+  created_at_utc: '2026-12-17T16:25:00Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 APPLY: WI s2-20261216-series_correction_project_updated-499 consumed. Recovery
+    PR #708 (non-draft; base main 08c955234e79, head fbf063425b30) makes scripts/river_mile_map.json
+    a fallback only (loaded when neither RIVER_MILE_MAP_PATH nor inline SENSOR_TO_RIVER is
+    set; never overrides user config, #597); packaged map is tagged sensor-keyed and ignored
+    for series selection so --series all keeps [26, 27] (#576); JSON loads rebuild RIVER_TO_SENSORS;
+    malformed/unreadable JSON or CSV maps raise clean ProcessingError; configured paths still
+    use _safe_rm_map_path. 20 new tests (17 fail on main); python3 -m pytest scripts/tests
+    -q 340 passed (main 320); git diff --check clean. Omitted: setup.py package_data line
+    (setup.py is a stub since #698), .agents edit (prohibited), #499 fixture "" workaround
+    (unneeded). Noted: pyproject has no package-data for the JSON (outside allowed paths).
+    Snyk comment needed on #708 head. Original #499 stays OPEN; Stage 3 closes it after re-checking
+    head 785783d3. Do not close from Stage 2. Superseded expired WI s2-20261110-series_correction_project_updated-499 (never attempted) removed with it; audit trail in events evt-s1-20261110/20261216.'
+stage2_work_items: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
   source_path: bootstrap-manifest.yaml
