@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1866
+ledger_revision: 1867
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -25554,20 +25554,15 @@ items:
   - scripts/batch_correction.py
   - scripts/tests/test_batch_correction.py
   guardrail_outcome: HOLD_EVIDENCE
-  lifecycle_state: STAGE2_QUEUED
+  lifecycle_state: STAGE2_ACTIVE
   current_owner: stage2
   next_owner: stage2
   terminal_disposition: null
-  safe_default: 'Leave #499 open. Do not merge the conflicting original; do not update
-    its branch.'
-  next_action: 'Stage 2: work item s2-20261216-series_correction_project_updated-499
-    (re-booked 2026-12-16 under Abhi''s Dec 16 2:42 PM CT decision; supersedes expired
-    s2-20261110-series_correction_project_updated-499) — recover #499 as a new focused
-    PR with river_mile_map.json as fallback only (never overriding SENSOR_TO_RIVER,
-    #597), refresh RIVER_TO_SENSORS, clean ProcessingError on malformed maps, sensor-keyed
-    map (#576, --series all keeps [26, 27]); allowed paths add scripts/tests/test_spreadsheet_safety.py.
-    After the recovery PR opens, Stage 3 closes #499 (re-checking its head SHA first).
-    Original stays OPEN until then.'
+  safe_default: 'Leave #499 open. Do not merge the conflicting original; do not update its
+    branch.'
+  next_action: 'Stage 2 ACTIVE (run 20261217): WI s2-20261216-series_correction_project_updated-499
+    claimed, lease renewed; recovery PR being prepared off series main 08c95523. Original
+    #499 stays OPEN; Stage 3 closes it after the recovery PR opens (re-check head 785783d3).'
   evidence_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/499
   attempts:
@@ -25576,8 +25571,9 @@ items:
     mutations: 0
   handoffs:
   - evt-s1-20261110-series_correction_project_updated-499-wi
-  revision: 1
-  updated_at_utc: '2026-11-10T17:20:43Z'
+  - evt-s2-20261217-series_correction_project_updated-499-a
+  revision: 2
+  updated_at_utc: '2026-12-17T16:05:00Z'
 - key: abhimehro/series_correction_project_updated#501@00151e0e81f4f36c7ca792068766580ebea432e6
   repository: abhimehro/series_correction_project_updated
   pr: 501
@@ -100790,6 +100786,30 @@ events:
     same as guardrail evidence). Post-update: all checks green, dependency-review
     success with 0 vulnerabilities (interim Snyk path), no threads, no changes requested,
     Kilo no issues, sinatra LOW with no findings. Routine-approved at 30fa3a58.'
+- event_id: evt-s2-20261217-series_correction_project_updated-499-a
+  kind: HANDOFF
+  item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
+  from_owner: stage2
+  to_owner: stage2
+  from_state: STAGE2_QUEUED
+  to_state: STAGE2_ACTIVE
+  next_owner: stage2
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91:evt-s2-20261217-series_correction_project_updated-499-a
+  status: PROJECTED
+  created_at_utc: '2026-12-17T16:05:00Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: null
+  reason: 'Stage 2 run 20261217: activate WI s2-20261216-series_correction_project_updated-499
+    (attempt 1; Stage 2 lease renewed) after mandatory PR discussion review (description,
+    commits, comments, CodeRabbit/gitar review threads, issues #576/#597, current diff vs
+    series main 08c95523). #499 head re-checked 785783d3 (OPEN, CONFLICTING). No overlapping
+    active outside-agent PR on scripts/batch_correction.py (#696 Devin touches export_comparison_sheets.py
+    only).'
 stage2_work_items:
 - work_item_id: s2-20261110-series_correction_project_updated-499
   source_item_key: abhimehro/series_correction_project_updated#499@785783d3845e57e253972ca0533a0d0557b47a91
@@ -100855,17 +100875,17 @@ stage2_work_items:
   - .agents/**
   - scripts/requirements*.txt
   repair_description: 'REBOOK of expired WI s2-20261110-series_correction_project_updated-499
-    (expired 2026-11-17) under Abhi''s direct decision, Dec 16 2026 2:42 PM CT, relayed
-    by PR Desk: recover #499 (load the committed JSON river-mile map by default) as
-    a NEW normal (non-draft) PR onto current main, with these corrections: (1) scripts/river_mile_map.json
-    is used ONLY as a fallback when neither an inline map nor a map path is set, and
-    never overrides a user''s own SENSOR_TO_RIVER config (issue #597); (2) refresh
-    RIVER_TO_SENSORS whenever the JSON map path is used; (3) malformed or unreadable
-    map files raise a clean ProcessingError; (4) the map is keyed by sensor, so --series
-    all with an inline map must not select all 32 sensors (issue #576) and must keep
-    main''s selection [26, 27]; (5) add coverage in scripts/tests/test_spreadsheet_safety.py.
-    Stage 2 ledger lease renewed by this booking. After the recovery PR opens, Stage
-    3 closes #499 (re-checking #499''s head SHA first). Stage 2 does not close #499.'
+    (expired 2026-11-17) under Abhi''s direct decision, Dec 16 2026 2:42 PM CT, relayed by
+    PR Desk: recover #499 (load the committed JSON river-mile map by default) as a NEW normal
+    (non-draft) PR onto current main, with these corrections: (1) scripts/river_mile_map.json
+    is used ONLY as a fallback when neither an inline map nor a map path is set, and never
+    overrides a user''s own SENSOR_TO_RIVER config (issue #597); (2) refresh RIVER_TO_SENSORS
+    whenever the JSON map path is used; (3) malformed or unreadable map files raise a clean
+    ProcessingError; (4) the map is keyed by sensor, so --series all with an inline map must
+    not select all 32 sensors (issue #576) and must keep main''s selection [26, 27]; (5) add
+    coverage in scripts/tests/test_spreadsheet_safety.py. Stage 2 ledger lease renewed by
+    this booking. After the recovery PR opens, Stage 3 closes #499 (re-checking #499''s head
+    SHA first). Stage 2 does not close #499.'
   required_test_command: python3 -m pytest scripts/tests -q
   expected_test_result: python3 -m pytest scripts/tests -q exits 0
   acceptance_criteria:
@@ -100873,29 +100893,33 @@ stage2_work_items:
     README.md, setup.py and scripts/tests/test_spreadsheet_safety.py.
   - 'Replacement is a new normal (non-draft) PR linking #499; #499''s branch is untouched
     by Stage 2.'
-  - scripts/river_mile_map.json is used only as a fallback when neither an inline
-    map nor a map path is set; it never overrides a user's SENSOR_TO_RIVER config
-    (issue
+  - scripts/river_mile_map.json is used only as a fallback when neither an inline map nor
+    a map path is set; it never overrides a user's SENSOR_TO_RIVER config (issue
   - RIVER_TO_SENSORS is refreshed when the JSON map path is used.
   - Malformed or unreadable map files raise a clean ProcessingError.
-  - 'The map is keyed by sensor: --series all with an inline map does not select all
-    32 sensors (issue #576); main selects [26, 27].'
+  - 'The map is keyed by sensor: --series all with an inline map does not select all 32 sensors
+    (issue #576); main selects [26, 27].'
   - Tests for the above are added in scripts/tests/test_spreadsheet_safety.py.
   - python3 -m pytest scripts/tests -q exits 0 (or matches main's baseline).
   - git diff --check exits 0.
-  - 'After the recovery PR is open, Stage 3 closes #499, re-checking #499 head SHA
-    785783d3845e57e253972ca0533a0d0557b47a91 first.'
-  - Stage 1 final readiness still requires a current-head Snyk findings comment under
-    abhimehro (or Desk/Abhi-approved alternative) before merge.
+  - 'After the recovery PR is open, Stage 3 closes #499, re-checking #499 head SHA 785783d3845e57e253972ca0533a0d0557b47a91
+    first.'
+  - Stage 1 final readiness still requires a current-head Snyk findings comment under abhimehro
+    (or Desk/Abhi-approved alternative) before merge.
   provenance_urls:
   - https://github.com/abhimehro/series_correction_project_updated/pull/499
   - https://github.com/abhimehro/series_correction_project_updated/issues/576
   - https://github.com/abhimehro/series_correction_project_updated/issues/597
   expiry_utc: '2026-12-23T17:00:00Z'
-  attempt_count: 0
+  attempt_count: 1
   current_owner: stage2
   creation_event_id: evt-s1-20261216-series_correction_project_updated-499-rebook-a
-  history: []
+  history:
+  - at_utc: '2026-12-17T16:05:00Z'
+    action: CLAIMED
+    by: stage2
+    note: Stage 2 run 20261217 claimed WI (attempt 1) and renewed the Stage 2 lease; expiry
+      unchanged 2026-12-23T17:00:00Z.
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
   source_path: bootstrap-manifest.yaml
