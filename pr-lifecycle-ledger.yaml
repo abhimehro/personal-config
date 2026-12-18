@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1890
+ledger_revision: 1942
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -50847,10 +50847,10 @@ items:
   changed_paths:
   - gh_client.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE3_RECONCILIATION
-  current_owner: stage3
-  next_owner: stage3
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
   safe_default: 'Leave #1407 OPEN. Do not merge the original or update its branch.
     Unique remainder lives in recovery PR #1473.'
   next_action: 'STAGE3_RECONCILIATION: WI s2-20261210-ctrld-sync-1407 consumed by
@@ -50868,8 +50868,9 @@ items:
   - evt-s1-20261210-ctrld-sync-1407-wi
   - evt-s2-20261210-ctrld-sync-1407-a
   - evt-s2-20261210-ctrld-sync-1407-h
-  revision: 3
-  updated_at_utc: '2026-12-10T15:57:45Z'
+  - evt-reconcile-20261218145537-30bc2efb
+  revision: 4
+  updated_at_utc: '2026-12-18T14:55:37Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
@@ -52941,10 +52942,10 @@ items:
   - src/modules/alert_recommendations.py
   - tests/test_alert_system_console.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-12
     by reconcile).'
@@ -52955,9 +52956,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-12T15:15:38Z'
+  handoffs:
+  - evt-reconcile-20261218145537-85774ff1
+  revision: 1
+  updated_at_utc: '2026-12-18T14:55:37Z'
 - key: abhimehro/email-security-pipeline#1915@5e65238d7dd26987555bf0e8528cfdc7cb1e651a
   repository: abhimehro/email-security-pipeline
   pr: 1915
@@ -56575,10 +56577,10 @@ items:
   changed_paths:
   - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'NOTE 2026-12-15: replacement for baseline Seatek#1120, which Abhi
     directed to stay open (reopened live) until #1244 is stable and merged. Merge
@@ -56593,9 +56595,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-12-15T23:54:07Z'
+  handoffs:
+  - evt-reconcile-20261218145537-f89279c8
+  revision: 1
+  updated_at_utc: '2026-12-18T14:55:37Z'
 - key: abhimehro/series_correction_project_updated#703@7373e45fe93ed8589fccd63e110fab618a7a55ff
   repository: abhimehro/series_correction_project_updated
   pr: 703
@@ -56696,10 +56699,10 @@ items:
   - gh_client.py
   - tests/test_gh_client.py
   guardrail_outcome: NOT_RUN
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1473 (Stage 2 run
     20261210; consumes WI s2-20261210-ctrld-sync-1407, recovers #1407). Validation/merge
@@ -56712,9 +56715,10 @@ items:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-12-10T15:57:45Z'
+  handoffs:
+  - evt-reconcile-20261218145537-2205b097
+  revision: 1
+  updated_at_utc: '2026-12-18T14:55:37Z'
 - key: abhimehro/personal-config#2884@fa7701fd3ff24511cb5dcaba3d6eb5b7dd3548b4
   repository: abhimehro/personal-config
   pr: 2884
@@ -57620,7 +57624,30 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .codacy.yml
+  - .codacy/codacy.config.baseline.json
+  - .codacy/codacy.config.json
+  - .cursor/hooks.json
+  - .cursor/hooks/god-mode-guard.py
+  - .gitignore
+  - .gitleaksignore
+  - .grok/god-mode/LICENSE
+  - .grok/god-mode/NOTICE
+  - .grok/god-mode/godmode.py
+  - .grok/hooks/god-mode.json
+  - .grok/memory/.gitkeep
+  - .grok/memory/checks/.gitkeep
+  - .grok/memory/decisions/.gitkeep
+  - .grok/memory/fixes/.gitkeep
+  - .grok/memory/gotchas/.gitkeep
+  - .grok/memory/lessons/.gitkeep
+  - .grok/rules/learned.md
+  - .grok/rules/memory-index.md
+  - .grok/skills/memory/SKILL.md
+  - AGENTS.md
+  - tests/test_gitleaks_allowlist.sh
+  - tests/test_god_mode_guard.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57652,7 +57679,12 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/pr_lifecycle_reconcile.py
+  - scripts/pr_lifecycle_reconcile_guards.py
+  - tests/test_pr_lifecycle_reconcile_guards.py
+  - tests/test_pr_lifecycle_reconcile_ingestion_order.py
+  - tests/test_pr_lifecycle_reconcile_security_tagging.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57690,7 +57722,19 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/code-quality.yml
+  - .github/workflows/copilot-setup-steps.yml
+  - .github/workflows/dependency-review.yml
+  - .github/workflows/gh-aw-maintenance.yml
+  - .github/workflows/jules-pr-review.yml
+  - .github/workflows/pr-recap.yml
+  - .github/workflows/pr-visual-recap.yml
+  - .github/workflows/refactoring-agent.yml
+  - .github/workflows/release-drafter.yml
+  - .github/workflows/repository-automation-daily.yml
+  - .github/workflows/repository-automation-weekly.yml
+  - .github/workflows/security-scan.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57722,7 +57766,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/.github_changelog_generator.yml
+  - WATCHDOG.yml
+  - config.yaml.example
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57754,7 +57801,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - tests/test_fix_env.py
+  - tests/test_security.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57791,7 +57840,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/repository-automation.yml
+  - .github/workflows/test.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57823,7 +57874,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - display/output.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57855,7 +57907,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - cache.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57887,7 +57940,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - display/log.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57919,7 +57973,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - sync/folders.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57951,7 +58006,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - display/stats.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57983,7 +58039,55 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .agents/skills/rp-build-cli/SKILL.md
+  - .agents/skills/rp-build-cli/agents/openai.yaml
+  - .agents/skills/rp-build/SKILL.md
+  - .agents/skills/rp-build/agents/openai.yaml
+  - .agents/skills/rp-investigate-cli/SKILL.md
+  - .agents/skills/rp-investigate-cli/agents/openai.yaml
+  - .agents/skills/rp-investigate/SKILL.md
+  - .agents/skills/rp-investigate/agents/openai.yaml
+  - .agents/skills/rp-oracle-export-cli/SKILL.md
+  - .agents/skills/rp-oracle-export-cli/agents/openai.yaml
+  - .agents/skills/rp-oracle-export/SKILL.md
+  - .agents/skills/rp-oracle-export/agents/openai.yaml
+  - .agents/skills/rp-refactor-cli/SKILL.md
+  - .agents/skills/rp-refactor-cli/agents/openai.yaml
+  - .agents/skills/rp-refactor/SKILL.md
+  - .agents/skills/rp-refactor/agents/openai.yaml
+  - .agents/skills/rp-reminder-cli/SKILL.md
+  - .agents/skills/rp-reminder-cli/agents/openai.yaml
+  - .agents/skills/rp-reminder/SKILL.md
+  - .agents/skills/rp-reminder/agents/openai.yaml
+  - .agents/skills/rp-review-cli/SKILL.md
+  - .agents/skills/rp-review-cli/agents/openai.yaml
+  - .agents/skills/rp-review/SKILL.md
+  - .agents/skills/rp-review/agents/openai.yaml
+  - .claude/skills/rp-build-cli/SKILL.md
+  - .claude/skills/rp-build-cli/agents/openai.yaml
+  - .claude/skills/rp-build/SKILL.md
+  - .claude/skills/rp-build/agents/openai.yaml
+  - .claude/skills/rp-investigate-cli/SKILL.md
+  - .claude/skills/rp-investigate-cli/agents/openai.yaml
+  - .claude/skills/rp-investigate/SKILL.md
+  - .claude/skills/rp-investigate/agents/openai.yaml
+  - .claude/skills/rp-oracle-export-cli/SKILL.md
+  - .claude/skills/rp-oracle-export-cli/agents/openai.yaml
+  - .claude/skills/rp-oracle-export/SKILL.md
+  - .claude/skills/rp-oracle-export/agents/openai.yaml
+  - .claude/skills/rp-refactor-cli/SKILL.md
+  - .claude/skills/rp-refactor-cli/agents/openai.yaml
+  - .claude/skills/rp-refactor/SKILL.md
+  - .claude/skills/rp-refactor/agents/openai.yaml
+  - .claude/skills/rp-reminder-cli/SKILL.md
+  - .claude/skills/rp-reminder-cli/agents/openai.yaml
+  - .claude/skills/rp-reminder/SKILL.md
+  - .claude/skills/rp-reminder/agents/openai.yaml
+  - .claude/skills/rp-review-cli/SKILL.md
+  - .claude/skills/rp-review-cli/agents/openai.yaml
+  - .claude/skills/rp-review/SKILL.md
+  - .claude/skills/rp-review/agents/openai.yaml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58015,7 +58119,40 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .codacy.yml
+  - conftest.py
+  - main.py
+  - test_main.py
+  - tests/test_api_tracking.py
+  - tests/test_batch_400_recovery.py
+  - tests/test_benchmarks.py
+  - tests/test_bootstrapping.py
+  - tests/test_cache_optimization.py
+  - tests/test_clean_env_kv.py
+  - tests/test_content_type.py
+  - tests/test_csv_injection.py
+  - tests/test_dataclasses.py
+  - tests/test_disk_cache.py
+  - tests/test_exception_logging.py
+  - tests/test_folder_id_validation.py
+  - tests/test_folder_validation.py
+  - tests/test_gh_client_ssrf.py
+  - tests/test_hostname_validation.py
+  - tests/test_json_logging.py
+  - tests/test_log_sanitization.py
+  - tests/test_parallel_deletion.py
+  - tests/test_performance_regression.py
+  - tests/test_plan_details.py
+  - tests/test_push_rules_perf.py
+  - tests/test_rate_limit.py
+  - tests/test_retry_jitter.py
+  - tests/test_security_hardening.py
+  - tests/test_security_limits.py
+  - tests/test_ssrf.py
+  - tests/test_ssrf_protection.py
+  - tests/test_status_hints.py
+  - tests/test_ux.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58047,7 +58184,39 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .codacy.yml
+  - conftest.py
+  - main.py
+  - test_main.py
+  - tests/test_api_tracking.py
+  - tests/test_benchmarks.py
+  - tests/test_bootstrapping.py
+  - tests/test_cache_optimization.py
+  - tests/test_clean_env_kv.py
+  - tests/test_content_type.py
+  - tests/test_csv_injection.py
+  - tests/test_dataclasses.py
+  - tests/test_disk_cache.py
+  - tests/test_exception_logging.py
+  - tests/test_folder_id_validation.py
+  - tests/test_folder_validation.py
+  - tests/test_gh_client_ssrf.py
+  - tests/test_hostname_validation.py
+  - tests/test_json_logging.py
+  - tests/test_log_sanitization.py
+  - tests/test_parallel_deletion.py
+  - tests/test_performance_regression.py
+  - tests/test_plan_details.py
+  - tests/test_push_rules_perf.py
+  - tests/test_rate_limit.py
+  - tests/test_retry_jitter.py
+  - tests/test_security_hardening.py
+  - tests/test_security_limits.py
+  - tests/test_ssrf.py
+  - tests/test_ssrf_protection.py
+  - tests/test_status_hints.py
+  - tests/test_ux.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58079,7 +58248,11 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - api_client.py
+  - config.py
+  - sync/batches.py
+  - validation.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58111,7 +58284,12 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/repository-automation.md
+  - .github/repository-automation.yml
+  - .github/workflows/repository-automation-daily.yml
+  - .github/workflows/repository-automation-weekly.yml
+  - tests/test_repository_automation_status.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58147,7 +58325,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/pr-visual-recap.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58183,7 +58362,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58219,7 +58399,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/agentics-maintenance.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58255,7 +58436,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Series_27/Analysis/requirements.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58287,7 +58469,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Series_27/Analysis/outlier_analysis_series27.py
+  - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58323,7 +58507,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - AGENTS.md
+  - README.md
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58359,7 +58545,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Series_27/Analysis/requirements.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58395,7 +58582,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Series_27/Analysis/outlier_analysis_series27.py
+  - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58427,7 +58616,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Series_27/Analysis/outlier_analysis_series27.py
+  - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58459,7 +58650,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - tests/testthat/test-execute_tasks_parallel.R
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58495,7 +58687,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/r-testthat.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58531,7 +58724,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/refactoring-agent.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58567,7 +58761,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58603,7 +58798,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/release-drafter.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58639,7 +58835,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58675,7 +58872,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - poetry.lock
+  - pyproject.toml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58711,7 +58910,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - poetry.lock
+  - pyproject.toml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58747,7 +58948,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/dependency-review.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58779,7 +58981,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - src/hydrograph_seatek_analysis/data/validator.py
+  - tests/test_validate_data_cli.py
+  - tests/test_validator.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58811,7 +59016,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - README.md
+  - src/hydrograph_seatek_analysis/data/processor.py
+  - tests/test_data_processor.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58847,7 +59055,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - AGENTS.md
+  - docs/technical/installation.md
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58883,7 +59093,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - src/hydrograph_seatek_analysis/core/config.py
+  - tests/test_config.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58919,7 +59131,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/release-drafter.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58955,7 +59168,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/requirements.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -58991,7 +59205,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/dependency-review.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59027,7 +59242,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59059,7 +59275,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/export_comparison_sheets.py
+  - scripts/tests/test_export_comparison_sheets.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59095,7 +59313,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/requirements.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59131,7 +59350,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/requirements-dev.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59167,7 +59387,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - scripts/requirements-dev.txt
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59199,7 +59420,16 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .causari/HEAD
+  - .causari/config.toml
+  - .github/workflows/ci-integration-products.yml
+  - .github/workflows/ci-main.yml
+  - .github/workflows/ci-recovery.yml
+  - .github/workflows/ci.yml
+  - .github/workflows/xcode-workspace.yml
+  - .sonar-config.json
+  - Scripts/test_modularization_tooling.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -59231,7 +59461,264 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - Scripts/core_module_purity_guardrails.py
+  - Scripts/modularization/modules.json
+  - Scripts/modularization_metrics.py
+  - Scripts/modularization_modules.py
+  - Scripts/test_core_module_purity_guardrails.py
+  - Scripts/test_modularization_metrics.py
+  - Scripts/test_modularization_tooling.py
+  - Sources/RepoPrompt/App/AgentHostMCPComposition.swift
+  - Sources/RepoPrompt/App/AgentRunHostAdmission.swift
+  - Sources/RepoPrompt/App/AgentRunHostRead.swift
+  - Sources/RepoPrompt/App/Changelog.swift
+  - Sources/RepoPrompt/App/RepoPromptApp.swift
+  - Sources/RepoPrompt/App/Views/ContentRootShellView.swift
+  - Sources/RepoPrompt/App/Views/ContentView.swift
+  - Sources/RepoPrompt/App/WindowState+WindowAndTitlebar.swift
+  - Sources/RepoPrompt/App/WindowStateManager.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentSessionHydrationRuntime.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentSessionRuntimeHost.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentSessionRuntimeStore+AppServices.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentSessionStreamRuntime.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentTabSession+AppAdapters.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/AgentWorkflowStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/Claude/ClaudeAgentModeCoordinator.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/Codex/CodexAgentModeCoordinator+FallbackQueue.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/Codex/CodexAgentModeCoordinator+MessageDispatch.swift
+  - Sources/RepoPrompt/Features/AgentMode/Runtime/Codex/CodexAgentModeCoordinator+WatchdogAndTeardown.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+AutoWorkflow.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+MCPControlPlane.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+PreparedTurnAndSteering.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+RunInteractionUI.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+TranscriptPresentation.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel+TurnSubmission.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentModeViewModel.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/AgentWorkspaceRootsSidebarStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentComposerUIStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentContextDrawerUIStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentModeUIFacades.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentRunInteractionUIStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentRunningSessionTranscriptStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentRuntimeMetricsUIStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/ViewModels/UI/AgentStatusPillsUIStore.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentAttachmentsStrip.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentComposerActions.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentComposerView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentHandoffPopover.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentInputBar.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentMessageBubble.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentMessageBubbleSupport.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModeChatDetailView+ScrollEngineAndRestore.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModeChatDetailView+TelemetryAndEmptyState.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModeChatDetailView+TranscriptRendering.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModeDetailWithSidebarView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModeView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentModelsPopoverView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentPermissionsPopoverView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/AgentTranscriptRow.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentContextIndicator.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentContextPill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentExecutionLocationPill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentMonitorPill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentNavigationHUDView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentOraclePill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentPendingCardFocus.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentPendingComposerSubmissionView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentSessionRows.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentSessionsSidebarView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentSidebarGroupSections.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentSidebarPopoverLinkRow.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentStatusInlinePills.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentStatusPillsRow.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentTogglePills.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentUsageLimitsPill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentWorkflowPill.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentWorkflowsPopoverView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/AgentWorkspaceRootsSectionView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/DelegationApprovalCards.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Components/GitContextBranchSwitchCapsule.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextControlDrawerView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextDrawerFilesTab.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextDrawerPromptTab.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextFileBrowseView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextSelectedFileCard.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextSelectedFilesContent.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ContextDrawer/AgentContextStoredPromptManagement.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/RuntimeSidebar/AgentRuntimeExportCard.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Titlebar/AgentChatTitleClusterView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ToolCards/ToolResultMarkdownContent.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/ToolCards/UnifiedDiffView.swift
+  - Sources/RepoPrompt/Features/AgentMode/Views/Transcript/AgentRunningSessionTranscriptView.swift
+  - Sources/RepoPrompt/Features/Chat/ViewModels/Oracle/OracleViewModel+MessagingAndCancellation.swift
+  - Sources/RepoPrompt/Features/Chat/ViewModels/Oracle/OracleViewModel+SessionsAndPersistence.swift
+  - Sources/RepoPrompt/Features/Chat/ViewModels/Oracle/OracleViewModel.swift
+  - Sources/RepoPrompt/Features/Chat/Views/Bubbles.swift
+  - Sources/RepoPrompt/Features/Chat/Views/ChatMessagesView.swift
+  - Sources/RepoPrompt/Features/CommandCenter/CommandCenterComposerModel.swift
+  - Sources/RepoPrompt/Features/CommandCenter/CommandCenterConversationModel.swift
+  - Sources/RepoPrompt/Features/CommandCenter/CommandCenterProjectPicker.swift
+  - Sources/RepoPrompt/Features/CommandCenter/CommandCenterReadModel.swift
+  - Sources/RepoPrompt/Features/CommandCenter/CommandCenterRootView.swift
+  - Sources/RepoPrompt/Features/ContextBuilder/Views/ContextBuilderPromptsOverlay.swift
+  - Sources/RepoPrompt/Features/ContextBuilder/Views/ContextBuilderSettingsView.swift
+  - Sources/RepoPrompt/Features/Prompt/ViewModels/PromptViewModel+ComposeTabs.swift
+  - Sources/RepoPrompt/Features/Prompt/ViewModels/PromptViewModel.swift
+  - Sources/RepoPrompt/Features/Prompt/Views/Components/SelectedFilesGrid.swift
+  - Sources/RepoPrompt/Features/Settings/Models/GlobalSettingsManager.swift
+  - Sources/RepoPrompt/Features/Settings/Views/AIModelDropDown.swift
+  - Sources/RepoPrompt/Features/Settings/Views/APISettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/AgentModeGeneralSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/ChatPresetsSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/Components/SettingsChatPresetPickerPopover.swift
+  - Sources/RepoPrompt/Features/Settings/Views/CopyPresetsSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/MCPSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/MCPToolsSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/ModelOverrideSettings.swift
+  - Sources/RepoPrompt/Features/Settings/Views/ModelOverrideSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/ModelPresetsSheet.swift
+  - Sources/RepoPrompt/Features/Settings/Views/PermissionsSettingsView.swift
+  - Sources/RepoPrompt/Features/Settings/Views/PromptOrderingSettingsMenu.swift
+  - Sources/RepoPrompt/Features/WorkspaceFiles/ViewModels/FileViewModel.swift
+  - Sources/RepoPrompt/Features/WorkspaceFiles/ViewModels/WorkspaceFilesViewModel+CacheAndIgnore.swift
+  - Sources/RepoPrompt/Features/WorkspaceFiles/ViewModels/WorkspaceFilesViewModel+PathUtilitiesAndCodemap.swift
+  - Sources/RepoPrompt/Features/WorkspaceFiles/ViewModels/WorkspaceFilesViewModel+RootAliasesAndTesting.swift
+  - Sources/RepoPrompt/Features/WorkspaceFiles/ViewModels/WorkspaceFilesViewModel.swift
+  - Sources/RepoPrompt/Features/Workspaces/ViewModels/WorkspaceManagerViewModel+ActivationAndTracing.swift
+  - Sources/RepoPrompt/Features/Workspaces/ViewModels/WorkspaceManagerViewModel+CatalogReconciliation.swift
+  - Sources/RepoPrompt/Features/Workspaces/ViewModels/WorkspaceManagerViewModel+IndexAndCreation.swift
+  - Sources/RepoPrompt/Features/Workspaces/ViewModels/WorkspaceManagerViewModel.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/ManagePresetsView.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/ManageWorkspacesView.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/OptimizedPresetRow.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/OptimizedWorkspaceRow.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/PresetCreationSheet.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/PresetPickerView.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/WorkspaceLandingView.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/WorkspacePickerMenu.swift
+  - Sources/RepoPrompt/Features/Workspaces/Views/WorkspaceSetupView.swift
+  - Sources/RepoPrompt/Features/Workspaces/WorkspaceDocumentPreparation.swift
+  - Sources/RepoPrompt/Infrastructure/AI/AIMessage.swift
+  - Sources/RepoPrompt/Infrastructure/AI/AIModel.swift
+  - Sources/RepoPrompt/Infrastructure/AI/AIQueriesService.swift
+  - Sources/RepoPrompt/Infrastructure/AI/Providers/Codex/AppServer/CodexNativeSessionControllerTypes.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentManageMCPToolService.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentRunMCPToolService+SnapshotAndParsing.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentRunMCPToolService+WaitControlAndSteer.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentRunMCPToolService.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentSessionLinkMCPToolService.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/Agent/AgentWorkflowReference.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/AppShared/MCPHostRouteResources.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/AppShared/MCPToolExecutionRuntime+Invocation.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/AppShared/MCPToolExecutionRuntime.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+DebugRoutingSupport.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+DebugTestHooks.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+HandlerRegistration.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+PendingPolicyAndCatalog.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+RunCatalogAndOverseer.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+RunRoutingAndCleanup.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ServerNetworkManager+ToolCallHandler.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ToolAvailabilityStore.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ViewModels/MCPServerViewModel+ControlAndDashboard.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ViewModels/MCPServerViewModel+TokenStats.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/ViewModels/MCPServerViewModel.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/WindowRoutingService+ToolRegistration.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/WindowRoutingService.swift
+  - Sources/RepoPrompt/Infrastructure/MCP/WorkspaceApproval/WorkspaceApprovalManager.swift
+  - Sources/RepoPrompt/Infrastructure/Remote/RemoteAgentControlServices.swift
+  - Sources/RepoPrompt/Infrastructure/Remote/RemoteControlServices.swift
+  - Sources/RepoPrompt/Infrastructure/UI/Agent/ACPModelParameterPinChip.swift
+  - Sources/RepoPrompt/Infrastructure/UI/Components/MCPServerToggleView.swift
+  - Sources/RepoPrompt/Infrastructure/UI/TextField/AttributedTextKitView.swift
+  - Sources/RepoPrompt/Infrastructure/UI/TextField/ResizableTextField.swift
+  - Sources/RepoPromptAgentProviderContracts/NativeAgentRuntimeContracts.swift
+  - Sources/RepoPromptAgentRuntime/ACP/ACPToolCorrelationState.swift
+  - Sources/RepoPromptAgentRuntime/Codex/CodexSteerAckTracker.swift
+  - Sources/RepoPromptAgentRuntime/Codex/CodexTurnPrimitives.swift
+  - Sources/RepoPromptAgentRuntime/Delegation/BatchConfirmationCoordinator.swift
+  - Sources/RepoPromptAgentRuntime/Execution/AgentRunStartOutcome.swift
+  - Sources/RepoPromptAgentRuntime/Execution/AgentSessionHostDrainRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Execution/AgentSessionRunContinuationRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Models/AgentTranscriptModels.swift
+  - Sources/RepoPromptAgentRuntime/Oracle/OracleBackgroundInvocationRegistry.swift
+  - Sources/RepoPromptAgentRuntime/Primitives/AgentSessionSaveQueue.swift
+  - Sources/RepoPromptAgentRuntime/Primitives/PerKeyTaskStore.swift
+  - Sources/RepoPromptAgentRuntime/Routing/Profiles/RoutingProfileStore.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSession.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionObservationRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionPayloadBuilder.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionPayloadWriter.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionPersistenceRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionRuntimeStore+Settlement.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionRuntimeStore.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionSaveRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentSessionTranscriptRefreshRuntime.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSession+ContextUsage.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSession+RestorationAndCreation.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSession+RunAttempts.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSession+TranscriptAndTools.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSession.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSessionComposerState.swift
+  - Sources/RepoPromptAgentRuntime/Session/AgentTabSessionUIState.swift
+  - Sources/RepoPromptAgentRuntime/SessionLinks/AgentRunQuietLedger.swift
+  - Sources/RepoPromptAgentRuntime/SessionLinks/AgentSessionLinkManagedSteer.swift
+  - Sources/RepoPromptAgentRuntime/SessionLinks/AgentSessionLinkStopTransaction.swift
+  - Sources/RepoPromptDesignSystem/Components/CodeBlockView.swift
+  - Sources/RepoPromptDesignSystem/Components/CollapsibleUserMessage.swift
+  - Sources/RepoPromptDesignSystem/Components/DualClickPopoverButton.swift
+  - Sources/RepoPromptDesignSystem/Components/MessageTimestampEnvironment.swift
+  - Sources/RepoPromptDesignSystem/Components/ScrollableCodeTextView.swift
+  - Sources/RepoPromptDesignSystem/Composer/ComposerChrome.swift
+  - Sources/RepoPromptDesignSystem/Markdown/CodeHighlightCache.swift
+  - Sources/RepoPromptDesignSystem/Markdown/CodeHighlighter.swift
+  - Sources/RepoPromptDesignSystem/Markdown/EnhancedMarkdownView.swift
+  - Sources/RepoPromptDesignSystem/Markdown/MarkdownTextView.swift
+  - Sources/RepoPromptDesignSystem/TextField/ConstrainedTextKitVIew.swift
+  - Sources/RepoPromptDesignSystem/TextField/TextKitView.swift
+  - Sources/RepoPromptSettingsCore/GlobalSettingsStore.swift
+  - Sources/RepoPromptWorkspaceContext/WorkspaceReadableFileService.swift
+  - Tests/RepoPromptAgentRuntimeTests/Delegation/BatchConfirmationCoordinatorTests.swift
+  - Tests/RepoPromptAgentRuntimeTests/Execution/AgentSessionRuntimeStoreAndDrainTests.swift
+  - Tests/RepoPromptAgentRuntimeTests/OffMainRuntimePrimitivesTests.swift
+  - Tests/RepoPromptAgentRuntimeTests/Session/AgentSessionSaveRuntimeTests.swift
+  - Tests/RepoPromptDesignSystemTests/CodeHighlighterBackgroundSafetyTests.swift
+  - Tests/RepoPromptDesignSystemTests/MarkdownFontEnvironmentTests.swift
+  - Tests/RepoPromptDesignSystemTests/MessageTimestampFormatterTests.swift
+  - Tests/RepoPromptSettingsCoreTests/DeferredAgentModelsProfileSaveTests.swift
+  - Tests/RepoPromptSettingsCoreTests/SettingsCoreContractTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentComposerSubmissionAttemptTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentContextDrawerUIStoreTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentNavigationHUDTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentOraclePillRoutingTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentRuntimeSidebarViewModelTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentSessionPersistenceRuntimeTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentSessionProviderEffectsRuntimeTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentSessionRuntimeStoreTests.swift
+  - Tests/RepoPromptTests/AgentMode/AgentSidebarProjectionAndRenderingTests.swift
+  - Tests/RepoPromptTests/AgentMode/Codex/CodexResumeWedgeCommitTests.swift
+  - Tests/RepoPromptTests/AgentMode/SessionLinks/AgentSessionLinkHandoffInheritanceTests.swift
+  - Tests/RepoPromptTests/AgentMode/SessionLinks/AgentSessionLinkPromptAdapterTests.swift
+  - Tests/RepoPromptTests/AgentMode/SessionLinks/AgentSessionLinkSteerTransactionLiveTests.swift
+  - Tests/RepoPromptTests/AgentMode/SessionLinks/AgentSidebarOversightMenuModelsTests.swift
+  - Tests/RepoPromptTests/AgentMode/ToolCards/AgentRepromptPresentationTests.swift
+  - Tests/RepoPromptTests/AgentMode/Transcript/AgentTranscriptTailInvalidationDiagnostics.swift
+  - Tests/RepoPromptTests/App/AgentChatTitlebarSafetyTests.swift
+  - Tests/RepoPromptTests/App/DockMenuTests.swift
+  - Tests/RepoPromptTests/App/NewWindowInitialSelectionTests.swift
+  - Tests/RepoPromptTests/Chat/MessageBubbleActionPolicyTests.swift
+  - Tests/RepoPromptTests/Chat/OracleCancellationAuthorityTests.swift
+  - Tests/RepoPromptTests/Chat/OracleGroupCancellationAdapterTests.swift
+  - Tests/RepoPromptTests/Chat/OracleStreamCoalescerTests.swift
+  - Tests/RepoPromptTests/ContextBuilder/ContextBuilderSelectionTransactionTests.swift
+  - Tests/RepoPromptTests/Infrastructure/MainThreadOffloadSliceTests.swift
+  - Tests/RepoPromptTests/MCP/AgentRunMCPToolServiceStartDefaultTests.swift
+  - Tests/RepoPromptTests/MCP/Control/BindContextFileAuthorityTests.swift
+  - Tests/RepoPromptTests/MessageTimestampFormatterTests.swift
+  - Tests/RepoPromptTests/WorkspaceContext/WorkspaceReadSelectionMirrorTests.swift
+  - Tests/RepoPromptWorkspaceContextTests/WorkspaceContext/Search/StoreBackedWorkspaceSearchTests.swift
+  - docs/migrations/build-modularization/core-purity-ratchets.json
+  - docs/migrations/build-modularization/ratchets.json
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -103161,6 +103648,83 @@ events:
   idempotency_key: abhimehro/ctrld-sync#1503@28e26ed968304a86aafc5eba3e58a99aa0a754f8:evt-reconcile-20261218144524-0973cb06
   status: PROJECTED
   created_at_utc: '2026-12-18T14:45:24Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261218145537-30bc2efb
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5
+  from_owner: stage3
+  to_owner: none
+  from_state: STAGE3_RECONCILIATION
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  parent_event_id: null
+  expected_item_revision: 3
+  resulting_item_revision: 4
+  idempotency_key: abhimehro/ctrld-sync#1407@b2dbd9f03bdfe8c3c9d8a9b11805fb5bbdca60b5:evt-reconcile-20261218145537-30bc2efb
+  status: PROJECTED
+  created_at_utc: '2026-12-18T14:55:37Z'
+  acknowledged_at_utc: null
+  reason: live PR state=CLOSED without disposition label; closed outside lifecycle
+    → CLOSED_NOOP
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261218145537-85774ff1
+  kind: TERMINAL
+  item_key: abhimehro/email-security-pipeline#1913@11b947d7d5821b6393edc5280a154e3375c873c8
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/email-security-pipeline#1913@11b947d7d5821b6393edc5280a154e3375c873c8:evt-reconcile-20261218145537-85774ff1
+  status: PROJECTED
+  created_at_utc: '2026-12-18T14:55:37Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261218145537-f89279c8
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1244@45df8f2c04f855705ff96433e13732be5d09ad30
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Seatek_Analysis#1244@45df8f2c04f855705ff96433e13732be5d09ad30:evt-reconcile-20261218145537-f89279c8
+  status: PROJECTED
+  created_at_utc: '2026-12-18T14:55:37Z'
+  acknowledged_at_utc: null
+  reason: live PR state=MERGED mergedBy=abhimehro
+  successful: null
+  policy_revision: null
+- event_id: evt-reconcile-20261218145537-2205b097
+  kind: TERMINAL
+  item_key: abhimehro/ctrld-sync#1473@1fe1e04601532dc635592007da2a45035ec37dac
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/ctrld-sync#1473@1fe1e04601532dc635592007da2a45035ec37dac:evt-reconcile-20261218145537-2205b097
+  status: PROJECTED
+  created_at_utc: '2026-12-18T14:55:37Z'
   acknowledged_at_utc: null
   reason: live PR state=MERGED mergedBy=abhimehro
   successful: null
