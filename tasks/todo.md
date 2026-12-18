@@ -1,3 +1,19 @@
+# Issue #843 — Docker and dependency reproducibility
+
+- [x] Keep the npm lockfile and verify a clean install and moderate-level audit.
+- [x] Pin the official Ubuntu multi-platform index and align Compose tags.
+- [x] Install pinned Python dependencies in Docker and GitHub Actions without
+      modifying Ubuntu's system Python.
+- [x] Verify Compose overrides, workflow syntax, and Python dependency pins.
+- [x] Confirm `docker build --check` for both Dockerfiles in CI.
+- [x] Enforce wheel-only CI installs and hash-check the Linux test dependency lock.
+- [x] Add a CI build and runtime smoke test for the container virtual environment.
+- [x] Require wheels for Docker Python installs and verify availability on amd64
+      and arm64.
+- [x] Compare the shared requirements and CI wheel lock before CI installs.
+- [ ] Upgrade Safety once it supports `filelock>=4`; select and pin a patched
+      Filelock release after checking current advisories.
+
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
