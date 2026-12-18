@@ -14,6 +14,8 @@ link ownership and target state before use, and verify exact-path creation.
   without removing a competing entry (AO re-review).
 - [x] Restore verifier failure aggregation and preserve ownership diagnostics
   during Zsh sync; cover both cases with regression tests (PR #2896 review).
+- [x] Stage Zsh imports privately and revalidate the source before publishing
+  in both copy modes; test a source swap before the copy starts.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # #842 — GitHub Actions supply-chain hardening

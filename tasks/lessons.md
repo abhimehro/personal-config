@@ -17,6 +17,11 @@ identity so rollback can remove that link without deleting a competing entry.
 and skip content checks after a failed link check. On recheck, separate lookup
 failure from comparison so ownership errors are not mislabeled as target drift.
 
+**Import:** Never copy an unverified source directly over a tracked startup
+file. Stage privately, recheck both leaf and referent identity, and compare the
+staged bytes before publishing in either copy mode. Test a swap before the
+copy, including one undone before revalidation.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

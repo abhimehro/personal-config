@@ -137,6 +137,7 @@ cache/
 # Temporary files
 *.tmp
 *.temp
+/configs/.zshrc.stage.*
 *.swp
 *.swo
 *~

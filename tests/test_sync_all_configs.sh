@@ -210,40 +210,80 @@ expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zs
 mv "$REPO_ROOT/configs/.zshrc" "$test_dir/zshrc"
 expect_failure 'Local .zshrc is missing or unreadable' "$zsh_sync"
 
-# Inject a link replacement after the import but before Zsh's recheck. An
-# owned target change and a foreign owner must produce different diagnostics.
-export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET
+# Swap the source link before cp reads it. Neither import mode may publish
+# the replacement, and target changes and ownership errors remain distinct.
+export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET ZSH_SWAP_BACK
 REAL_CP="$(command -v cp)"
 OWNER_TEST_MARKER="$test_dir/zsh-link-replaced"
 CHANGED_ZSH_TARGET="$test_dir/other-zshrc"
-touch "$CHANGED_ZSH_TARGET"
+ZSH_SWAP_BACK=0
+printf 'export EDITOR=nano\n' >"$CHANGED_ZSH_TARGET"
+printf 'export EDITOR=ed\n' >"$test_dir/repo-zshrc-before"
+cp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
 cat >"$mock_bin/cp" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-"$REAL_CP" "$@"
 if [[ $1 == -L && $2 == "$HOME/.zshrc" ]]; then
-	unlink "$2"
+	if [[ $ZSH_SWAP_BACK == 1 ]]; then
+		mv "$2" "$2.saved-test"
+	else
+		unlink "$2"
+	fi
 	ln -s "$CHANGED_ZSH_TARGET" "$2"
 	touch "$OWNER_TEST_MARKER"
+	"$REAL_CP" "$@"
+	if [[ $ZSH_SWAP_BACK == 1 ]]; then
+		unlink "$2"
+		mv "$2.saved-test" "$2"
+	fi
+	exit
 fi
+exec "$REAL_CP" "$@"
 STUB
 chmod +x "$mock_bin/cp"
-for OWNER_TEST_LINK in '' "$HOME/.zshrc"; do
+
+check_zsh_import_rejected() {
+	local expected_message="$1"
+	shift
 	unlink "$HOME/.zshrc"
 	ln -s "$test_dir/zshrc" "$HOME/.zshrc"
 	if [[ -e $OWNER_TEST_MARKER ]]; then
 		unlink "$OWNER_TEST_MARKER"
 	fi
-	if [[ -n $OWNER_TEST_LINK ]]; then
-		expect_failure 'Cannot verify symlink ownership' env PATH="$mock_bin:$PATH" "$zsh_sync"
-		if grep -Fq 'Local .zshrc symlink changed during sync' "$out"; then
-			echo 'Zsh sync misreported an ownership failure as a target change' >&2
-			exit 1
-		fi
-	else
-		expect_failure 'Local .zshrc symlink changed during sync' env PATH="$mock_bin:$PATH" "$zsh_sync"
+	expect_failure "$expected_message" env PATH="$mock_bin:$PATH" "$zsh_sync" "$@"
+	if [[ -n $OWNER_TEST_LINK ]] && grep -Fq 'Local .zshrc symlink changed during sync' "$out"; then
+		echo 'Zsh sync misreported an ownership failure as a target change' >&2
+		exit 1
 	fi
-	[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
-done
+	if ! cmp -s "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"; then
+		echo 'Zsh sync published the swapped source before verification' >&2
+		exit 1
+	fi
+	if [[ $ZSH_SWAP_BACK == 1 ]]; then
+		[[ $(readlink "$HOME/.zshrc") == "$test_dir/zshrc" ]]
+	else
+		[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
+	fi
+	[[ -z $(find "$REPO_ROOT/configs" -maxdepth 1 -name '.zshrc.stage.*' -print) ]]
+}
+
+OWNER_TEST_LINK=''
+check_zsh_import_rejected 'Local .zshrc symlink changed during sync'
+check_zsh_import_rejected 'Local .zshrc symlink changed during sync' --no-symlink
+OWNER_TEST_LINK="$HOME/.zshrc"
+check_zsh_import_rejected 'Cannot verify symlink ownership'
+check_zsh_import_rejected 'Cannot verify symlink ownership' --no-symlink
+
+"$zsh_sync" --no-symlink >"$out"
+cmp "$CHANGED_ZSH_TARGET" "$REPO_ROOT/configs/.zshrc"
+[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
+
+# Even if the original symlink inode and target are put back before the
+# recheck, the staged bytes from the transient target must not be published.
+cp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
+OWNER_TEST_LINK=''
+ZSH_SWAP_BACK=1
+check_zsh_import_rejected 'Local .zshrc contents changed during sync'
+check_zsh_import_rejected 'Local .zshrc contents changed during sync' --no-symlink
 
 echo 'Config sync regression tests passed.'
