@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1874
+ledger_revision: 1878
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -56889,7 +56889,128 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .agents/skills/developing-genkit-python/references/dev-workflow.md
+  - .agents/skills/xcode-project-setup/SKILL.md
+  - .cursor/hooks.json
+  - .cursor/settings.json
+  - .github/workflows/personal-paths.yml
+  - .gitignore
+  - .gitleaksignore
+  - .jules/sentinel.md
+  - .nori-config.json
+  - .nori-config.json.example
+  - .trunk/trunk.yaml
+  - README.md
+  - archive/mole-distribution/README.md
+  - configs/.bashrc
+  - configs/.config/fish/config.fish
+  - configs/.config/mole/README.md
+  - configs/.config/mole/lib/core/app_protection.sh
+  - configs/.config/mole/whitelist
+  - configs/.gitconfig
+  - configs/.vscode-R/init.R
+  - configs/.zprofile
+  - configs/.zshrc
+  - configs/.zshrc.enhancements.md
+  - configs/antigravity/hooks.json
+  - configs/bin/agent-shell-selftest
+  - configs/cleanmymac/ignore-paths.txt
+  - configs/ssh/config
+  - controld-system/controld.env.example
+  - docs/OP_AGENT_SHELL_UNBLOCK.md
+  - docs/SETUP.md
+  - docs/destructive-automation-safety.md
+  - docs/pr-recap-operator-runbook.md
+  - launch-agents/archived/com.personal.ctrld-network-watch.plist
+  - launch-agents/com.speedybee.appstoreagent-watchdog.plist
+  - launch-agents/com.speedybee.arcade-burst-monitor.plist
+  - launch-agents/com.speedybee.morningbrief.plist
+  - launch-agents/com.speedybee.repo-health.general.plist
+  - launch-agents/com.speedybee.repo-health.research.plist
+  - launch-agents/com.speedybee.report-daemons-watchdog.plist
+  - launch-agents/com.speedybee.secops.phase1.plist
+  - launch-agents/com.speedybee.secops.phase2.plist
+  - launch-agents/com.speedybee.secops.phase3.plist
+  - launch-agents/com.speedybee.sync-launchagents.plist
+  - launch-agents/com.speedybee.vibe-rotate.plist
+  - macos/README.md
+  - macos/com.abhimehrotra.protondrive-backup.plist
+  - maintenance/FIXES_2025-10-19.md
+  - maintenance/README.md
+  - maintenance/UPDATES_JANUARY_2026.md
+  - maintenance/bin/archive/onedrive_monitor.sh
+  - maintenance/bin/brew_maintenance.sh
+  - maintenance/bin/deep_cleaner.sh
+  - maintenance/bin/editor_cleanup.sh
+  - maintenance/bin/google_drive_backup.sh
+  - maintenance/bin/google_drive_monitor.sh
+  - maintenance/bin/health_check.sh
+  - maintenance/bin/node_maintenance.sh
+  - maintenance/bin/quick_cleanup.sh
+  - maintenance/bin/service_monitor.sh
+  - maintenance/bin/service_optimizer.sh
+  - maintenance/bin/system_cleanup.sh
+  - maintenance/bin/system_metrics.sh
+  - maintenance/bin/trunk_upgrade_guarded.sh
+  - maintenance/conf/config.env
+  - maintenance/install.sh
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.brew.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.healthcheck.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.protondrivebackup.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.screencapture-nag-remover.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.servicemonitor.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.systemcleanup.plist
+  - maintenance/launchd/archive/com.abhimehrotra.maintenance.systemstats-purge.plist
+  - maintenance/launchd/archive/com.user.maintenance.weekly.plist
+  - maintenance/launchd/com.abhimehrotra.maint.brew.plist
+  - maintenance/launchd/com.abhimehrotra.maint.gitnexus-autosync.plist
+  - maintenance/launchd/com.abhimehrotra.maint.googledrivebackup.full.plist
+  - maintenance/launchd/com.abhimehrotra.maint.googledrivebackup.light.plist
+  - maintenance/launchd/com.abhimehrotra.maint.healthcheck.plist
+  - maintenance/launchd/com.abhimehrotra.maint.monthly.plist
+  - maintenance/launchd/com.abhimehrotra.maint.screencapture-nag-remover.plist
+  - maintenance/launchd/com.abhimehrotra.maint.servicemonitor.plist
+  - maintenance/launchd/com.abhimehrotra.maint.systemcleanup.plist
+  - maintenance/launchd/com.abhimehrotra.maint.trunk-upgrade.plist
+  - maintenance/launchd/com.abhimehrotra.maint.weekly.plist
+  - media-streaming/archive/launchd/com.speedybee.media.webdav.highperformance.plist
+  - media-streaming/launchd/archived/com.speedybee.media.permute.plist
+  - media-streaming/launchd/com.speedybee.alldebrid.sync.plist
+  - media-streaming/launchd/com.speedybee.jellyfin.backup.plist
+  - media-streaming/launchd/com.speedybee.jellyfin.plist
+  - media-streaming/launchd/com.speedybee.media.mount-watchdog.plist
+  - media-streaming/launchd/com.speedybee.media.mount.plist
+  - media-streaming/launchd/com.speedybee.media.renamer.plist
+  - media-streaming/launchd/com.speedybee.media.server.plist
+  - media-streaming/scripts/SYNC_LAUNCHAGENTS.md
+  - media-streaming/scripts/bootstrap-jellyfin-local.py
+  - media-streaming/scripts/gaming-mode.sh
+  - media-streaming/scripts/setup-jellyfin-native.sh
+  - media-streaming/scripts/sync-launchagents.sh
+  - prompt-exports/oracle-plan-2026-05-05-204525-pr-salvage-phase-2-5-cf1a.md
+  - raycast-scripts/README.md
+  - raycast-scripts/agent-term-doctor.sh
+  - raycast-scripts/agent-zsh-status.sh
+  - raycast-scripts/run-in-agent-zsh.sh
+  - scripts/apply_cleanmymac_ignores.sh
+  - scripts/check-personal-paths.sh
+  - scripts/git-hooks/pre-push-pr-recap.sh
+  - scripts/install-repo-health-agents.sh
+  - scripts/pin-redshift.sh
+  - scripts/render_launchagent.py
+  - scripts/run-repo-health-general.sh
+  - scripts/run-repo-health-research.sh
+  - secops/README.md
+  - secops/install.sh
+  - setup.sh
+  - tasks/SECURITY_REMEDIATION_TRACKER.md
+  - tasks/lessons.md
+  - tasks/todo.md
+  - tests/test_portable_paths.py
+  - tests/test_pr_recap.py
+  - tests/test_sync_all_configs.sh
+  - tests/test_windscribe_connect.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56924,7 +57045,47 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - launch-agents/com.speedybee.appstoreagent-watchdog.plist
+  - launch-agents/com.speedybee.arcade-burst-monitor.plist
+  - launch-agents/com.speedybee.morningbrief.plist
+  - launch-agents/com.speedybee.repo-health.general.plist
+  - launch-agents/com.speedybee.repo-health.research.plist
+  - launch-agents/com.speedybee.report-daemons-watchdog.plist
+  - launch-agents/com.speedybee.secops.phase1.plist
+  - launch-agents/com.speedybee.secops.phase2.plist
+  - launch-agents/com.speedybee.secops.phase3.plist
+  - launch-agents/com.speedybee.sync-launchagents.plist
+  - launch-agents/com.speedybee.vibe-rotate.plist
+  - maintenance/install.sh
+  - maintenance/launchd/com.abhimehrotra.maint.brew.plist
+  - maintenance/launchd/com.abhimehrotra.maint.gitnexus-autosync.plist
+  - maintenance/launchd/com.abhimehrotra.maint.googledrivebackup.full.plist
+  - maintenance/launchd/com.abhimehrotra.maint.googledrivebackup.light.plist
+  - maintenance/launchd/com.abhimehrotra.maint.healthcheck.plist
+  - maintenance/launchd/com.abhimehrotra.maint.monthly.plist
+  - maintenance/launchd/com.abhimehrotra.maint.screencapture-nag-remover.plist
+  - maintenance/launchd/com.abhimehrotra.maint.servicemonitor.plist
+  - maintenance/launchd/com.abhimehrotra.maint.systemcleanup.plist
+  - maintenance/launchd/com.abhimehrotra.maint.trunk-upgrade.plist
+  - maintenance/launchd/com.abhimehrotra.maint.weekly.plist
+  - media-streaming/launchd/com.speedybee.alldebrid.sync.plist
+  - media-streaming/launchd/com.speedybee.jellyfin.backup.plist
+  - media-streaming/launchd/com.speedybee.jellyfin.plist
+  - media-streaming/launchd/com.speedybee.media.mount-watchdog.plist
+  - media-streaming/launchd/com.speedybee.media.mount.plist
+  - media-streaming/launchd/com.speedybee.media.renamer.plist
+  - media-streaming/launchd/com.speedybee.media.server.plist
+  - scripts/lib/config-links.sh
+  - scripts/sync_all_configs.sh
+  - scripts/sync_ssh_config.sh
+  - scripts/sync_zsh_config.sh
+  - scripts/verify_all_configs.sh
+  - tasks/lessons.md
+  - tasks/todo.md
+  - tests/test_antigravity_pr_regressions.py
+  - tests/test_launchagent_hardening.py
+  - tests/test_sync_all_configs.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -56959,7 +57120,25 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .cursor/Dockerfile
+  - .github/workflows/code-quality.yml
+  - .github/workflows/dependency-reproducibility.yml
+  - .github/workflows/repository-automation-daily.yml
+  - .github/workflows/repository-automation-weekly.yml
+  - .github/workflows/security-scan.yml
+  - Dockerfile
+  - copilot-demo/README.md
+  - copilot-demo/pnpm-lock.yaml
+  - docker-compose.yml
+  - docs/DOCKER_SETUP.md
+  - requirements-ci-tests.txt
+  - requirements-ci.txt
+  - requirements-docker.txt
+  - requirements.txt
+  - tasks/lessons.md
+  - tasks/todo.md
+  - tests/test_dependency_pins.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -57166,6 +57345,174 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-17T16:25:00Z'
+- key: abhimehro/personal-config#2899@0f56c735ffb0115c5a0d7e7ba13e3f55bb5919f8
+  repository: abhimehro/personal-config
+  pr: 2899
+  url: https://github.com/abhimehro/personal-config/pull/2899
+  base_sha: bd750f0f172f20c98a3d95de7d73a18bcc5c40cd
+  head_sha: 0f56c735ffb0115c5a0d7e7ba13e3f55bb5919f8
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2899
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T14:38:22Z'
+- key: abhimehro/personal-config#2905@fd17a8295f11200674e8291cbfc184d950de8d40
+  repository: abhimehro/personal-config
+  pr: 2905
+  url: https://github.com/abhimehro/personal-config/pull/2905
+  base_sha: e5d9915d6d6342712a6dddfabb15cdb321639225
+  head_sha: fd17a8295f11200674e8291cbfc184d950de8d40
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2905
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T14:38:22Z'
+- key: abhimehro/personal-config#2906@97c400347edd698f72e506cb8528f9a675bfd3e1
+  repository: abhimehro/personal-config
+  pr: 2906
+  url: https://github.com/abhimehro/personal-config/pull/2906
+  base_sha: e5d9915d6d6342712a6dddfabb15cdb321639225
+  head_sha: 97c400347edd698f72e506cb8528f9a675bfd3e1
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2906
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T14:38:22Z'
+- key: abhimehro/personal-config#2920@1542c4e9ab739e00b38d617bbb643f4785abe4f3
+  repository: abhimehro/personal-config
+  pr: 2920
+  url: https://github.com/abhimehro/personal-config/pull/2920
+  base_sha: bd750f0f172f20c98a3d95de7d73a18bcc5c40cd
+  head_sha: 1542c4e9ab739e00b38d617bbb643f4785abe4f3
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2920
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T14:38:22Z'
+- key: abhimehro/personal-config#2923@bee82e7c5ab2bc35fa5cdcbc61941ff71813aed5
+  repository: abhimehro/personal-config
+  pr: 2923
+  url: https://github.com/abhimehro/personal-config/pull/2923
+  base_sha: a7b493e0e73a1c8a5a85067ae3b86218f6a83f7a
+  head_sha: bee82e7c5ab2bc35fa5cdcbc61941ff71813aed5
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2923
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T14:38:22Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
