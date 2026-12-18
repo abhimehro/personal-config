@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 1943
+ledger_revision: 1944
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -59840,6 +59840,43 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-18T14:45:24Z'
+- key: abhimehro/email-security-pipeline#1998@f701cc2b9a5d3955c8eb152b411c49560f78e4b2
+  repository: abhimehro/email-security-pipeline
+  pr: 1998
+  url: https://github.com/abhimehro/email-security-pipeline/pull/1998
+  base_sha: ed12b27b59995b456b5956be07c63088ecb25ba7
+  head_sha: f701cc2b9a5d3955c8eb152b411c49560f78e4b2
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - diagnose_docker_connectivity.py
+  - tests/test_diagnose_docker_connectivity.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1998 (Stage 2 run 20261218;
+    recovers #1785 = salvage of #1720; addresses Kilo exit-2/_args/NoReturn notes). Original
+    #1785 stays OPEN until #1998 merges (Rule 1 close after verified replacement merge). Stage
+    2 bot-managed per Abhi Dec 16 rule (stage2/ branch prefix + PR marker).'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/1998
+  - https://github.com/abhimehro/email-security-pipeline/pull/1785
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-18T16:01:17Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
