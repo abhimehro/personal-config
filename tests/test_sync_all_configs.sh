@@ -212,17 +212,25 @@ expect_failure 'Local .zshrc is missing or unreadable' "$zsh_sync"
 
 # Swap the source link before cp reads it. Neither import mode may publish
 # the replacement, and target changes and ownership errors remain distinct.
-export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET ZSH_SWAP_BACK
+export REAL_CP OWNER_TEST_MARKER CHANGED_ZSH_TARGET ZSH_SWAP_BACK ZSH_BACKUP_APPEND
 REAL_CP="$(command -v cp)"
 OWNER_TEST_MARKER="$test_dir/zsh-link-replaced"
 CHANGED_ZSH_TARGET="$test_dir/other-zshrc"
 ZSH_SWAP_BACK=0
+ZSH_BACKUP_APPEND=0
 printf 'export EDITOR=nano\n' >"$CHANGED_ZSH_TARGET"
 printf 'export EDITOR=ed\n' >"$test_dir/repo-zshrc-before"
 cp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
 cat >"$mock_bin/cp" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $ZSH_BACKUP_APPEND == 1 ]]; then
+	"$REAL_CP" "$@"
+	if [[ $1 == "$REPO_ROOT/configs/.zshrc" && $2 == "$REPO_ROOT/configs/.zshrc.backup."* ]]; then
+		printf 'export NEW_EDIT=yes\n' >>"$HOME/.zshrc"
+	fi
+	exit
+fi
 if [[ $1 == -L && $2 == "$HOME/.zshrc" ]]; then
 	if [[ $ZSH_SWAP_BACK == 1 ]]; then
 		mv "$2" "$2.saved-test"
@@ -285,5 +293,73 @@ OWNER_TEST_LINK=''
 ZSH_SWAP_BACK=1
 check_zsh_import_rejected 'Local .zshrc contents changed during sync'
 check_zsh_import_rejected 'Local .zshrc contents changed during sync' --no-symlink
+
+# In-place edits during backup do not change the source inode. Both import
+# modes must reject stale staged bytes and leave the edited local file active.
+unlink "$HOME/.zshrc"
+ZSH_BACKUP_APPEND=1
+RACE_LINK=''
+check_zsh_backup_edit_rejected() {
+	printf 'export EDITOR=vi\n' >"$HOME/.zshrc"
+	cp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
+	expect_failure 'Local .zshrc contents changed during sync' env PATH="$mock_bin:$PATH" "$zsh_sync" "$@"
+	cmp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
+	[[ ! -L $HOME/.zshrc ]]
+	grep -Fxq 'export NEW_EDIT=yes' "$HOME/.zshrc"
+}
+check_zsh_backup_edit_rejected
+check_zsh_backup_edit_rejected --no-symlink
+
+# An edit after publication must also prevent replacing the local file.
+publish_bin="$test_dir/publish-bin"
+mkdir "$publish_bin"
+export REAL_MV
+REAL_MV="$(command -v mv)"
+cat >"$publish_bin/mv" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_MV" "$@"
+if [[ $1 == -f && $2 == "$REPO_ROOT/configs/.zshrc.stage."* && $3 == "$REPO_ROOT/configs/.zshrc" ]]; then
+	printf 'export NEW_EDIT=yes\n' >>"$HOME/.zshrc"
+fi
+STUB
+chmod +x "$publish_bin/mv"
+printf 'export EDITOR=vi\n' >"$HOME/.zshrc"
+expect_failure 'Local .zshrc contents changed during sync' env PATH="$publish_bin:$PATH" "$zsh_sync"
+[[ ! -L $HOME/.zshrc ]]
+grep -Fxq 'export NEW_EDIT=yes' "$HOME/.zshrc"
+grep -Fxq 'export EDITOR=vi' "$REPO_ROOT/configs/.zshrc"
+
+# Two imports in the same second must create distinct backups, without
+# touching even a pre-existing symlink at the old timestamp-only name.
+date_bin="$test_dir/date-bin"
+mkdir "$date_bin"
+export REAL_DATE FIXED_DATE
+REAL_DATE="$(command -v date)"
+FIXED_DATE=20000101_010101
+cat >"$date_bin/date" <<'STUB'
+#!/usr/bin/env bash
+if [[ ${1:-} == '+%Y%m%d_%H%M%S' ]]; then
+	printf '%s\n' "$FIXED_DATE"
+else
+	exec "$REAL_DATE" "$@"
+fi
+STUB
+chmod +x "$date_bin/date"
+old_backup="$REPO_ROOT/configs/.zshrc.backup.$FIXED_DATE"
+printf 'keep unchanged\n' >"$test_dir/backup-decoy"
+ln -s "$test_dir/backup-decoy" "$old_backup"
+printf 'export EDITOR=original\n' >"$REPO_ROOT/configs/.zshrc"
+printf 'export EDITOR=first\n' >"$HOME/.zshrc"
+PATH="$date_bin:$PATH" "$zsh_sync" --no-symlink >"$out"
+printf 'export EDITOR=second\n' >"$HOME/.zshrc"
+PATH="$date_bin:$PATH" "$zsh_sync" --no-symlink >"$out"
+backup_files=("$old_backup".*)
+[[ ${#backup_files[@]} == 2 ]]
+grep -Fxq 'export EDITOR=original' "${backup_files[@]}"
+grep -Fxq 'export EDITOR=first' "${backup_files[@]}"
+[[ $(readlink "$old_backup") == "$test_dir/backup-decoy" ]]
+grep -Fxq 'keep unchanged' "$test_dir/backup-decoy"
+cmp "$HOME/.zshrc" "$REPO_ROOT/configs/.zshrc"
 
 echo 'Config sync regression tests passed.'

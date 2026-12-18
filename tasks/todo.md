@@ -16,6 +16,8 @@ link ownership and target state before use, and verify exact-path creation.
   during Zsh sync; cover both cases with regression tests (PR #2896 review).
 - [x] Stage Zsh imports privately and revalidate the source before publishing
   in both copy modes; test a source swap before the copy starts.
+- [x] Recompare contents after backup and before relinking; allocate unique
+  backups and prove same-second imports preserve both prior versions.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # #842 — GitHub Actions supply-chain hardening

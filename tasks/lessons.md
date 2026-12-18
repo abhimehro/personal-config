@@ -22,6 +22,11 @@ file. Stage privately, recheck both leaf and referent identity, and compare the
 staged bytes before publishing in either copy mode. Test a swap before the
 copy, including one undone before revalidation.
 
+**Concurrent edits:** File identity can survive in-place changes. Compare
+content again after backup and immediately before relinking. Reserve a unique
+private backup pathname with `mktemp`; a timestamp alone can collide or be
+preoccupied by a symlink.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

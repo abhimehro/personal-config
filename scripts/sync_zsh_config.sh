@@ -155,40 +155,56 @@ verify_zsh_source() {
 	fi
 }
 
+verify_zsh_import() {
+	local expected="$1" reference="$2"
+	verify_zsh_source "$expected" || return 1
+	# Identity checks alone miss in-place edits and a transient link redirect
+	# that was undone. Compare the bytes and then recheck the source identity.
+	if ! cmp -s "$LOCAL_ZSHRC" "$reference"; then
+		error "Local .zshrc contents changed during sync: $LOCAL_ZSHRC"
+		return 1
+	fi
+	verify_zsh_source "$expected"
+}
+
+backup_zsh_config() {
+	local backup_path
+	# Reserve a unique, private backup; do not write to a predictable pathname
+	# that could already contain a previous backup or a symlink.
+	backup_path=$(mktemp "${REPO_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S).XXXXXXXX") || return 1
+	log "Backing up existing repo .zshrc to: $backup_path"
+	if ! cp "$REPO_ZSHRC" "$backup_path"; then
+		rm -f -- "$backup_path"
+		return 1
+	fi
+	success "Backup created"
+}
+
 # =============================================================================
 # Steps 1–3: Stage and publish the verified import, then optionally relink.
 # =============================================================================
 import_zsh_config() (
-	local expected backup_path mode
+	local expected mode
 	expected=$(zsh_source_fingerprint) || exit 1
 	# SECURITY: Copy into a private file alongside the repo config. A rejected
 	# source must never reach the tracked shell startup file, even in copy-only mode.
 	staged=$(mktemp "${REPO_ZSHRC}.stage.XXXXXXXX") || exit 1
 	trap 'rm -f -- "$staged"' EXIT
 	cp -L "$LOCAL_ZSHRC" "$staged"
-	verify_zsh_source "$expected" || exit 1
-	# A transient redirect may already have been undone. Check that the staged
-	# bytes still match the revalidated source before publishing them.
-	if ! cmp -s "$LOCAL_ZSHRC" "$staged"; then
-		error "Local .zshrc contents changed during sync: $LOCAL_ZSHRC"
-		exit 1
-	fi
+	verify_zsh_import "$expected" "$staged" || exit 1
 	if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
 		config_require_target "$REPO_ZSHRC" file
-		backup_path="${REPO_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S)"
-		log "Backing up existing repo .zshrc to: $backup_path"
-		cp "$REPO_ZSHRC" "$backup_path"
-		success "Backup created"
+		backup_zsh_config || exit 1
 		# Preserve the existing config's mode, but only after source validation.
 		mode=$(stat -c '%a' "$REPO_ZSHRC" 2>/dev/null || stat -f '%Lp' "$REPO_ZSHRC" 2>/dev/null)
 		chmod "$mode" "$staged"
 	fi
-	verify_zsh_source "$expected" || exit 1
+	verify_zsh_import "$expected" "$staged" || exit 1
 	mv -f "$staged" "$REPO_ZSHRC"
 	trap - EXIT
 	success "Copied to: $REPO_ZSHRC"
 	if [[ $CREATE_SYMLINK -eq 1 ]]; then
-		verify_zsh_source "$expected" || exit 1
+		verify_zsh_import "$expected" "$REPO_ZSHRC" || exit 1
 		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
 	fi
 )
