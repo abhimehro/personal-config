@@ -217,9 +217,12 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 	for dir in "$CASKROOM"/*; do
 		[[ -d $dir ]] || continue
 		token="${dir##*/}"
-		has_caskfile=0
-		if [[ -d $dir/.metadata ]] && find "$dir/.metadata" \( -path "*/Casks/*.rb" -o -path "*/Casks/*.json" \) -print -quit | grep -q .; then
-			has_caskfile=1
+		caskfiles=""
+		# A failed metadata scan is not evidence that the cask is a leftover.
+		if [[ -d $dir/.metadata ]] &&
+			! caskfiles=$(find "$dir/.metadata" \( -path "*/Casks/*.rb" -o -path "*/Casks/*.json" \) -print 2>/dev/null); then
+			log_warn "Could not scan Caskroom metadata for $token; skipping cleanup"
+			continue
 		fi
 		has_real_version=0
 		for child in "$dir"/*; do
@@ -228,7 +231,7 @@ if [[ -n ${CASKROOM} && -d $CASKROOM ]]; then
 			[[ $base == *.upgrading ]] && continue
 			has_real_version=1
 		done
-		if ((has_caskfile)); then
+		if [[ -n $caskfiles ]]; then
 			for leftover in "$dir"/*.upgrading; do
 				[[ -e $leftover ]] || continue
 				log_warn "Removing leftover upgrade staging dir for ${token}: ${leftover}"

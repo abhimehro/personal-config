@@ -2,6 +2,8 @@
 
 ## #846 — Maintenance safety guardrails
 
+- [ ] Verify portable stale-tree detection, including recent entries and scan errors.
+- [ ] Preserve Caskroom directories when metadata scanning fails on macOS.
 - [x] Isolate Homebrew before cleanup tests and verify preview and live calls.
 - [x] Merge the latest main without rewriting PR #2899 history.
 - [x] Correct the localization count and normalize the task document headings.
