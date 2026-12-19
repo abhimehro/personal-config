@@ -7,10 +7,12 @@
 
     <key>EnvironmentVariables</key>
     <dict>
+        <key>HOME</key>
+        <string>@HOME@</string>
         <key>PATH</key>
         <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>MAINTENANCE_HOME</key>
-        <string>/Users/speedybee/Library/Maintenance</string>
+        <string>@HOME@/Library/Maintenance</string>
         <key>AUTOMATED_RUN</key>
         <string>1</string>
         <key>FORCE_RUN</key>
@@ -20,17 +22,17 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/Library/Maintenance/bin/google_drive_backup.sh</string>
+        <string>@HOME@/Library/Maintenance/bin/google_drive_backup.sh</string>
         <string>--run</string>
         <string>--full</string>
         <string>--no-delete</string>
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/googledrive_backup_full.out</string>
+    <string>@HOME@/Library/Logs/maintenance/googledrive_backup_full.out</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/googledrive_backup_full.err</string>
+    <string>@HOME@/Library/Logs/maintenance/googledrive_backup_full.err</string>
 
     <key>StartCalendarInterval</key>
     <dict>

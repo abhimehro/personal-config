@@ -24,7 +24,7 @@
 
 set -euo pipefail
 
-export HOME="${HOME:-/Users/speedybee}"
+: "${HOME:?HOME must name a home directory for the current user}"
 
 PINACT_PIN="${TRUNK_PINACT_VERSION:-4.1.1}"
 DEV_ROOT="${TRUNK_DEV_ROOT:-$HOME/dev}"

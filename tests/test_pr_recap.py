@@ -1261,7 +1261,7 @@ class TestSecretResolution(unittest.TestCase):
     @patch("pr_recap._find_onepassword_binary", return_value="/usr/local/bin/op")
     @patch(
         "pr_recap._find_protonpass_binary",
-        return_value="/Users/user/.local/bin/pass-cli",
+        return_value="/tmp/.local/bin/pass-cli",
     )
     @patch("subprocess.run")
     def test_resolve_from_protonpass_fallback(

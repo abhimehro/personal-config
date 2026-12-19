@@ -7,17 +7,17 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/speedybee/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>@HOME@/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/scripts/run-repo-health-general.sh</string>
+        <string>@REPO_ROOT@/scripts/run-repo-health-general.sh</string>
     </array>
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/repo_health_general.out</string>
+    <string>@HOME@/Library/Logs/maintenance/repo_health_general.out</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/repo_health_general.err</string>
+    <string>@HOME@/Library/Logs/maintenance/repo_health_general.err</string>
     <key>StartCalendarInterval</key>
     <dict>
         <key>Weekday</key>

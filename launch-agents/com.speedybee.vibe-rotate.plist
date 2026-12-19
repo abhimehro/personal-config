@@ -8,13 +8,13 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/speedybee/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>@HOME@/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
 
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/.local/bin/auto_vibe.sh</string>
+        <string>@HOME@/.local/bin/auto_vibe.sh</string>
         <string>rotate</string>
     </array>
 
@@ -44,8 +44,8 @@
     <false/>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/vibe-rotate.log</string>
+    <string>@HOME@/Library/Logs/vibe-rotate.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/vibe-rotate.err.log</string>
+    <string>@HOME@/Library/Logs/vibe-rotate.err.log</string>
 </dict>
 </plist>

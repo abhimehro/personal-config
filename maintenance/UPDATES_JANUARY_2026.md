@@ -39,7 +39,7 @@ Click to view detailed panic analysis
 
 #### Files Modified:
 
-- `/Users/speedybee/dev/personal-config/maintenance/bin/health_check.sh`
+- `~/dev/personal-config/maintenance/bin/health_check.sh`
 
 #### New Notification Behavior:
 
@@ -91,7 +91,7 @@ dual-drive setup.
 
 ##### Archived Script: `onedrive_monitor.sh`
 
-- Moved to: `/Users/speedybee/dev/personal-config/maintenance/bin/archive/`
+- Moved to: `~/dev/personal-config/maintenance/bin/archive/`
 - Preserved for reference if needed
 
 #### Technical Details:

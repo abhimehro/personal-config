@@ -40,8 +40,8 @@ fi
 
 echo "[INFO] Research Repos review execution ready."
 echo "[INFO] Target Repositories:"
-echo "  - /Users/speedybee/dev/series_correction_project_updated"
-echo "  - /Users/speedybee/dev/Hydrograph_Versus_Seatek_Sensors_Project"
-echo "  - /Users/speedybee/dev/Seatek_Analysis"
+echo "  - ${REPO_ROOT%/*}/series_correction_project_updated"
+echo "  - ${REPO_ROOT%/*}/Hydrograph_Versus_Seatek_Sensors_Project"
+echo "  - ${REPO_ROOT%/*}/Seatek_Analysis"
 echo "=========================================="
 echo "[SUCCESS] Research Repos weekly health runner completed."

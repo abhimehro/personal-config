@@ -41,7 +41,7 @@ echo 'export GEMINI_API_KEY=your-api-key-here' >> ~/.zshrc && source ~/.zshrc
 ## Step 3 — Install dependencies
 
 Replace `/path/to/your-project` with the actual full path to the project (e.g.
-`/Users/yourname/projects/my-genkit-app`):
+`~/projects/my-genkit-app`):
 
 ```bash
 cd /path/to/your-project

@@ -8,7 +8,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/scripts/arcade-burst-monitor.sh</string>
+        <string>@REPO_ROOT@/scripts/arcade-burst-monitor.sh</string>
     </array>
 
     <key>RunAtLoad</key>
@@ -18,15 +18,15 @@
     <integer>60</integer>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/arcade-burst-monitor.log</string>
+    <string>@HOME@/Library/Logs/arcade-burst-monitor.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/arcade-burst-monitor-error.log</string>
+    <string>@HOME@/Library/Logs/arcade-burst-monitor-error.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/speedybee/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>@HOME@/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
 </dict>
 </plist>

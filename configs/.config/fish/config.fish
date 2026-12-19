@@ -317,7 +317,7 @@ set -g fish_history_limit 10000
 
 
 # 1Password shell plugins (fish-native loader; bash plugins.sh is not sourceable)
-source /Users/speedybee/.config/op/op-plugin-loader.fish
+source "$HOME/.config/op/op-plugin-loader.fish"
 
 # ============================================
 # Proton Pass SSH Agent (auto-select when alive)
@@ -338,7 +338,7 @@ if status is-interactive; and test "$PROTON_AGENT_SKIP" != "1"; and not set -q C
 end
 
 # pnpm
-set -gx PNPM_HOME '/Users/speedybee/Library/pnpm'
+set -gx PNPM_HOME "$HOME/Library/pnpm"
 if test "$PATH[1]" != "$PNPM_HOME/bin"
   set -gx PATH "$PNPM_HOME/bin" $PATH
 end

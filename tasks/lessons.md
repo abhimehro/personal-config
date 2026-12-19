@@ -1,5 +1,19 @@
 # Lessons Learned
 
+## LaunchAgent migrations must preserve job state (#844)
+
+**Pattern:** A change to installed plist bytes can make a sync restart a job
+even when its label and schedule are unchanged. That can terminate the installer
+itself or resume jobs the operator intentionally suspended.
+
+**Rule:** Test migrations with already-installed plists, not just a fresh home.
+Check that a login-triggered sync cannot unload itself and a suspended job stays
+unloaded even if its on-disk plist changes. Record the operator's suspension
+explicitly: a failed first bootstrap can leave the same on-disk state.
+Offer an explicit migration for installs that predate the marker. Use live
+launchd registrations for toggling: login can reload jobs while the marker
+still exists.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

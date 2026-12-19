@@ -58,7 +58,7 @@ secrets.
 ### P1 — Hardcoded personal paths
 
 - [x] Replace active AdGuard / MCP / windscribe hardcoded paths
-- [ ] CI guard blocking new `/Users/<name>/` outside allowlisted archives
+- [x] CI and pre-commit guard block literal macOS account paths in tracked text
 
 ### P2 — Symlink / launchd hardening
 

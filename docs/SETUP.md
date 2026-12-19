@@ -221,7 +221,9 @@ Everything should report OK for Treesitter, providers, and LSP.
 ## 5. Raycast + Ghostty launch configuration
 
 1. Install the Ghostty Raycast extension from the Raycast Store.
-2. In the extension's YAML textbox, define a launch config, for example:
+2. In the extension's YAML textbox, define a launch config, for example.
+   If your extension does not expand `~`, use the corresponding absolute paths
+   from your machine **in the extension only**.
 
 ```yaml
 name: Ghostty – Two Window Dev
@@ -230,16 +232,16 @@ windows:
       - title: personal-config
         color: Green
         layout:
-          cwd: /Users/speedybee/dev/personal-config
+          cwd: ~/dev/personal-config
       - title: downloads
         color: Cyan
         layout:
-          cwd: /Users/speedybee/Downloads
+          cwd: ~/Downloads
   - tabs:
       - title: nvim
         color: Magenta
         layout:
-          cwd: /Users/speedybee/dev/personal-config
+          cwd: ~/dev/personal-config
           commands:
             - exec: nvim
 ```
@@ -262,3 +264,17 @@ windows:
 
 - On a new machine, clone `personal-config`, re-create symlinks, then follow
   sections 1–5 above.
+
+## Local path settings
+
+- LaunchAgent templates use `@HOME@` and `@REPO_ROOT@`. Install them through the
+  repo scripts, not by symlinking or loading templates directly.
+- If you use Nori, copy `.nori-config.json.example` to the ignored
+  `.nori-config.json` and set `installDir` to this checkout's absolute path.
+- To opt a checkout into Git's scheduled maintenance, run
+  `git maintenance register` from that checkout. The registration is local.
+- CI runs `bash scripts/check-personal-paths.sh` against all tracked text.
+  The Trunk pre-commit hook adds `--cached` to scan only the staged versions of
+  changed files. The check skips binary data to avoid false matches and does
+  not inspect Git LFS payloads. There are no fixture or archive exemptions;
+  macOS's shared directory is not a user home.

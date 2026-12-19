@@ -15,7 +15,7 @@ export PATH="/opt/homebrew/sbin:$PATH"
 export PATH="$HOME/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 export PATH="$HOME/.cache/lm-studio/bin:$PATH"
-export PATH="/Users/speedybee/.octopus/bin:$PATH"
+export PATH="$HOME/.octopus/bin:$PATH"
 
 # ============================================
 # Environment Variables

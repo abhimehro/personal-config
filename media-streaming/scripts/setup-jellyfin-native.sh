@@ -8,11 +8,8 @@ set -euo pipefail
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
-REPO_ROOT="${REPO_ROOT:-$HOME/dev/personal-config}"
-LAUNCHD_SRC="$REPO_ROOT/media-streaming/launchd/com.speedybee.jellyfin.plist"
-LAUNCHD_DST="$HOME/Library/LaunchAgents/com.speedybee.jellyfin.plist"
+REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
 MOUNT_POINT="${JELLYFIN_MEDIA_ROOT:-$HOME/CloudMedia/mounted}"
-LOG_DIR="$HOME/Library/Logs"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -77,18 +74,9 @@ EOF
 }
 
 install_launchagent() {
-	if [[ ! -f $LAUNCHD_SRC ]]; then
-		log "ERROR: missing plist source $LAUNCHD_SRC"
-		exit 1
-	fi
-	mkdir -p "$HOME/Library/LaunchAgents" "$LOG_DIR"
-	# Copy (not symlink) — same rationale as sync-launchagents.sh
-	cp "$LAUNCHD_SRC" "$LAUNCHD_DST"
+	REPO_ROOT="$REPO_ROOT" bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" --force com.speedybee.jellyfin
 	local uid
 	uid="$(id -u)"
-	launchctl bootout "gui/$uid" "$LAUNCHD_DST" 2>/dev/null || true
-	launchctl bootstrap "gui/$uid" "$LAUNCHD_DST"
-	launchctl enable "gui/$uid/com.speedybee.jellyfin" 2>/dev/null || true
 	launchctl kickstart -k "gui/$uid/com.speedybee.jellyfin" 2>/dev/null || true
 	log "LaunchAgent installed: com.speedybee.jellyfin"
 }
