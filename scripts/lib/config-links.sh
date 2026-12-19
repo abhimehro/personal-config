@@ -94,26 +94,51 @@ config_require_perl() {
 }
 
 config_move_to_free_path() {
-	local source="$1" destination="$2" identity
-	# Do not replace a competing entry (including a dangling symlink).
+	local source="$1" destination="$2" identity dest_identity nested recovery_path='' move_failed=0
+	# Refuse an observed competing entry (including a dangling symlink).
+	# BSD mv cannot provide an atomic exclusive exact-path rename; report
+	# where the original actually resides if a directory races the move.
 	identity=$(config_link_identity "$source") || return 1
-	[[ ! -e $destination && ! -L $destination ]] || return 1
-	if [[ $(uname -s) == Darwin ]]; then
-		mv -nh "$source" "$destination" || return 1
-	else
-		mv -nT "$source" "$destination" || return 1
-	fi
-	# mv -n may report success when it skipped the move. BSD mv may also
-	# treat a newly appeared directory as a container; require the exact path.
-	[[ ! -e $source && ! -L $source ]] || return 1
-	if [[ $(config_link_identity "$destination") != "$identity" ]]; then
-		printf 'ERROR: Move did not reach exact path; inspect %s and %s\n' "$source" "$destination" >&2
+	if [[ -e $destination || -L $destination ]]; then
+		printf 'ERROR: Destination occupied: %s; original saved at %s\n' "$destination" "$source" >&2
 		return 1
 	fi
+	if [[ $(uname -s) == Darwin ]]; then
+		mv -nh "$source" "$destination" || move_failed=1
+	else
+		mv -nT "$source" "$destination" || move_failed=1
+	fi
+	dest_identity=$(config_link_identity "$destination" || true)
+	if [[ $move_failed == 0 && $dest_identity == "$identity" && ! -e $source && ! -L $source ]]; then
+		return 0
+	fi
+	if [[ $(config_link_identity "$source" || true) == "$identity" ]]; then
+		recovery_path="$source"
+	elif [[ $dest_identity == "$identity" ]]; then
+		recovery_path="$destination"
+	elif [[ -d $destination && ! -L $destination ]]; then
+		nested="$destination/${source##*/}"
+		if [[ $(config_link_identity "$nested" || true) == "$identity" ]]; then
+			recovery_path="$nested"
+		fi
+	fi
+	if [[ -n $recovery_path ]]; then
+		printf 'ERROR: Move did not complete as requested; original saved at %s\n' "$recovery_path" >&2
+	else
+		printf 'ERROR: Original entry not located; inspect %s and %s before retrying\n' "$source" "$destination" >&2
+	fi
+	return 1
+}
+
+config_restore_link_backup() {
+	local backup="$1" link="$2"
+	config_move_to_free_path "$backup" "$link" || return 1
+	printf 'Restored original config: %s\n' "$link" >&2
 }
 
 config_sync_link() {
 	local link="$1" target="$2" kind="$3" perms="${4:-}" backup_tag="${5:-backup}"
+	local verify_backup="${6:-}" expected_backup="${7:-}"
 	local actual='' backup='' dry_run="${DRY_RUN:-0}" created
 	config_require_target "$target" "$kind" || return 1
 	if [[ -L $link ]]; then
@@ -121,6 +146,9 @@ config_sync_link() {
 	fi
 	if [[ $actual == "$target"$'\n.' ]]; then
 		config_verify_link "$link" "$target" "$kind" || return 1
+		if [[ -n $verify_backup ]]; then
+			"$verify_backup" "$expected_backup" "$target" "$link" || return 1
+		fi
 		if [[ -n $perms && $dry_run == 0 ]]; then
 			chmod "$perms" "$target" || return 1
 		fi
@@ -159,6 +187,18 @@ config_sync_link() {
 		printf '[DRY RUN] Would create symlink: %s -> %s\n' "$link" "$target"
 		return 0
 	fi
+	if [[ -n $verify_backup ]]; then
+		# A caller importing a local file can verify the actual displaced entry.
+		# An editor save between its final check and our move must not be hidden.
+		if [[ -z $backup ]]; then
+			printf 'ERROR: No original config to verify before replacing %s\n' "$link" >&2
+			return 1
+		fi
+		if ! "$verify_backup" "$expected_backup" "$target" "$backup"; then
+			config_restore_link_backup "$backup" "$link" || true
+			return 1
+		fi
+	fi
 	if created=$(config_created_link create "$link" "$target"); then
 		if config_verify_link "$link" "$target" "$kind"; then
 			if config_created_link match "$link" "$target" "$created"; then
@@ -172,11 +212,7 @@ config_sync_link() {
 		config_created_link remove "$link" "$target" "$created" || true
 	fi
 	if [[ -n $backup ]]; then
-		if config_move_to_free_path "$backup" "$link"; then
-			printf 'Restored original config: %s\n' "$link" >&2
-		elif [[ -e $backup || -L $backup ]]; then
-			printf 'ERROR: Could not restore %s without overwriting it; original saved at %s\n' "$link" "$backup" >&2
-		fi
+		config_restore_link_backup "$backup" "$link" || true
 	fi
 	return 1
 }

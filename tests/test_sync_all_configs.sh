@@ -330,6 +330,56 @@ expect_failure 'Local .zshrc contents changed during sync' env PATH="$publish_bi
 grep -Fxq 'export NEW_EDIT=yes' "$HOME/.zshrc"
 grep -Fxq 'export EDITOR=vi' "$REPO_ROOT/configs/.zshrc"
 
+# A save after the last pre-relink check must also be detected on the moved
+# original, so the newly edited file is restored before a symlink is installed.
+relink_bin="$test_dir/relink-bin"
+mkdir "$relink_bin"
+cat >"$relink_bin/mv" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ ($1 == -nT || $1 == -nh) && $2 == "$HOME/.zshrc" && $3 == "$HOME/.zshrc.backup."* ]]; then
+	printf 'export NEW_EDIT=yes\n' >>"$2"
+fi
+exec "$REAL_MV" "$@"
+STUB
+chmod +x "$relink_bin/mv"
+relink_home="$test_dir/relink-home"
+relink_repo="$test_dir/relink-repo"
+mkdir -p "$relink_home" "$relink_repo/configs"
+printf 'export EDITOR=vi\n' >"$relink_home/.zshrc"
+printf 'export EDITOR=ed\n' >"$relink_repo/configs/.zshrc"
+expect_failure 'Local .zshrc contents changed during sync' env HOME="$relink_home" REPO_ROOT="$relink_repo" PATH="$relink_bin:$PATH" "$zsh_sync"
+[[ ! -L $relink_home/.zshrc ]]
+grep -Fxq 'export NEW_EDIT=yes' "$relink_home/.zshrc"
+grep -Fxq 'export EDITOR=vi' "$relink_repo/configs/.zshrc"
+
+# BSD mv can move a source into a directory that appeared since the check.
+# Simulate that specific Darwin behavior and require an accurate recovery path.
+darwin_bin="$test_dir/darwin-bin"
+mkdir "$darwin_bin"
+cat >"$darwin_bin/uname" <<'STUB'
+#!/usr/bin/env bash
+echo Darwin
+STUB
+cat >"$darwin_bin/mv" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == -nh ]]
+mkdir "$3"
+exec "$REAL_MV" "$2" "$3"
+STUB
+chmod +x "$darwin_bin/uname" "$darwin_bin/mv"
+original="$test_dir/darwin-original"
+collision="$test_dir/darwin-collision"
+printf 'original config\n' >"$original"
+# shellcheck disable=SC2016 # Expanded by the child Bash, not this test.
+expect_failure "original saved at $collision/${original##*/}" env PATH="$darwin_bin:$PATH" bash -c '
+	source "$1"
+	config_move_to_free_path "$2" "$3"
+' _ "$repo_root/scripts/lib/config-links.sh" "$original" "$collision"
+[[ ! -e $original ]]
+grep -Fxq 'original config' "$collision/${original##*/}"
+
 # Two imports in the same second must create distinct backups, without
 # touching even a pre-existing symlink at the old timestamp-only name.
 date_bin="$test_dir/date-bin"

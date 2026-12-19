@@ -32,6 +32,12 @@ references. Verify both before copying and on revalidation. Use `-ef` to
 recognize equivalent paths before publishing, so a relative link to the repo
 does not cause an unnecessary rewrite and invalidate its own identity.
 
+**Installer lifecycle:** A launchd job must not boot out its own label while
+doing a bulk update. Defer that label to an explicit external reload and
+test that remaining jobs are still processed. A move's failed verification
+must report the actual recovery location; compare a displaced import before
+activating its replacement and restore an edit if the destination remains free.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

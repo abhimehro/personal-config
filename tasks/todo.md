@@ -20,6 +20,10 @@ link ownership and target state before use, and verify exact-path creation.
   backups and prove same-second imports preserve both prior versions.
 - [x] Require ownership of the resolved Zsh source and skip copying aliases
   of the repository file; test both modes and conditional canonicalization.
+- [x] Defer the login updater's own reload to an explicit external invocation;
+  test that the bulk run continues.
+- [x] Report the actual recovery location on a Darwin container-move race and
+  reject a Zsh edit in the displaced source before activating a relink.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # #842 — GitHub Actions supply-chain hardening

@@ -99,57 +99,57 @@ fi
 
 # Check the leaf (without dereferencing) and the resolved file identity.
 zsh_source_fingerprint() {
-	local leaf resolved current_link=''
-	if ! leaf=$(config_link_identity "$LOCAL_ZSHRC"); then
-		error "Local .zshrc is missing or unreadable: $LOCAL_ZSHRC"
+	local source_path="${1:-$LOCAL_ZSHRC}" leaf resolved current_link=''
+	if ! leaf=$(config_link_identity "$source_path"); then
+		error "Local .zshrc is missing or unreadable: $source_path"
 		return 1
 	fi
-	if [[ -L $LOCAL_ZSHRC ]]; then
-		current_link=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.') || return 1
+	if [[ -L $source_path ]]; then
+		current_link=$(config_read_owned_link "$source_path" && printf '.') || return 1
 	elif [[ ${leaf%%:*} != "$EUID" ]]; then
-		error "Cannot verify local .zshrc ownership for current user: $LOCAL_ZSHRC"
+		error "Cannot verify local .zshrc ownership for current user: $source_path"
 		return 1
 	fi
 	if [[ $current_link != "$link_target" ]]; then
-		error "Local .zshrc symlink changed during sync: $LOCAL_ZSHRC"
+		error "Local .zshrc symlink changed during sync: $source_path"
 		return 1
 	fi
-	if [[ ! -f $LOCAL_ZSHRC || ! -r $LOCAL_ZSHRC ]]; then
-		error "Local .zshrc is missing or unreadable: $LOCAL_ZSHRC"
+	if [[ ! -f $source_path || ! -r $source_path ]]; then
+		error "Local .zshrc is missing or unreadable: $source_path"
 		return 1
 	fi
-	if ! resolved=$(stat -Lc '%u:%d:%i' "$LOCAL_ZSHRC" 2>/dev/null || stat -Lf '%u:%d:%i' "$LOCAL_ZSHRC" 2>/dev/null) ||
-		[[ $(config_link_identity "$LOCAL_ZSHRC") != "$leaf" ]]; then
-		error "Local .zshrc changed or became unreadable: $LOCAL_ZSHRC"
+	if ! resolved=$(stat -Lc '%u:%d:%i' "$source_path" 2>/dev/null || stat -Lf '%u:%d:%i' "$source_path" 2>/dev/null) ||
+		[[ $(config_link_identity "$source_path") != "$leaf" ]]; then
+		error "Local .zshrc changed or became unreadable: $source_path"
 		return 1
 	fi
 	# Owning a link does not establish ownership of the shell code it refers to.
 	if [[ ${resolved%%:*} != "$EUID" ]]; then
-		error "Cannot verify resolved .zshrc ownership for current user: $LOCAL_ZSHRC"
+		error "Cannot verify resolved .zshrc ownership for current user: $source_path"
 		return 1
 	fi
 	printf '%s\n%s\n' "$leaf" "$resolved"
 }
 
 verify_zsh_source() {
-	local expected="$1" current
-	current=$(zsh_source_fingerprint) || return 1
+	local expected="$1" source_path="${2:-$LOCAL_ZSHRC}" current
+	current=$(zsh_source_fingerprint "$source_path") || return 1
 	if [[ $current != "$expected" ]]; then
-		error "Local .zshrc or its resolved file changed during sync: $LOCAL_ZSHRC"
+		error "Local .zshrc or its resolved file changed during sync: $source_path"
 		return 1
 	fi
 }
 
 verify_zsh_import() {
-	local expected="$1" reference="$2"
-	verify_zsh_source "$expected" || return 1
+	local expected="$1" reference="$2" source_path="${3:-$LOCAL_ZSHRC}"
+	verify_zsh_source "$expected" "$source_path" || return 1
 	# Identity checks alone miss in-place edits and a transient link redirect
 	# that was undone. Compare the bytes and then recheck the source identity.
-	if ! cmp -s "$LOCAL_ZSHRC" "$reference"; then
-		error "Local .zshrc contents changed during sync: $LOCAL_ZSHRC"
+	if ! cmp -s "$source_path" "$reference"; then
+		error "Local .zshrc contents changed during sync: $source_path"
 		return 1
 	fi
-	verify_zsh_source "$expected"
+	verify_zsh_source "$expected" "$source_path"
 }
 
 backup_zsh_config() {
@@ -190,7 +190,7 @@ import_zsh_config() (
 	success "Copied to: $REPO_ZSHRC"
 	if [[ $CREATE_SYMLINK -eq 1 ]]; then
 		verify_zsh_import "$expected" "$REPO_ZSHRC" || exit 1
-		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
+		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file '' backup verify_zsh_import "$expected"
 	fi
 )
 
@@ -206,7 +206,7 @@ if [[ $LOCAL_ZSHRC -ef $REPO_ZSHRC ]]; then
 	elif [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && ! $HOME -ef ${REPO_ZSHRC%/*} ]]; then
 		# Do not replace the repository entry itself if HOME aliases configs/.
 		config_require_perl
-		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
+		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file '' backup verify_zsh_import "$expected_source"
 	fi
 	success "Local .zshrc already resolves to the repository file"
 elif [[ $EXTRACT_ONLY -eq 0 ]]; then
