@@ -26,6 +26,8 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Test explicit migration of a legacy suspension separately from bootstrap retry.
 - [x] Base toggle on live job state and cover a stale marker after login.
 - [x] Verify LaunchAgent tests, path checks, and shell lint after the merge.
+- [x] Separate validated template loading from serialization for CodeScene;
+      check malformed roots and mismatched labels before emitting a plist.
 
 ## #842 — GitHub Actions supply-chain hardening
 
