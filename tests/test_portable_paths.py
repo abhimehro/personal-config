@@ -261,6 +261,17 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
         self.assertIn(b"@TYPO@", result.stderr)
 
+    def test_renderer_rejects_invalid_plist_roots_and_mismatched_labels(self) -> None:
+        template = self.repo / "launch-agents/example.plist"
+        template.parent.mkdir()
+        for data in ([], {"Label": "other"}):
+            with self.subTest(data=data):
+                template.write_bytes(plistlib.dumps(data))
+                result = self.render(template)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"Label must match", result.stderr)
+
     def test_dictionary_keys_and_values_are_expanded(self) -> None:
         template = self.repo / "launch-agents/example.plist"
         template.parent.mkdir()

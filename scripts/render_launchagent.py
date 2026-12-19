@@ -72,16 +72,23 @@ def select_template(requested: Path) -> Path:
     )
 
 
-def render(requested: Path, home: Path) -> bytes:
-    """Validate the template label and return the plist for this checkout."""
-    if not home.is_absolute():
-        raise ValueError("home must be absolute")
+def load_template(requested: Path, paths: dict[str, str]) -> dict[str, Any]:
+    """Load a trusted plist and validate its label after expanding all strings."""
     template = select_template(requested)
-    paths = {"@HOME@": str(home), "@REPO_ROOT@": str(REPO_ROOT)}
     with template.open("rb") as source:
         plist = expand(plistlib.load(source), paths)
     if not isinstance(plist, dict) or plist.get("Label") != template.stem:
         raise ValueError("Label must match the template filename")
+    return plist
+
+
+def render(requested: Path, home: Path) -> bytes:
+    """Serialize a validated LaunchAgent for this checkout and home."""
+    if not home.is_absolute():
+        raise ValueError("home must be absolute")
+    plist = load_template(
+        requested, {"@HOME@": str(home), "@REPO_ROOT@": str(REPO_ROOT)}
+    )
     return plistlib.dumps(plist, sort_keys=False)
 
 
