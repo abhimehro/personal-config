@@ -42,10 +42,12 @@ log_warn() {
 __dry_run_override="${DRY_RUN-}"
 
 # Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/foreground_timeout.sh
+source "$SCRIPT_DIR/../lib/foreground_timeout.sh"
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
 
 # Restore environment DRY_RUN override if it was set before sourcing config.
 if [[ -n $__dry_run_override ]]; then
@@ -53,7 +55,6 @@ if [[ -n $__dry_run_override ]]; then
 fi
 
 # Load shared state-tracking library
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$SCRIPT_DIR/../lib/state.sh" ]]; then
 	# shellcheck disable=SC1091
 	source "$SCRIPT_DIR/../lib/state.sh"
@@ -106,13 +107,13 @@ if any_modified "deep_cleaner_large_files" "$HOME"; then
 	while IFS= read -r file; do
 		size=$(du -h "$file" 2>/dev/null | cut -f1 || true)
 		append "  $size - $file"
-	done < <(timeout 300 find "$HOME" -type f -size +100M 2>/dev/null | head -20) 2>/dev/null || log_warn "Large file scan timed out or had errors"
+	done < <(maintenance_foreground_timeout 300 find "$HOME" -type f -size +100M 2>/dev/null | head -20) 2>/dev/null || log_warn "Large file scan timed out or had errors"
 
 	append ""
 	append "Top 10 largest directories in home:"
 	while IFS= read -r line; do
 		append "  $line"
-	done < <(timeout 120 du -h "$HOME" 2>/dev/null | sort -hr | head -10) 2>/dev/null || log_warn "Directory size scan timed out or had errors"
+	done < <(maintenance_foreground_timeout 120 du -h "$HOME" 2>/dev/null | sort -hr | head -10) 2>/dev/null || log_warn "Directory size scan timed out or had errors"
 	append ""
 
 	state_set_last_run "deep_cleaner_large_files"
@@ -141,7 +142,7 @@ if any_modified "deep_cleaner_app_remnants" "$APP_SUPPORT_DIR" "$PREFS_DIR"; the
 				size=$(du -sh "$app_dir" 2>/dev/null | cut -f1 || true)
 				ORPHANED_APP_SUPPORT+="  $size - $app_dir"$'\n'
 			fi
-		done < <(timeout 60 find "${APP_SUPPORT_DIR}" -maxdepth 1 -type d -not -name ".*" -print0 2>/dev/null || true)
+		done < <(maintenance_foreground_timeout 60 find "${APP_SUPPORT_DIR}" -maxdepth 1 -type d -not -name ".*" -print0 2>/dev/null || true)
 	fi
 
 	if [[ -n ${ORPHANED_APP_SUPPORT} ]]; then
@@ -167,7 +168,7 @@ if any_modified "deep_cleaner_app_remnants" "$APP_SUPPORT_DIR" "$PREFS_DIR"; the
 				size=$(du -sh "$pref_file" 2>/dev/null | cut -f1 || true)
 				ORPHANED_PREFS+="  $size - $pref_file"$'\n'
 			fi
-		done < <(timeout 30 find "${PREFS_DIR}" -name "*.plist" -print0 2>/dev/null || true)
+		done < <(maintenance_foreground_timeout 30 find "${PREFS_DIR}" -name "*.plist" -print0 2>/dev/null || true)
 	fi
 
 	if [[ -n ${ORPHANED_PREFS} ]]; then
@@ -213,7 +214,12 @@ fi
 if any_modified "deep_cleaner_localizations" "/Applications"; then
 	append "=== LOCALIZATION FILES ==="
 	log_info "Scanning for unused language files..."
-	LANG_FILES=$(timeout 60 find /Applications -name "*.lproj" 2>/dev/null | grep -E "(Japanese|Korean|Chinese|French|German|Spanish|Italian)" | wc -l | tr -d ' ' || echo "0")
+	if ! LANG_FILES=$(
+		maintenance_foreground_timeout 60 find /Applications -name "*.lproj" 2>/dev/null |
+			{ grep -Ec '(Japanese|Korean|Chinese|French|German|Spanish|Italian)' || true; }
+	); then
+		LANG_FILES=0
+	fi
 	append "Non-English localization directories found: ${LANG_FILES}"
 	append "Consider using tools like Monolingual to remove unused languages"
 	append ""
@@ -237,7 +243,7 @@ if any_modified "deep_cleaner_duplicates" "${COMMON_DUPE_DIRS[@]}"; then
 	log_info "Scanning for potential duplicate files in common locations..."
 	for dir in "${COMMON_DUPE_DIRS[@]}"; do
 		if [[ -d $dir ]]; then
-			dupes=$(timeout 30 find "$dir" -type f \( -name "*copy*" -o -name "*duplicate*" -o -name "*(1)*" \) 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+			dupes=$(maintenance_foreground_timeout 30 find "$dir" -type f \( -name "*copy*" -o -name "*duplicate*" -o -name "*(1)*" \) 2>/dev/null | wc -l | tr -d ' ' || echo "0")
 			if ((dupes > 0)); then
 				append "Potential duplicates in $dir: $dupes files"
 			fi
@@ -367,7 +373,7 @@ if any_modified "deep_cleaner_logs" "${LOG_DIRS[@]}"; then
 	for log_dir in "${LOG_DIRS[@]}"; do
 		if [[ -d $log_dir ]] && [[ -r $log_dir ]]; then
 			log_size=$(du -sh "$log_dir" 2>/dev/null | cut -f1 || true)
-			old_logs=$(timeout 30 find "$log_dir" -name "*.log" -mtime +30 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+			old_logs=$(maintenance_foreground_timeout 30 find "$log_dir" -name "*.log" -mtime +30 2>/dev/null | wc -l | tr -d ' ' || echo "0")
 			append "$log_dir: $log_size ($old_logs files older than 30 days)"
 		fi
 	done

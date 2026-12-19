@@ -56,11 +56,10 @@ log_error() {
 }
 
 # Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090  # intentional dynamic sourcing
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
+SCRIPT_DIR="$_SM_DIR"
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
 
 log_info "Service monitoring started"
 
@@ -103,34 +102,17 @@ PROBLEM_PROCESSES=(
 # Monitoring Functions
 # =============================================================================
 
-# Cache disabled status to avoid repeated expensive launchctl calls
-SYSTEM_DISABLED_STATUS=""
-USER_DISABLED_STATUS=""
-
-init_disabled_status_cache() {
-	log_info "Initializing service status cache..."
-	SYSTEM_DISABLED_STATUS=$(sudo launchctl print-disabled system 2>/dev/null || true)
-	USER_DISABLED_STATUS=$(sudo launchctl print-disabled "gui/$USER_ID" 2>/dev/null || true)
+# Try the unprivileged read first; sudo may not have credentials under launchd.
+read_disabled_status() {
+	local domain="$1"
+	launchctl print-disabled "$domain" 2>/dev/null || sudo -n launchctl print-disabled "$domain" 2>/dev/null
 }
 
-check_disabled_status() {
-	local domain=$1
-	local service=$2
-
-	if [[ $domain == "system" ]]; then
-		if [[ -z $SYSTEM_DISABLED_STATUS ]]; then
-			# Fallback if cache empty (though it shouldn't be if init called)
-			sudo launchctl print-disabled system 2>/dev/null | grep -q "\"$service\" => disabled"
-			return $?
-		fi
-		echo "$SYSTEM_DISABLED_STATUS" | grep -q "\"$service\" => disabled"
+disable_service() {
+	if ((EUID == 0)); then
+		launchctl disable "$1" 2>/dev/null
 	else
-		if [[ -z $USER_DISABLED_STATUS ]]; then
-			# Fallback
-			sudo launchctl print-disabled "gui/$USER_ID" 2>/dev/null | grep -q "\"$service\" => disabled"
-			return $?
-		fi
-		echo "$USER_DISABLED_STATUS" | grep -q "\"$service\" => disabled"
+		sudo -n launchctl disable "$1" 2>/dev/null
 	fi
 }
 
@@ -143,7 +125,7 @@ check_process_running() {
 count_widget_extensions() {
 	# ⚡ Bolt Optimization: Use pgrep to avoid ps aux and multiple process spawns overhead
 	# Note: macOS pgrep doesn't support -c, so we pipe to wc -l
-	pgrep -f "\.appex/Contents/MacOS" | wc -l | tr -d ' '
+	{ pgrep -f "\.appex/Contents/MacOS" || true; } | wc -l | tr -d ' '
 }
 
 count_diagnostic_reports() {
@@ -167,74 +149,55 @@ REPORT=""
 ISSUES=0
 WARNINGS=0
 ACTIONS_TAKEN=0
+SKIPPED_DOMAINS=0
 
 append() { REPORT+="$1"$'\n'; }
-
-# Initialize cache
-init_disabled_status_cache
 
 append "========================================="
 append "Service Monitor Report - $(date)"
 append "========================================="
 append ""
 
-# Check system-level services
-append "System Services Status:"
-append "-----------------------"
-for service in "${SYSTEM_SERVICES[@]}"; do
-	[[ -z ${service// /} ]] && continue
-	if service_label_is_protected "$service"; then
-		append "PROTECTED $service: leave-alone (not enforced)"
-		log_info "$service is protected; skipping disable enforcement"
-		continue
+monitor_domain() {
+	local domain="$1" title="$2" disabled_status service
+	shift 2
+	append "$title Services Status:"
+	append "-----------------------"
+	# A failed or empty status query is unknown, not evidence that services are enabled.
+	if ! disabled_status=$(read_disabled_status "$domain") || [[ -z $disabled_status ]]; then
+		append "SKIPPED $domain: launchd status unavailable without prompting"
+		log_warn "Skipping $domain service enforcement: could not read launchd status non-interactively"
+		SKIPPED_DOMAINS=$((SKIPPED_DOMAINS + 1))
+		append ""
+		return 0
 	fi
-	if check_disabled_status "system" "$service"; then
-		append "✅ $service: DISABLED"
-		log_info "$service is correctly disabled"
-	else
-		append "❌ $service: NOT DISABLED (ISSUE!)"
-		log_error "$service is not disabled - attempting to re-disable"
-		if sudo launchctl disable "system/$service" 2>/dev/null; then
-			append "   ↳ Successfully re-disabled"
-			ACTIONS_TAKEN=$((ACTIONS_TAKEN + 1))
-			# Invalidate cache for this domain since we changed state
-			# Though strictly we only need to if we re-check, but good practice
-			SYSTEM_DISABLED_STATUS=""
-		else
-			append "   ↳ Failed to re-disable"
-			ISSUES=$((ISSUES + 1))
+	for service in "$@"; do
+		[[ -z ${service// /} ]] && continue
+		if service_label_is_protected "$service"; then
+			append "PROTECTED $service: leave-alone (not enforced)"
+			log_info "$service is protected; skipping disable enforcement"
+			continue
 		fi
-	fi
-done
-append ""
+		if grep -Fq -- "\"$service\" => disabled" <<<"$disabled_status"; then
+			append "✅ $service: DISABLED"
+			log_info "$service is correctly disabled"
+		else
+			append "❌ $service: NOT DISABLED (ISSUE!)"
+			log_error "$service is not disabled - attempting to re-disable"
+			if disable_service "$domain/$service"; then
+				append "   ↳ Successfully re-disabled"
+				ACTIONS_TAKEN=$((ACTIONS_TAKEN + 1))
+			else
+				append "   ↳ Failed to re-disable non-interactively"
+				ISSUES=$((ISSUES + 1))
+			fi
+		fi
+	done
+	append ""
+}
 
-# Check user-level services
-append "User Services Status:"
-append "---------------------"
-for service in "${USER_SERVICES[@]}"; do
-	[[ -z ${service// /} ]] && continue
-	if service_label_is_protected "$service"; then
-		append "PROTECTED $service: leave-alone (not enforced)"
-		log_info "$service is protected; skipping disable enforcement"
-		continue
-	fi
-	if check_disabled_status "user" "$service"; then
-		append "✅ $service: DISABLED"
-		log_info "$service is correctly disabled"
-	else
-		append "❌ $service: NOT DISABLED (ISSUE!)"
-		log_error "$service is not disabled - attempting to re-disable"
-		if sudo launchctl disable "gui/$USER_ID/$service" 2>/dev/null; then
-			append "   ↳ Successfully re-disabled"
-			ACTIONS_TAKEN=$((ACTIONS_TAKEN + 1))
-			USER_DISABLED_STATUS=""
-		else
-			append "   ↳ Failed to re-disable"
-			ISSUES=$((ISSUES + 1))
-		fi
-	fi
-done
-append ""
+monitor_domain system System "${SYSTEM_SERVICES[@]}"
+monitor_domain "gui/$USER_ID" User "${USER_SERVICES[@]}"
 
 # Check for problematic running processes
 append "Problematic Processes:"
@@ -322,6 +285,7 @@ append "Summary"
 append "========================================="
 append "Issues detected: $ISSUES"
 append "Warnings: $WARNINGS"
+append "Launchd domains skipped: $SKIPPED_DOMAINS"
 append "Remediation actions taken: $ACTIONS_TAKEN"
 append "Widget extensions running: $WIDGET_COUNT"
 append "Crash reports: $REPORT_COUNT"
@@ -334,6 +298,9 @@ if ((ISSUES > 0)); then
 elif ((WARNINGS > 0)); then
 	STATUS="⚠️  WARNINGS"
 	EXIT_CODE=1
+elif ((SKIPPED_DOMAINS > 0)); then
+	STATUS="ℹ️ LAUNCHD CHECKS SKIPPED"
+	EXIT_CODE=0
 else
 	STATUS="✅ ALL CLEAR"
 	EXIT_CODE=0

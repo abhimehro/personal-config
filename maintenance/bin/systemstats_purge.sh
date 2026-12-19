@@ -27,53 +27,46 @@
 
 set -euo pipefail
 
-# --- Load shared library (logging, locking, prune helpers) -------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../lib/common.sh
-source "$SCRIPT_DIR/../lib/common.sh"
-
-with_lock "systemstats_purge"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+destructive_parse_preview_args "$@"
+destructive_capture_dry_run_override
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh"
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env"
+destructive_restore_dry_run_override
 
 STATS_DIR="/private/var/db/systemstats"
-# Set KICK_DAEMON=1 to also `killall systemstats` after purging (relaunches
-# automatically on the next scheduled interval). Off by default to stay gentle.
-KICK_DAEMON="${SYSTEMSTATS_KICK_DAEMON:-0}"
+if [[ ! -d $STATS_DIR ]]; then
+	printf 'Stats directory not found; nothing to purge: %s\n' "$STATS_DIR"
+	exit 0
+fi
+if destructive_is_dry_run; then
+	destructive_find_delete "$STATS_DIR" -maxdepth 1 -type f -name '*.stats' >/dev/null
+	if [[ ${SYSTEMSTATS_KICK_DAEMON:-0} == 1 ]]; then
+		destructive_dry_run_log "Would restart systemstats after purging"
+	fi
+	exit 0
+fi
 
+# Do not request elevation from a scheduled job.
+if ((EUID != 0)); then
+	printf 'Not running as root; skipping systemstats purge.\n' >&2
+	exit 0
+fi
+
+# shellcheck source=maintenance/lib/common.sh
+source "$SCRIPT_DIR/../lib/common.sh"
+destructive_restore_dry_run_override
+with_lock "systemstats_purge"
+destructive_setup_logging "$LOG_DIR/systemstats_purge.log"
 log_info "systemstats purge started"
 
-# --- Privilege check (soft-fail to keep automated chains green) --------------
-if [[ ${EUID} -ne 0 ]]; then
-	log_warn "Not running as root; skipping systemstats purge (run via sudo to enable)."
-	log_info "systemstats purge complete (no-op)"
-	exit 0
-fi
+PURGED=$(destructive_find_delete "$STATS_DIR" -maxdepth 1 -type f -name '*.stats' | wc -l | tr -d ' ')
+log_info "Removed $PURGED stats file(s)"
 
-if [[ ! -d ${STATS_DIR} ]]; then
-	log_warn "Stats directory ${STATS_DIR} not found; nothing to purge."
-	exit 0
-fi
-
-# --- Purge accumulated .stats history ----------------------------------------
-# nullglob keeps the loop quiet when there is nothing to match.
-shopt -s nullglob
-stats_files=("${STATS_DIR}"/*.stats)
-shopt -u nullglob
-
-PURGED=0
-if [[ ${#stats_files[@]} -gt 0 ]]; then
-	if [[ ${DRY_RUN:-0} == "1" ]]; then
-		log_info "[DRY_RUN] Would remove ${#stats_files[@]} *.stats file(s) from ${STATS_DIR}"
-	else
-		rm -f "${stats_files[@]}" 2>/dev/null || true
-		PURGED=${#stats_files[@]}
-		log_info "Removed ${PURGED} *.stats file(s) from ${STATS_DIR}"
-	fi
-else
-	log_info "No *.stats files present in ${STATS_DIR} (already clean)"
-fi
-
-# --- Optionally kick the running daemon --------------------------------------
-if [[ ${KICK_DAEMON} == "1" && ${DRY_RUN:-0} != "1" ]]; then
+if [[ ${SYSTEMSTATS_KICK_DAEMON:-0} == 1 ]] && destructive_is_live; then
 	if killall systemstats 2>/dev/null; then
 		log_info "Sent SIGTERM to running systemstats (will relaunch on next interval)"
 	else
@@ -83,4 +76,3 @@ fi
 
 notify "systemstats Purge" "Removed ${PURGED} stats file(s)"
 log_info "systemstats purge complete"
-echo "systemstats purge completed successfully!"

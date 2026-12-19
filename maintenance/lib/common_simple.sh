@@ -12,21 +12,22 @@ export PATH="$PATH:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:
 
 # Repository-aware paths
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC2034 # Public path for callers of this library.
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-MNT_ROOT="$REPO_ROOT/maintenance"
+MNT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Logging setup
 LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 mkdir -p "$LOG_DIR" "$MNT_ROOT/tmp"
 
-# Load config if it exists
-CONFIG_FILE="$MNT_ROOT/conf/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	set -a
-	# shellcheck disable=SC1090  # intentional dynamic sourcing
-	source "$CONFIG_FILE" 2>/dev/null || true
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/config.sh" || return 1
+set -a
+maintenance_load_config "$MNT_ROOT/conf/config.env" || {
 	set +a
-fi
+	return 1
+}
+set +a
 
 # =============================================================================
 # LOGGING FUNCTIONS
@@ -65,7 +66,11 @@ with_lock() {
 	local lock_dir="$MNT_ROOT/tmp/${name}.lock"
 
 	if mkdir "$lock_dir" 2>/dev/null; then
-		trap "rm -rf '$lock_dir' 2>/dev/null || true" EXIT INT TERM
+		# Defer expansion until EXIT; never interpolate the path into trap code.
+		_MAINTENANCE_LOCK_DIR="$lock_dir"
+		trap 'rmdir -- "$_MAINTENANCE_LOCK_DIR" 2>/dev/null || true' EXIT
+		trap 'exit 130' INT
+		trap 'exit 143' TERM
 		log_debug "Lock acquired: $lock_dir"
 	else
 		log_warn "Another instance is running (lock: $lock_dir); exiting."

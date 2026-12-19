@@ -1,5 +1,22 @@
 # Lessons Learned
 
+## Live cleanup fixtures (#846)
+
+Install command mocks before the first preview or live run. Check that the
+fixture resolves its own executable, then assert no calls in preview and the
+expected arguments in live mode. A mock installed later can leave host tools
+exposed or silently skip coverage when they are absent.
+
+## Maintenance locks and archive publication (#846)
+
+**Pattern:** A parent-only termination released the maintenance lock while a
+child was still active. A failed compressor also left its partial output under
+the same name pattern that backup retention treats as a valid archive.
+
+**Rule:** Stop and reap active job groups before releasing their lock. Stage
+archives outside the retention glob, then publish only after compression
+succeeds. Test parent-only signals and compressors that write before failing.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

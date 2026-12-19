@@ -157,6 +157,15 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# A later --run cannot override an explicit dry-run or create the destination.
+check_exit "--dry-run takes precedence over --run" 0 \
+	env HOME="$MOCK_HOME" bash "$SCRIPT" --dry-run --run --full --dest "$TEST_DIR/mirror"
+check_output "conflicting flags report preview mode" "DRY RUN MODE" "$TEST_DIR/check.log"
+if [[ -e $TEST_DIR/mirror ]]; then
+	echo "FAIL: conflicting flags created a live backup destination"
+	FAIL=$((FAIL + 1))
+fi
+
 # ---- Summary ----
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="
