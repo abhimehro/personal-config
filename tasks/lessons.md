@@ -1,5 +1,12 @@
 # Lessons Learned
 
+## Live cleanup fixtures (#846)
+
+Install command mocks before the first preview or live run. Check that the
+fixture resolves its own executable, then assert no calls in preview and the
+expected arguments in live mode. A mock installed later can leave host tools
+exposed or silently skip coverage when they are absent.
+
 ## Maintenance locks and archive publication (#846)
 
 **Pattern:** A parent-only termination released the maintenance lock while a

@@ -57,6 +57,23 @@ chmod 600 "$fixture/conf/config.env"
 for command in sudo atsutil osascript terminal-notifier npm pip3 gem; do
 	printf '#!/bin/sh\nexit 0\n' >"$mock/$command"
 done
+export CASK_FIXTURE="$TEST_DIR/caskroom"
+export BREW_CALLS="$TEST_DIR/cleanup-brew.calls"
+cat >"$mock/brew" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >>"$BREW_CALLS"
+if [[ $1 == --caskroom ]]; then
+	printf '%s\n' "$CASK_FIXTURE"
+fi
+exit 0
+MOCK
+# Exercise the timed cleanup even on macOS hosts without GNU timeout.
+cat >"$mock/timeout" <<'MOCK'
+#!/bin/sh
+[ "$2" = brew ] || exit 1
+shift 2
+exec "${0%/*}/brew" "$@"
+MOCK
 cat >"$mock/find" <<'MOCK'
 #!/bin/bash
 [[ $1 == /tmp ]] && exit 0
@@ -64,13 +81,17 @@ exec /usr/bin/find "$@"
 MOCK
 chmod +x "$mock/"*
 export PATH="$mock:$PATH"
+[[ $(command -v brew) == "$mock/brew" ]] || fail 'brew is not isolated to the fixture'
 
 old_temp="$TEST_CONFIG_TMP/old-temp.fixture"
 touch -t 202001010000 "$old_temp"
 TMPDIR="$TEST_DIR" bash "$fixture/bin/execute_cleanup.sh" --dry-run >"$TEST_DIR/preview.log" 2>&1
+grep -Fq 'Would run brew cleanup --prune=1' "$TEST_DIR/preview.log" || fail 'preview omitted Homebrew cleanup'
+[[ ! -s $BREW_CALLS ]] || fail 'preview invoked Homebrew'
 grep -Fq 'old-temp.fixture' "$TEST_DIR/preview.log" || fail 'preview did not use configured TMPDIR'
 [[ -f $old_temp && ! -d $HOME/Library/Logs && ! -d $fixture/tmp ]] || fail 'preview wrote files'
 TMPDIR="$TEST_DIR" bash "$fixture/bin/execute_cleanup.sh" --yes >"$TEST_DIR/live.log" 2>&1
+[[ $(cat "$BREW_CALLS") == 'cleanup --prune=1' ]] || fail 'live cleanup did not invoke the expected brew command exactly once'
 grep -Fq 'old-temp.fixture' "$HOME/Library/Logs/maintenance/execute_cleanup.log" || fail 'live did not use configured TMPDIR'
 [[ ! -e $old_temp ]] || fail 'live fixture did not remove the same candidate'
 
@@ -119,18 +140,9 @@ if grep -Eq 'Would remove: .*DerivedData/active$' "$TEST_DIR/system.log"; then
 fi
 
 # Confirm Brew continues after its two audited Caskroom removal failures.
-export CASK_FIXTURE="$TEST_DIR/caskroom"
 export BREW_CALLS="$TEST_DIR/brew.calls"
 mkdir -p "$CASK_FIXTURE/has-metadata/.metadata/version/date/Casks" "$CASK_FIXTURE/has-metadata/old.upgrading" "$CASK_FIXTURE/leftover"
 touch "$CASK_FIXTURE/has-metadata/.metadata/version/date/Casks/entry.json"
-cat >"$mock/brew" <<'MOCK'
-#!/bin/bash
-printf '%s\n' "$*" >>"$BREW_CALLS"
-if [[ $1 == --caskroom ]]; then
-	printf '%s\n' "$CASK_FIXTURE"
-fi
-exit 0
-MOCK
 cat >"$mock/rm" <<'MOCK'
 #!/bin/bash
 for arg in "$@"; do
@@ -140,7 +152,7 @@ for arg in "$@"; do
 done
 exec /bin/rm "$@"
 MOCK
-chmod +x "$mock/brew" "$mock/rm"
+chmod +x "$mock/rm"
 bash "$fixture/bin/brew_maintenance.sh" >"$TEST_DIR/brew.log" 2>&1
 grep -Fxq autoremove "$BREW_CALLS" || fail 'Caskroom failure stopped Homebrew autoremove'
 grep -Fq 'Could not remove upgrade staging directory' "$TEST_DIR/brew.log" || fail 'upgrade staging failure not logged'

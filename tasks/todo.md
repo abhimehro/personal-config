@@ -2,6 +2,7 @@
 
 ## #846 — Maintenance safety guardrails
 
+- [x] Isolate Homebrew before cleanup tests and verify preview and live calls.
 - [x] Merge the latest main without rewriting PR #2899 history.
 - [x] Correct the localization count and normalize the task document headings.
 - [x] Rerun the shell correctness gate and affected maintenance tests.
