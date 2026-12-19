@@ -18,6 +18,8 @@ link ownership and target state before use, and verify exact-path creation.
   in both copy modes; test a source swap before the copy starts.
 - [x] Recompare contents after backup and before relinking; allocate unique
   backups and prove same-second imports preserve both prior versions.
+- [x] Require ownership of the resolved Zsh source and skip copying aliases
+  of the repository file; test both modes and conditional canonicalization.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # #842 — GitHub Actions supply-chain hardening

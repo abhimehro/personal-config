@@ -362,4 +362,71 @@ grep -Fxq 'export EDITOR=first' "${backup_files[@]}"
 grep -Fxq 'keep unchanged' "$test_dir/backup-decoy"
 cmp "$HOME/.zshrc" "$REPO_ROOT/configs/.zshrc"
 
+# A locally owned symlink is not sufficient if its referent belongs to
+# another user. Test ownership independently for the leaf and resolved stat.
+resolved_bin="$test_dir/resolved-bin"
+mkdir "$resolved_bin"
+export RESOLVED_OWNER_MARKER
+RESOLVED_OWNER_MARKER=''
+cat >"$resolved_bin/stat" <<'STUB'
+#!/usr/bin/env bash
+if [[ ($1 == -Lc || $1 == -Lf) && ${!#} == "$HOME/.zshrc" &&
+	(-z $RESOLVED_OWNER_MARKER || -e $RESOLVED_OWNER_MARKER) ]]; then
+	actual=$("$REAL_STAT" "$@") || exit 1
+	printf '%s:%s\n' "$FOREIGN_UID" "${actual#*:}"
+else
+	exec "$REAL_STAT" "$@"
+fi
+STUB
+cat >"$resolved_bin/cp" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_CP" "$@"
+if [[ -n $RESOLVED_OWNER_MARKER && $1 == -L && $2 == "$HOME/.zshrc" ]]; then
+	touch "$RESOLVED_OWNER_MARKER"
+fi
+STUB
+chmod +x "$resolved_bin/stat" "$resolved_bin/cp"
+unlink "$HOME/.zshrc"
+ln -s "$CHANGED_ZSH_TARGET" "$HOME/.zshrc"
+cp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
+backups_before=$(find "$REPO_ROOT/configs" -maxdepth 1 -name '.zshrc.backup.*' -print | sort)
+check_foreign_zsh_source() {
+	expect_failure 'Cannot verify resolved .zshrc ownership' env PATH="$resolved_bin:$PATH" "$zsh_sync" "$@"
+	cmp "$test_dir/repo-zshrc-before" "$REPO_ROOT/configs/.zshrc"
+	[[ $(readlink "$HOME/.zshrc") == "$CHANGED_ZSH_TARGET" ]]
+	[[ $(find "$REPO_ROOT/configs" -maxdepth 1 -name '.zshrc.backup.*' -print | sort) == "$backups_before" ]]
+	[[ -z $(find "$REPO_ROOT/configs" -maxdepth 1 -name '.zshrc.stage.*' -print) ]]
+}
+check_foreign_zsh_source
+check_foreign_zsh_source --no-symlink
+
+# Also simulate ownership changing only after the staging copy finishes.
+RESOLVED_OWNER_MARKER="$test_dir/referent-owner-changed"
+check_foreign_zsh_source
+[[ -e $RESOLVED_OWNER_MARKER ]]
+unlink "$RESOLVED_OWNER_MARKER"
+check_foreign_zsh_source --no-symlink
+[[ -e $RESOLVED_OWNER_MARKER ]]
+
+# A relative alias to the repository file must never copy over that file.
+# Only default sync should replace the relative link with the canonical path.
+HOME="$test_dir/alias-home"
+REPO_ROOT="$HOME/dev/personal-config"
+mkdir -p "$REPO_ROOT/configs"
+printf 'export EDITOR=relative\n' >"$REPO_ROOT/configs/.zshrc"
+relative_target='dev/personal-config/configs/.zshrc'
+ln -s "$relative_target" "$HOME/.zshrc"
+repo_inode=$(stat -c '%d:%i' "$REPO_ROOT/configs/.zshrc" 2>/dev/null || stat -f '%d:%i' "$REPO_ROOT/configs/.zshrc")
+for option in --no-symlink --extract-only; do
+	"$zsh_sync" "$option" >"$out"
+	[[ $(readlink "$HOME/.zshrc") == "$relative_target" ]]
+done
+"$zsh_sync" >"$out"
+[[ $(readlink "$HOME/.zshrc") == "$REPO_ROOT/configs/.zshrc" ]]
+"$zsh_sync" >"$out"
+[[ $(stat -c '%d:%i' "$REPO_ROOT/configs/.zshrc" 2>/dev/null || stat -f '%d:%i' "$REPO_ROOT/configs/.zshrc") == "$repo_inode" ]]
+[[ -z $(find "$REPO_ROOT/configs" -maxdepth 1 \( -name '.zshrc.backup.*' -o -name '.zshrc.stage.*' \) -print) ]]
+grep -Fxq 'export EDITOR=relative' "$REPO_ROOT/configs/.zshrc"
+
 echo 'Config sync regression tests passed.'

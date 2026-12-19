@@ -97,26 +97,6 @@ if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
 	config_require_target "$REPO_ZSHRC" file
 fi
 
-# If it's already a symlink to repo, check if it's correct
-ALREADY_SYNCED=0
-if [[ -n $link_target ]]; then
-	if [[ $link_target == "$REPO_ZSHRC"$'\n.' ]]; then
-		config_verify_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
-		success "Local .zshrc is already symlinked to repository"
-		ALREADY_SYNCED=1
-		if [[ $EXTRACT_ONLY -eq 0 ]]; then
-			log "Nothing to do - configs are in sync"
-		fi
-	else
-		warn "Local .zshrc is symlinked to a different location"
-		log "Will update to point to repository"
-	fi
-fi
-
-if [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && $ALREADY_SYNCED -eq 0 ]]; then
-	config_require_perl
-fi
-
 # Check the leaf (without dereferencing) and the resolved file identity.
 zsh_source_fingerprint() {
 	local leaf resolved current_link=''
@@ -141,6 +121,11 @@ zsh_source_fingerprint() {
 	if ! resolved=$(stat -Lc '%u:%d:%i' "$LOCAL_ZSHRC" 2>/dev/null || stat -Lf '%u:%d:%i' "$LOCAL_ZSHRC" 2>/dev/null) ||
 		[[ $(config_link_identity "$LOCAL_ZSHRC") != "$leaf" ]]; then
 		error "Local .zshrc changed or became unreadable: $LOCAL_ZSHRC"
+		return 1
+	fi
+	# Owning a link does not establish ownership of the shell code it refers to.
+	if [[ ${resolved%%:*} != "$EUID" ]]; then
+		error "Cannot verify resolved .zshrc ownership for current user: $LOCAL_ZSHRC"
 		return 1
 	fi
 	printf '%s\n%s\n' "$leaf" "$resolved"
@@ -184,8 +169,8 @@ backup_zsh_config() {
 # Steps 1–3: Stage and publish the verified import, then optionally relink.
 # =============================================================================
 import_zsh_config() (
-	local expected mode
-	expected=$(zsh_source_fingerprint) || exit 1
+	local expected="$1" mode
+	verify_zsh_source "$expected" || exit 1
 	# SECURITY: Copy into a private file alongside the repo config. A rejected
 	# source must never reach the tracked shell startup file, even in copy-only mode.
 	staged=$(mktemp "${REPO_ZSHRC}.stage.XXXXXXXX") || exit 1
@@ -209,8 +194,29 @@ import_zsh_config() (
 	fi
 )
 
-if [[ $EXTRACT_ONLY -eq 0 && $ALREADY_SYNCED -eq 0 ]]; then
-	import_zsh_config
+expected_source=$(zsh_source_fingerprint)
+ALREADY_SYNCED=0
+if [[ $LOCAL_ZSHRC -ef $REPO_ZSHRC ]]; then
+	# A relative or otherwise equivalent link already points at the repo file.
+	# Replacing that file would invalidate our own source identity check.
+	verify_zsh_import "$expected_source" "$REPO_ZSHRC" || exit 1
+	ALREADY_SYNCED=1
+	if [[ $link_target == "$REPO_ZSHRC"$'\n.' ]]; then
+		config_verify_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
+	elif [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && ! $HOME -ef ${REPO_ZSHRC%/*} ]]; then
+		# Do not replace the repository entry itself if HOME aliases configs/.
+		config_require_perl
+		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
+	fi
+	success "Local .zshrc already resolves to the repository file"
+elif [[ $EXTRACT_ONLY -eq 0 ]]; then
+	if [[ -n $link_target ]]; then
+		warn "Local .zshrc is symlinked to a different location"
+	fi
+	if [[ $CREATE_SYMLINK -eq 1 ]]; then
+		config_require_perl
+	fi
+	import_zsh_config "$expected_source"
 fi
 
 # =============================================================================
@@ -367,7 +373,7 @@ echo ""
 if [[ $EXTRACT_ONLY -eq 1 ]]; then
 	log "Extraction complete (no files modified)"
 elif [[ $ALREADY_SYNCED -eq 1 ]]; then
-	success "Zsh configuration already in sync (no changes needed)"
+	success "Zsh configuration already in sync (no copy needed)"
 else
 	success "Zsh configuration synced to repository"
 	if [[ $CREATE_SYMLINK -eq 1 ]]; then
