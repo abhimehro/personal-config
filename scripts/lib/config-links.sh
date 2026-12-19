@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Config sync assumes the checkout and destination parent directories are
 # trusted. These checks protect the managed leaf paths, not writable ancestors.
+# On Darwin, serialize changes to the managed directory entries: moves are
+# best-effort no-clobber checks, not atomic exclusion against concurrent writers.
 
 config_require_target() {
 	local target="$1" kind="$2"
@@ -96,8 +98,10 @@ config_require_perl() {
 config_move_to_free_path() {
 	local source="$1" destination="$2" identity dest_identity nested recovery_path='' move_failed=0
 	# Refuse an observed competing entry (including a dangling symlink).
-	# BSD mv cannot provide an atomic exclusive exact-path rename; report
-	# where the original actually resides if a directory races the move.
+	# BSD mv cannot provide an atomic exclusive exact-path rename. A dangling
+	# symlink appearing after the precheck can be replaced; matching the
+	# destination identity afterward cannot prove that the name stayed free.
+	# Report the actual recovery location if a directory races the move.
 	identity=$(config_link_identity "$source") || return 1
 	if [[ -e $destination || -L $destination ]]; then
 		printf 'ERROR: Destination occupied: %s; original saved at %s\n' "$destination" "$source" >&2

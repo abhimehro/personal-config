@@ -8,8 +8,8 @@ link ownership and target state before use, and verify exact-path creation.
 - [x] Set compatible launchd policies in active plists and the maintenance generator.
 - [x] Verify real sync with a temporary home, exercise failure cases, and check
   generated and static plists.
-- [x] Preserve the active path on failed replacement and prove rollback never
-  overwrites a new destination (AO review).
+- [x] Preserve the active path on failed replacement and verify rollback leaves
+  an observed competing destination intact (AO review).
 - [x] Restore the prior entry if the newly created link fails verification,
   without removing a competing entry (AO re-review).
 - [x] Restore verifier failure aggregation and preserve ownership diagnostics
@@ -24,6 +24,8 @@ link ownership and target state before use, and verify exact-path creation.
   test that the bulk run continues.
 - [x] Report the actual recovery location on a Darwin container-move race and
   reject a Zsh edit in the displaced source before activating a relink.
+- [x] Document the accepted non-atomic Darwin move window: serialize changes
+  to the managed names; a late dangling symlink can escape the precheck.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 # #842 — GitHub Actions supply-chain hardening

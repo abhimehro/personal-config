@@ -7,7 +7,7 @@ link creator. A creator failure left the active path absent and made consumers
 such as SSH fall back to defaults.
 
 **Rule:** Check the creator before modifying an active path, keep the old
-config recoverable, and restore it only when the destination is still free.
+config recoverable, and restore it only when the destination is observed free.
 Test failure with an existing config and with a destination appearing during
 replacement, not only on a fresh install. Treat successful creation followed
 by failed verification as a separate outcome: record the created link's
@@ -37,6 +37,11 @@ doing a bulk update. Defer that label to an explicit external reload and
 test that remaining jobs are still processed. A move's failed verification
 must report the actual recovery location; compare a displaced import before
 activating its replacement and restore an edit if the destination remains free.
+
+**Darwin limitation:** The `mv -nh` precheck and post-move identity checks are
+not atomic no-clobber. A dangling symlink created in the gap can be replaced
+without an observable identity mismatch. Serialize changes to managed names
+in trusted parents; do not describe the checks as an exclusive rename.
 
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
