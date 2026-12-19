@@ -35,5 +35,14 @@
 
     <key>RunAtLoad</key>
     <true/>
+
+    <key>StandardInputPath</key>
+    <string>/dev/null</string>
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>AbandonProcessGroup</key>
+    <false/>
 </dict>
 </plist>

@@ -27,6 +27,7 @@
 #   sync-launchagents.sh --verbose       # extra logging
 #   sync-launchagents.sh --status        # just print current state
 #   sync-launchagents.sh com.speedybee.media.server  # sync a single label
+#   sync-launchagents.sh com.speedybee.sync-launchagents  # update from a terminal
 # ============================================================================
 
 set -euo pipefail
@@ -42,6 +43,7 @@ readonly LOG_DIR="$HOME/Library/Logs"
 readonly STATE_DIR="$HOME/.local/state/sync-launchagents"
 readonly STATE_FILE="$STATE_DIR/manifest.tsv"
 readonly LABEL_PREFIX_FILTER="com.speedybee." # for --prune scoping
+readonly SELF_LABEL="com.speedybee.sync-launchagents"
 
 # ── Colors ─────────────────────────────────────────────────────────────────
 if [[ -t 1 ]]; then
@@ -284,7 +286,7 @@ fi
 info "Syncing ${#SRC_PLISTS[@]} LaunchAgent(s) from personal-config → $DEST_DIR"
 [[ $DRY_RUN == "true" ]] && warn "Dry-run mode: no writes, no launchctl mutations."
 
-declare -i installed=0 updated=0 unchanged=0 failed=0
+declare -i installed=0 updated=0 unchanged=0 deferred=0 failed=0
 tmp_manifest="$(mktemp)"
 trap 'rm -f "$tmp_manifest"' EXIT
 
@@ -336,6 +338,20 @@ for src in "${SRC_PLISTS[@]}"; do
 		"$C_GRAY" "${src/#$HOME/~}" "$C_RESET" \
 		"$C_GRAY" "${dst/#$HOME/~}" "$C_RESET"
 
+	# The existing login agent runs this script in bulk mode. Booting out its
+	# own label would terminate the sync before the remaining jobs are loaded.
+	# Require an explicit invocation from outside that job for its own reload.
+	if [[ $label == "$SELF_LABEL" ]] &&
+		{ [[ $ONLY_LABEL != "$SELF_LABEL" ]] || [[ $(current_pid "$label") == "$$" ]]; } &&
+		{ [[ $needs_install == true ]] || ! is_loaded "$label"; }; then
+		warn "deferred $label — reload from a terminal: \"$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh\" $SELF_LABEL"
+		deferred+=1
+		if [[ $DRY_RUN != "true" ]]; then
+			printf '%s\t%s\t%s\tdeferred-self\n' "$label" "$src_sum" "$dst" >>"$tmp_manifest"
+		fi
+		continue
+	fi
+
 	if ! "$needs_install"; then
 		if [[ $DRY_RUN == "true" ]]; then
 			if is_loaded "$label"; then
@@ -381,7 +397,11 @@ for src in "${SRC_PLISTS[@]}"; do
 
 	# 1. Unload current instance
 	unload_label "$label"
-	kill_lingering_for_label "$label" "$src"
+	# For a manual self-reload, matching the script name could kill this
+	# foreground invocation too. launchctl already handles the old job.
+	if [[ $label != "$SELF_LABEL" ]]; then
+		kill_lingering_for_label "$label" "$src"
+	fi
 
 	# 2. Replace destination with a real file copy (overwriting symlink if any)
 	rm -f "$dst"
@@ -423,6 +443,11 @@ if [[ $PRUNE == "true" ]]; then
 		fi
 
 		label="${fname%.plist}"
+		if [[ $label == "$SELF_LABEL" ]]; then
+			warn "deferred orphan removal of $label — unload and remove it from a terminal"
+			deferred+=1
+			continue
+		fi
 		# Only prune if the file is broken (symlink to nowhere) or matches our prefix
 		is_broken_symlink=false
 		[[ -L $dst && ! -e $dst ]] && is_broken_symlink=true
@@ -453,6 +478,7 @@ info "Summary"
 printf '  installed: %s%d%s\n' "$C_GREEN" "$installed" "$C_RESET"
 printf '  updated:   %s%d%s\n' "$C_GREEN" "$updated" "$C_RESET"
 printf '  unchanged: %s%d%s\n' "$C_GRAY" "$unchanged" "$C_RESET"
+printf '  deferred:  %s%d%s\n' "$C_YELLOW" "$deferred" "$C_RESET"
 printf '  failed:    %s%d%s\n' "$C_RED" "$failed" "$C_RESET"
 echo
 info "Post-sync status"

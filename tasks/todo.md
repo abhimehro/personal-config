@@ -1,3 +1,31 @@
+# GitHub #845 — Symlink and launchd hardening
+
+T3+S — Treat the repo and destination parent directories as trusted; validate
+link ownership and target state before use, and verify exact-path creation.
+
+- [x] Trace config sync callers and launchd install/generation paths.
+- [x] Fail closed on unsafe links and missing or unreadable required targets.
+- [x] Set compatible launchd policies in active plists and the maintenance generator.
+- [x] Verify real sync with a temporary home, exercise failure cases, and check
+  generated and static plists.
+- [x] Preserve the active path on failed replacement and prove rollback never
+  overwrites a new destination (AO review).
+- [x] Restore the prior entry if the newly created link fails verification,
+  without removing a competing entry (AO re-review).
+- [x] Restore verifier failure aggregation and preserve ownership diagnostics
+  during Zsh sync; cover both cases with regression tests (PR #2896 review).
+- [x] Stage Zsh imports privately and revalidate the source before publishing
+  in both copy modes; test a source swap before the copy starts.
+- [x] Recompare contents after backup and before relinking; allocate unique
+  backups and prove same-second imports preserve both prior versions.
+- [x] Require ownership of the resolved Zsh source and skip copying aliases
+  of the repository file; test both modes and conditional canonicalization.
+- [x] Defer the login updater's own reload to an explicit external invocation;
+  test that the bulk run continues.
+- [x] Report the actual recovery location on a Darwin container-move race and
+  reject a Zsh edit in the displaced source before activating a relink.
+- [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
+
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.

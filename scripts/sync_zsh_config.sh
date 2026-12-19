@@ -8,7 +8,10 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT:-"$(cd "$SCRIPT_DIR/.." && pwd)"}"
+# shellcheck source=scripts/lib/config-links.sh
+source "$SCRIPT_DIR/lib/config-links.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -31,6 +34,7 @@ ENHANCEMENTS_FILE="$REPO_ROOT/configs/.zshrc.enhancements.md"
 # Options
 CREATE_SYMLINK=1
 EXTRACT_ONLY=0
+DRY_RUN=0
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -80,72 +84,139 @@ echo "Syncing Zsh Configuration to Repository"
 echo "=========================================="
 echo ""
 
-# Check if local .zshrc exists
-if [[ ! -f $LOCAL_ZSHRC ]] && [[ ! -L $LOCAL_ZSHRC ]]; then
-	error "Local .zshrc not found: $LOCAL_ZSHRC"
+# Inspect ownership before following a local symlink to import its contents.
+link_target=''
+if [[ -L $LOCAL_ZSHRC ]]; then
+	link_target=$(config_read_owned_link "$LOCAL_ZSHRC" && printf '.')
+fi
+if [[ ! -f $LOCAL_ZSHRC || ! -r $LOCAL_ZSHRC ]]; then
+	error "Local .zshrc is missing or unreadable: $LOCAL_ZSHRC"
 	exit 1
 fi
-
-# If it's already a symlink to repo, check if it's correct
-ALREADY_SYNCED=0
-if [[ -L $LOCAL_ZSHRC ]]; then
-	link_target=$(readlink "$LOCAL_ZSHRC")
-	if [[ $link_target == "$REPO_ZSHRC" ]]; then
-		success "Local .zshrc is already symlinked to repository"
-		ALREADY_SYNCED=1
-		if [[ $EXTRACT_ONLY -eq 0 ]]; then
-			log "Nothing to do - configs are in sync"
-		fi
-	else
-		warn "Local .zshrc is symlinked to different location: $link_target"
-		log "Will update to point to repository"
-	fi
+if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
+	config_require_target "$REPO_ZSHRC" file
 fi
 
-# =============================================================================
-# Step 1: Backup existing repo .zshrc (if exists)
-# =============================================================================
-if [[ -f $REPO_ZSHRC ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	backup_path="${REPO_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S)"
+# Check the leaf (without dereferencing) and the resolved file identity.
+zsh_source_fingerprint() {
+	local source_path="${1:-$LOCAL_ZSHRC}" leaf resolved current_link=''
+	if ! leaf=$(config_link_identity "$source_path"); then
+		error "Local .zshrc is missing or unreadable: $source_path"
+		return 1
+	fi
+	if [[ -L $source_path ]]; then
+		current_link=$(config_read_owned_link "$source_path" && printf '.') || return 1
+	elif [[ ${leaf%%:*} != "$EUID" ]]; then
+		error "Cannot verify local .zshrc ownership for current user: $source_path"
+		return 1
+	fi
+	if [[ $current_link != "$link_target" ]]; then
+		error "Local .zshrc symlink changed during sync: $source_path"
+		return 1
+	fi
+	if [[ ! -f $source_path || ! -r $source_path ]]; then
+		error "Local .zshrc is missing or unreadable: $source_path"
+		return 1
+	fi
+	if ! resolved=$(stat -Lc '%u:%d:%i' "$source_path" 2>/dev/null || stat -Lf '%u:%d:%i' "$source_path" 2>/dev/null) ||
+		[[ $(config_link_identity "$source_path") != "$leaf" ]]; then
+		error "Local .zshrc changed or became unreadable: $source_path"
+		return 1
+	fi
+	# Owning a link does not establish ownership of the shell code it refers to.
+	if [[ ${resolved%%:*} != "$EUID" ]]; then
+		error "Cannot verify resolved .zshrc ownership for current user: $source_path"
+		return 1
+	fi
+	printf '%s\n%s\n' "$leaf" "$resolved"
+}
+
+verify_zsh_source() {
+	local expected="$1" source_path="${2:-$LOCAL_ZSHRC}" current
+	current=$(zsh_source_fingerprint "$source_path") || return 1
+	if [[ $current != "$expected" ]]; then
+		error "Local .zshrc or its resolved file changed during sync: $source_path"
+		return 1
+	fi
+}
+
+verify_zsh_import() {
+	local expected="$1" reference="$2" source_path="${3:-$LOCAL_ZSHRC}"
+	verify_zsh_source "$expected" "$source_path" || return 1
+	# Identity checks alone miss in-place edits and a transient link redirect
+	# that was undone. Compare the bytes and then recheck the source identity.
+	if ! cmp -s "$source_path" "$reference"; then
+		error "Local .zshrc contents changed during sync: $source_path"
+		return 1
+	fi
+	verify_zsh_source "$expected" "$source_path"
+}
+
+backup_zsh_config() {
+	local backup_path
+	# Reserve a unique, private backup; do not write to a predictable pathname
+	# that could already contain a previous backup or a symlink.
+	backup_path=$(mktemp "${REPO_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S).XXXXXXXX") || return 1
 	log "Backing up existing repo .zshrc to: $backup_path"
-	cp "$REPO_ZSHRC" "$backup_path"
+	if ! cp "$REPO_ZSHRC" "$backup_path"; then
+		rm -f -- "$backup_path"
+		return 1
+	fi
 	success "Backup created"
-fi
+}
 
 # =============================================================================
-# Step 2: Copy local .zshrc to repository
+# Steps 1–3: Stage and publish the verified import, then optionally relink.
 # =============================================================================
-if [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	# Copy local .zshrc to repository (use -L to follow symlinks on macOS)
-	if [[ -L $LOCAL_ZSHRC ]]; then
-		log "Following symlink and copying content to repository"
-	else
-		log "Copying local .zshrc to repository"
+import_zsh_config() (
+	local expected="$1" mode
+	verify_zsh_source "$expected" || exit 1
+	# SECURITY: Copy into a private file alongside the repo config. A rejected
+	# source must never reach the tracked shell startup file, even in copy-only mode.
+	staged=$(mktemp "${REPO_ZSHRC}.stage.XXXXXXXX") || exit 1
+	trap 'rm -f -- "$staged"' EXIT
+	cp -L "$LOCAL_ZSHRC" "$staged"
+	verify_zsh_import "$expected" "$staged" || exit 1
+	if [[ -e $REPO_ZSHRC || -L $REPO_ZSHRC ]]; then
+		config_require_target "$REPO_ZSHRC" file
+		backup_zsh_config || exit 1
+		# Preserve the existing config's mode, but only after source validation.
+		mode=$(stat -c '%a' "$REPO_ZSHRC" 2>/dev/null || stat -f '%Lp' "$REPO_ZSHRC" 2>/dev/null)
+		chmod "$mode" "$staged"
 	fi
-	# -L dereferences symlinks (portable across BSD/GNU)
-	cp -L "$LOCAL_ZSHRC" "$REPO_ZSHRC"
+	verify_zsh_import "$expected" "$staged" || exit 1
+	mv -f "$staged" "$REPO_ZSHRC"
+	trap - EXIT
 	success "Copied to: $REPO_ZSHRC"
-fi
-
-# =============================================================================
-# Step 3: Create symlink (unless --no-symlink or --extract-only)
-# =============================================================================
-if [[ $CREATE_SYMLINK -eq 1 ]] && [[ $EXTRACT_ONLY -eq 0 ]] && [[ $ALREADY_SYNCED -eq 0 ]]; then
-	# Remove existing file/symlink
-	if [[ -e $LOCAL_ZSHRC ]] || [[ -L $LOCAL_ZSHRC ]]; then
-		# Only backup if it's a regular file (not already a symlink)
-		if [[ ! -L $LOCAL_ZSHRC ]]; then
-			backup_path="${LOCAL_ZSHRC}.backup.$(date +%Y%m%d_%H%M%S)"
-			log "Backing up local .zshrc to: $backup_path"
-			mv "$LOCAL_ZSHRC" "$backup_path"
-		else
-			rm "$LOCAL_ZSHRC"
-		fi
+	if [[ $CREATE_SYMLINK -eq 1 ]]; then
+		verify_zsh_import "$expected" "$REPO_ZSHRC" || exit 1
+		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file '' backup verify_zsh_import "$expected"
 	fi
+)
 
-	log "Creating symlink: $LOCAL_ZSHRC -> $REPO_ZSHRC"
-	ln -s "$REPO_ZSHRC" "$LOCAL_ZSHRC"
-	success "Symlink created"
+expected_source=$(zsh_source_fingerprint)
+ALREADY_SYNCED=0
+if [[ $LOCAL_ZSHRC -ef $REPO_ZSHRC ]]; then
+	# A relative or otherwise equivalent link already points at the repo file.
+	# Replacing that file would invalidate our own source identity check.
+	verify_zsh_import "$expected_source" "$REPO_ZSHRC" || exit 1
+	ALREADY_SYNCED=1
+	if [[ $link_target == "$REPO_ZSHRC"$'\n.' ]]; then
+		config_verify_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file
+	elif [[ $CREATE_SYMLINK -eq 1 && $EXTRACT_ONLY -eq 0 && ! $HOME -ef ${REPO_ZSHRC%/*} ]]; then
+		# Do not replace the repository entry itself if HOME aliases configs/.
+		config_require_perl
+		config_sync_link "$LOCAL_ZSHRC" "$REPO_ZSHRC" file '' backup verify_zsh_import "$expected_source"
+	fi
+	success "Local .zshrc already resolves to the repository file"
+elif [[ $EXTRACT_ONLY -eq 0 ]]; then
+	if [[ -n $link_target ]]; then
+		warn "Local .zshrc is symlinked to a different location"
+	fi
+	if [[ $CREATE_SYMLINK -eq 1 ]]; then
+		config_require_perl
+	fi
+	import_zsh_config "$expected_source"
 fi
 
 # =============================================================================
@@ -302,7 +373,7 @@ echo ""
 if [[ $EXTRACT_ONLY -eq 1 ]]; then
 	log "Extraction complete (no files modified)"
 elif [[ $ALREADY_SYNCED -eq 1 ]]; then
-	success "Zsh configuration already in sync (no changes needed)"
+	success "Zsh configuration already in sync (no copy needed)"
 else
 	success "Zsh configuration synced to repository"
 	if [[ $CREATE_SYMLINK -eq 1 ]]; then

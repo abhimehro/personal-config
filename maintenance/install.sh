@@ -78,6 +78,19 @@ fi
 # Generate plist files with correct paths
 echo "📝 Generating launchd plist files..."
 
+# TimeOut is obsolete. ExitTimeOut bounds shutdown grace, not job runtime.
+# Keep process-group cleanup enabled (AbandonProcessGroup=false).
+readonly launchd_hardening='    <key>StandardInputPath</key>
+    <string>/dev/null</string>
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>AbandonProcessGroup</key>
+    <false/>'
+readonly launchd_background='    <key>ProcessType</key>
+    <string>Background</string>'
+
 # Brew Maintenance (Daily at 10 AM)
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.brew.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -124,6 +137,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.brew.plist" <<EOF
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -172,6 +188,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.healthcheck.plist" <<EOF
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -220,6 +239,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.systemcleanup.plist" <<EOF
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -271,6 +293,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.weekly.plist" <<EOF
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -322,6 +347,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.monthly.plist" <<EOF
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -370,6 +398,8 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.servicemonitor.plist" <<EOF
 
     <key>ProcessType</key>
     <string>Background</string>
+
+$launchd_hardening
 </dict>
 </plist>
 EOF
@@ -414,6 +444,8 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.screencapture-nag-remover.plist" 
 
     <key>RunAtLoad</key>
     <true/>
+
+$launchd_hardening
 </dict>
 </plist>
 EOF
@@ -466,6 +498,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.light.plist" <<
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -522,6 +557,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.full.plist" <<E
 
     <key>KeepAlive</key>
     <false/>
+
+$launchd_hardening
+$launchd_background
 </dict>
 </plist>
 EOF
@@ -579,6 +617,8 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
     <string>Background</string>
     <key>Nice</key>
     <integer>10</integer>
+
+$launchd_hardening
 </dict>
 </plist>
 EOF
@@ -625,6 +665,8 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.trunk-upgrade.plist" <<EOF
     <string>Background</string>
     <key>Nice</key>
     <integer>10</integer>
+
+$launchd_hardening
 </dict>
 </plist>
 EOF
