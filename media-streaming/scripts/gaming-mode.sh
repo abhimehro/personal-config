@@ -93,9 +93,15 @@ start_stack() {
 			continue
 		fi
 		if agent_in_domain "$a"; then
-			launchctl kickstart -k "$DOMAIN/$a" 2>/dev/null && log "   restarted $a" || log "   warn    $a kickstart failed"
+			if launchctl kickstart -k "$DOMAIN/$a" 2>/dev/null; then
+				log "   restarted $a"
+			else
+				log "   warn    $a kickstart failed"
+			fi
+		elif launchctl bootstrap "$DOMAIN" "$plist" 2>/dev/null; then
+			log "   started $a"
 		else
-			launchctl bootstrap "$DOMAIN" "$plist" 2>/dev/null && log "   started $a" || log "   warn    $a bootstrap failed"
+			log "   warn    $a bootstrap failed"
 		fi
 	done
 	log "Media stack restored. Give the mount ~10s (FSKit gate), then media-status."
@@ -128,7 +134,8 @@ main() {
 	off) start_stack ;;
 	status) show_status ;;
 	toggle)
-		if [[ -d $SUSPENSION_DIR || $(current_state) == "down" ]]; then start_stack; else stop_stack; fi
+		# RunAtLoad can register jobs again at login without clearing the marker.
+		if [[ $(current_state) == "up" ]]; then stop_stack; else start_stack; fi
 		;;
 	*)
 		echo "Usage: gaming-mode [on|off|status]"

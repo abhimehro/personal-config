@@ -24,6 +24,7 @@
 #   sync-launchagents.sh --dry-run       # show what would change, no writes
 #   sync-launchagents.sh --prune         # also remove orphan plists in dest
 #   sync-launchagents.sh --force         # redeploy even if checksums match
+#   sync-launchagents.sh --preserve-suspension  # first sync after legacy gaming-mode on
 #   sync-launchagents.sh --verbose       # extra logging
 #   sync-launchagents.sh --status        # just print current state
 #   sync-launchagents.sh --media-only    # install only media agents (no pruning)
@@ -48,7 +49,7 @@ readonly DEST_DIR="$HOME/Library/LaunchAgents"
 readonly LOG_DIR="$HOME/Library/Logs"
 readonly STATE_DIR="$HOME/.local/state/sync-launchagents"
 readonly STATE_FILE="$STATE_DIR/manifest.tsv"
-readonly SUSPENSION_DIR="$STATE_DIR/gaming-mode.suspended" # written by gaming-mode.sh
+readonly SUSPENSION_DIR="$STATE_DIR/gaming-mode.suspended" # shared with gaming-mode.sh
 readonly LABEL_PREFIX_FILTER="com.speedybee." # for --prune scoping
 readonly SYNC_LABEL="com.speedybee.sync-launchagents"
 
@@ -68,13 +69,14 @@ fi
 DRY_RUN=false
 PRUNE=false
 FORCE=false
+PRESERVE_SUSPENSION=false
 VERBOSE=false
 STATUS_ONLY=false
 MEDIA_ONLY=false
 ONLY_LABEL=""
 
 usage() {
-	sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
 	exit "${1:-0}"
 }
 
@@ -83,6 +85,7 @@ while [[ $# -gt 0 ]]; do
 	--dry-run | -n) DRY_RUN=true ;;
 	--prune) PRUNE=true ;;
 	--force | -f) FORCE=true ;;
+	--preserve-suspension) PRESERVE_SUSPENSION=true ;;
 	--verbose | -v) VERBOSE=true ;;
 	--status | -s) STATUS_ONLY=true ;;
 	--media-only) MEDIA_ONLY=true ;;
@@ -125,6 +128,10 @@ command -v shasum >/dev/null || {
 
 if [[ $MEDIA_ONLY == "true" && $PRUNE == "true" ]]; then
 	err "--media-only cannot be combined with --prune."
+	exit 2
+fi
+if [[ $PRESERVE_SUSPENSION == "true" && ( $FORCE == "true" || $STATUS_ONLY == "true" ) ]]; then
+	err "--preserve-suspension cannot be combined with --force or --status."
 	exit 2
 fi
 SRC_DIRS=("$REPO_ROOT/media-streaming/launchd")
@@ -271,6 +278,10 @@ command -v python3 >/dev/null || {
 }
 if [[ $DRY_RUN != "true" ]]; then
 	mkdir -p "$DEST_DIR" "$LOG_DIR/maintenance" "$STATE_DIR"
+	# Only migrate on request: a failed first bootstrap also leaves unloaded plists.
+	if [[ $PRESERVE_SUSPENSION == "true" ]]; then
+		mkdir -p "$SUSPENSION_DIR"
+	fi
 fi
 info "Syncing ${#SRC_PLISTS[@]} LaunchAgent(s) from personal-config → $DEST_DIR"
 [[ $DRY_RUN == "true" ]] && warn "Dry-run mode: no writes, no launchctl mutations."
@@ -334,7 +345,7 @@ for src in "${SRC_PLISTS[@]}"; do
 		action="unchanged"
 	fi
 	keep_unloaded=false
-	if [[ $FORCE != "true" && -d $SUSPENSION_DIR ]] &&
+	if [[ $FORCE != "true" && ( -d $SUSPENSION_DIR || $PRESERVE_SUSPENSION == "true" ) ]] &&
 		is_gaming_mode_label "$label" && ! is_loaded "$label"; then
 		keep_unloaded=true
 	fi

@@ -20,6 +20,7 @@ MEDIA_LABEL = "com.speedybee.media.renamer"
 SYNC_LABEL = "com.speedybee.sync-launchagents"
 MEDIA_TEMPLATE = Path(f"media-streaming/launchd/{MEDIA_LABEL}.plist")
 SYNC_TEMPLATE = Path(f"launch-agents/{SYNC_LABEL}.plist")
+SUSPENSION_DIR = Path(".local/state/sync-launchagents/gaming-mode.suspended")
 MAC_HOME_PREFIX = "/" + "Users/"
 
 
@@ -407,9 +408,9 @@ class LaunchAgentTests(unittest.TestCase):
     def installed_plist(self, template: Path) -> Path:
         return self.home / "Library/LaunchAgents" / template.name
 
-    def gaming_mode(self, mode: str) -> None:
+    def gaming_mode(self, *args: str) -> None:
         result = subprocess.run(
-            ["bash", str(ROOT / "media-streaming/scripts/gaming-mode.sh"), mode],
+            ["bash", str(ROOT / "media-streaming/scripts/gaming-mode.sh"), *args],
             capture_output=True,
             env=self.env,
             text=True,
@@ -477,11 +478,55 @@ class LaunchAgentTests(unittest.TestCase):
         self.sync("--force", MEDIA_LABEL)
         self.assertIn("bootstrap ", self.actions.read_text())
         self.gaming_mode("off")
-        self.assertFalse(
-            (
-                self.home / ".local/state/sync-launchagents/gaming-mode.suspended"
-            ).exists()
-        )
+        self.assertFalse((self.home / SUSPENSION_DIR).exists())
+
+    def test_migrate_legacy_suspension_before_first_sync(self) -> None:
+        server = MEDIA_TEMPLATE.with_name("com.speedybee.media.server.plist")
+        self.prepare_sync(MEDIA_TEMPLATE, server)
+        for template in (MEDIA_TEMPLATE, server):
+            installed = self.installed_plist(template)
+            installed.parent.mkdir(parents=True, exist_ok=True)
+            installed.write_bytes(plistlib.dumps({"Label": template.stem}))
+
+        marker = self.home / SUSPENSION_DIR
+        self.assertFalse(marker.exists())
+        preview = self.sync("--dry-run", "--preserve-suspension")
+        self.assertEqual(preview.stdout.count("without bootstrapping"), 2)
+        self.assertFalse(marker.exists())
+        self.sync("--preserve-suspension", "--media-only")
+        self.assertTrue(marker.is_dir())
+        for template in (MEDIA_TEMPLATE, server):
+            self.assertEqual(
+                self.installed_plist(template).read_bytes(),
+                self.render(self.repo / template).stdout,
+            )
+        self.sync("--prune")  # Subsequent login sync has no migration flag.
+        self.assertFalse(self.actions.exists())
+
+    def test_migration_rejects_conflicting_options(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        for flag in ("--force", "--status"):
+            result = self.sync("--preserve-suspension", flag, expected_rc=2)
+            self.assertIn("cannot be combined", result.stderr)
+        self.assertFalse(self.home.exists())
+        self.assertFalse(self.actions.exists())
+
+    def test_toggle_suspends_jobs_reloaded_at_login_despite_marker(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        self.gaming_mode("on")
+        self.sync(MEDIA_LABEL)
+        self.assertTrue((self.home / SUSPENSION_DIR).is_dir())
+        self.env["MOCK_LOADED"] = MEDIA_LABEL  # RunAtLoad after login
+
+        self.gaming_mode()
+        calls = self.actions.read_text().split()
+        self.assertEqual(calls, ["bootout", f"gui/{os.getuid()}/{MEDIA_LABEL}"])
+        self.assertTrue((self.home / SUSPENSION_DIR).is_dir())
+
+        self.env["MOCK_LOADED"] = ""
+        self.gaming_mode()
+        self.assertIn("bootstrap ", self.actions.read_text())
+        self.assertFalse((self.home / SUSPENSION_DIR).exists())
 
     def test_failed_first_bootstrap_can_be_retried_without_force(self) -> None:
         self.prepare_sync(MEDIA_TEMPLATE)

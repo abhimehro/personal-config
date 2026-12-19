@@ -16,6 +16,22 @@ The script discovers `*.plist` files under:
 
 - `~/Library/LaunchAgents/` (real files, mode 644)
 
+## Upgrading while Gaming Mode is on
+
+If you paused the stack with an older `gaming-mode on`, make this your **first
+sync after updating**, before running `setup.sh` or logging out (the login
+agent syncs automatically). Run from the checkout root:
+
+```bash
+media-streaming/scripts/sync-launchagents.sh --media-only --preserve-suspension
+```
+
+This records the suspension and refreshes the plists without starting unloaded
+Gaming Mode jobs. Later syncs respect the marker until `gaming-mode off`.
+Use `--dry-run` to preview without recording anything. Do not use the migration
+flag to retry a failed install: normal sync retries missing jobs automatically.
+The flag cannot be combined with `--force` or `--status`.
+
 ## Quick start
 
 ```bash
@@ -67,8 +83,10 @@ regex characters. If a surviving process still causes bootstrap to report
 terminating every process that references the script.
 
 `gaming-mode on` records suspension so a normal sync can refresh the plist
-files without loading paused jobs. If the stack was paused with an older
-version of `gaming-mode`, run `gaming-mode on` again before syncing.
+files without loading paused jobs. The marker does not prevent launchd from
+starting `RunAtLoad` jobs at login. The default `gaming-mode` toggle checks
+live registrations: it suspends the stack if any job is loaded, otherwise it
+restores the stack.
 `gaming-mode off` clears the marker and loads the refreshed files;
 `sync-launchagents --force` explicitly bypasses suspension for that sync.
 

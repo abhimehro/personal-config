@@ -10,6 +10,9 @@ itself or resume jobs the operator intentionally suspended.
 Check that a login-triggered sync cannot unload itself and a suspended job stays
 unloaded even if its on-disk plist changes. Record the operator's suspension
 explicitly: a failed first bootstrap can leave the same on-disk state.
+Offer an explicit migration for installs that predate the marker. Use live
+launchd registrations for toggling: login can reload jobs while the marker
+still exists.
 
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 

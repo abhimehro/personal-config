@@ -22,10 +22,10 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Update the install and exclusion examples and verify the Antigravity hook.
 - [x] Verify current and squash-equivalent Gitleaks results without the old fingerprint.
 - [x] Run focused tests and lint; prepare issue-by-issue reply evidence.
-- [ ] Merge the latest main without rewriting the published branch.
-- [ ] Test explicit migration of a legacy suspension separately from bootstrap retry.
-- [ ] Base toggle on live job state and cover a stale marker after login.
-- [ ] Verify LaunchAgent tests, path checks, and shell lint after the merge.
+- [x] Merge the latest main without rewriting the published branch.
+- [x] Test explicit migration of a legacy suspension separately from bootstrap retry.
+- [x] Base toggle on live job state and cover a stale marker after login.
+- [x] Verify LaunchAgent tests, path checks, and shell lint after the merge.
 
 ## #842 — GitHub Actions supply-chain hardening
 
