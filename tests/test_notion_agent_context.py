@@ -15,6 +15,10 @@ ENTRY_POINTS = (
     ".cursorrules",
     ".github/copilot-instructions.md",
 )
+MIRROR_ENTRY_POINTS = tuple(p for p in ENTRY_POINTS if p != "AGENTS.md")
+MEM_HANDOFF_COLLECTION = (
+    "https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded"
+)
 HEADING = "## Notion agent context (consult first)"
 GUIDE_URL = "https://app.notion.com/p/4107419416de81eeb956c2e482cd093b"
 
@@ -29,12 +33,37 @@ class TestNotionAgentContext(unittest.TestCase):
         section = re.split(r"^#{1,2} ", remainder, maxsplit=1, flags=re.MULTILINE)[0]
         return " ".join(section.split())
 
-    def test_all_entry_points_publish_the_same_guidance(self) -> None:
-        canonical = self._context("AGENTS.md")
+    def test_mirror_entry_points_publish_the_same_guidance(self) -> None:
+        canonical = self._context(MIRROR_ENTRY_POINTS[0])
         self.assertTrue(canonical)
-        for path in ENTRY_POINTS:
+        for path in MIRROR_ENTRY_POINTS[1:]:
             with self.subTest(path=path):
                 self.assertEqual(self._context(path), canonical)
+
+    def test_agents_md_documents_agent_to_abhi_handoff_split(self) -> None:
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("## Agent-to-Abhi Handoff", agents)
+        self.assertIn(MEM_HANDOFF_COLLECTION, agents)
+        section = self._context("AGENTS.md")
+        self.assertIn(
+            "Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection "
+            "or PR Desk (see Agent-to-Abhi Handoff), not Notion.",
+            section,
+        )
+        self.assertIn(
+            "Stage 3 human-decision packets go to each repo's 'PR lifecycle: "
+            "needs human decision' GitHub issue;",
+            section,
+        )
+        self.assertIn(
+            "Do not redirect those Stage 3 packets to Mem.",
+            section,
+        )
+        self.assertIn(
+            "Exception: Stage 3 human-decision packets go to each repo's "
+            "'PR lifecycle: needs human decision' GitHub issue, not Mem.",
+            " ".join(agents.split()),
+        )
 
     def test_context_dependent_tasks_consult_the_versioned_guide_and_registry(
         self,
@@ -45,7 +74,7 @@ class TestNotionAgentContext(unittest.TestCase):
                 self.assertIn(
                     "Before starting any task that depends on Abhi's personal "
                     "or project context, read the Agent Operating Guide "
-                    "(version 0.0.6) and the Agent Workflow Registry it links:",
+                    "(version 0.0.11) and the Agent Workflow Registry it links:",
                     section,
                 )
                 # Check the whole URL token: an appended suffix must not pass.
@@ -62,13 +91,11 @@ class TestNotionAgentContext(unittest.TestCase):
                     self._context(path),
                 )
 
-    def test_personal_review_notes_stay_in_mem(self) -> None:
+    def test_personal_review_notes_stay_in_capacities(self) -> None:
         for path in ENTRY_POINTS:
             with self.subTest(path=path):
                 self.assertIn(
-                    "Mem is Abhi's primary personal notebook; agents create "
-                    "notes he needs to review there via the Mem MCP. "
-                    "Notion is dedicated exclusively to agent use.",
+                    "Capacities is Abhi's primary personal notebook; agents create notes he needs to review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.",
                     self._context(path),
                 )
 

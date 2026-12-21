@@ -18,11 +18,11 @@
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "run_command|write_file|edit_file|multi_edit_file|replace_file_content",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'if [ -f \"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\" ]; then exec python3 \"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\"; elif [ -f \"$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py\" ]; then exec python3 \"$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py\"; else printf \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"proactive-guard.py missing from both deployed runtime and repo checkout\\\"}\\n\"; echo \"[ERROR] proactive-guard.py missing from both deployed runtime and repo checkout\" >&2; exit 2; fi'",
+            "command": "bash -c 'set -euo pipefail\ndeny() {\n    printf \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"%s\\\"}\\n\" \"$1\"\n    printf \"%s\\n\" \"[ERROR] $1\" >&2 || :\n}\nif [ -z \"${HOME:-}\" ]; then\n    deny \"proactive-guard.py could not find the home directory\"\n    exit 0\nfi\nguard=\"$HOME/.gemini/config/proactive/hooks/proactive-guard.py\"\nif [ ! -f \"$guard\" ]; then\n    guard=\"$HOME/dev/personal-config/configs/antigravity/hooks/proactive-guard.py\"\nfi\nif [ ! -f \"$guard\" ]; then\n    deny \"proactive-guard.py missing from both deployed runtime and repo checkout\"\n    exit 0\nfi\n# Antigravity ignores nonzero hook exits. Do not forward partial output from a failed guard.\nif reply=\"$(python3 \"$guard\" 2>/dev/null)\" && [ -n \"$reply\" ]; then\n    printf \"%s\\n\" \"$reply\"\nelse\n    deny \"proactive-guard.py failed to return a decision\"\nfi'",
             "timeout": 10
           }
         ]
