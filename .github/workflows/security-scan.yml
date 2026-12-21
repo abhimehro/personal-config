@@ -19,8 +19,42 @@ on:
   workflow_dispatch:
 
 jobs:
+  dynamic-ci:
+    name: Dynamic CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/heads/trunk-merge/')
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      workflow-integrity: ${{ steps.dynamic-ci.outputs.workflow-integrity }}
+      trufflehog-secrets: ${{ steps.dynamic-ci.outputs.trufflehog-secrets }}
+      gitleaks-secrets: ${{ steps.dynamic-ci.outputs.gitleaks-secrets }}
+      shellcheck-security: ${{ steps.dynamic-ci.outputs.shellcheck-security }}
+      dependency-scan: ${{ steps.dynamic-ci.outputs.dependency-scan }}
+      codeql-analysis: ${{ steps.dynamic-ci.outputs.codeql-analysis }}
+      codeql-analysis-exclude: ${{ steps.dynamic-ci.outputs.codeql-analysis-exclude }}
+      sbom-generation: ${{ steps.dynamic-ci.outputs.sbom-generation }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+          persist-credentials: false
+      - id: dynamic-ci
+        name: Trunk Dynamic CI
+        uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
+        with:
+          token: ${{ secrets.TRUNK_API_TOKEN }}
+
   workflow-integrity:
     name: Workflow Integrity
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.workflow-integrity != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -49,6 +83,10 @@ jobs:
 
   trufflehog-secrets:
     name: TruffleHog Secrets Scan
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.trufflehog-secrets != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,6 +125,10 @@ jobs:
 
   gitleaks-secrets:
     name: Gitleaks Secrets Scan
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.gitleaks-secrets != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,6 +148,10 @@ jobs:
 
   shellcheck-security:
     name: ShellCheck Security Scan
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.shellcheck-security != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -132,6 +178,10 @@ jobs:
 
   dependency-scan:
     name: Dependency Scan
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.dependency-scan != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -161,6 +211,10 @@ jobs:
 
   codeql-analysis:
     name: CodeQL Analysis
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.codeql-analysis != 'false'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -171,6 +225,7 @@ jobs:
       fail-fast: false
       matrix:
         language: ['javascript', 'python']
+        exclude: ${{ fromJSON(needs.dynamic-ci.outputs.codeql-analysis-exclude || '[]') }}
 
     steps:
       - name: Checkout repository
@@ -192,8 +247,21 @@ jobs:
         with:
           category: "/language:${{ matrix.language }}"
 
+  codeql-pass:
+    name: CodeQL All Languages
+    needs: [codeql-analysis]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: '[[ "${{ needs.codeql-analysis.result }}" =~ ^(success|skipped)$ ]]'
+
   sbom-generation:
     name: SBOM Generation
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.sbom-generation != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -250,14 +318,14 @@ jobs:
             echo ""
 
             # Overall status
-            if [[ "${{ needs.workflow-integrity.result }}" == "success" && \
-                  "${{ needs.trufflehog-secrets.result }}" == "success" && \
-                  "${{ needs.gitleaks-secrets.result }}" == "success" && \
-                  "${{ needs.shellcheck-security.result }}" == "success" && \
-                  "${{ needs.dependency-scan.result }}" == "success" && \
-                  "${{ needs.codeql-analysis.result }}" == "success" && \
-                  "${{ needs.sbom-generation.result }}" == "success" ]]; then
-              echo "## ✅ All security scans passed"
+            if [[ "${{ needs.workflow-integrity.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.trufflehog-secrets.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.gitleaks-secrets.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.shellcheck-security.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.dependency-scan.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.codeql-analysis.result }}" =~ ^(success|skipped)$ && \
+                  "${{ needs.sbom-generation.result }}" =~ ^(success|skipped)$ ]]; then
+              echo "## ✅ All security scans passed or were skipped by Dynamic CI"
             else
               echo "## ⚠️  Some security scans failed"
               echo "Please review the failed scans above."
