@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from pr_identity import identity_policy_from_config
-from pr_lifecycle_support import ROOT, require_fields, require_list, require_mapping
+from pr_lifecycle_support import (
+    ROOT,
+    SHA_RE,
+    require_fields,
+    require_list,
+    require_mapping,
+)
+from sync_cursor_export_prompts import (
+    PromptIncludeError,
+    expand_prompt_includes,
+)
 
 
 def validate_config(config: dict[str, Any]) -> None:
+    """Validate required lifecycle settings and reject contract drift."""
     legacy = {"merge_strategy", "auto_fix_enabled", "human_escalation_channel"}
     present = legacy & set(config)
     if present:
@@ -36,12 +48,121 @@ def validate_config(config: dict[str, Any]) -> None:
         "stage_caps",
         "stages",
     }
-    require_fields(lifecycle, required, required, "config.lifecycle")
+    allowed = required | {
+        "packet_expiry_close_days",
+        "stage2_intake",
+        "lineage",
+        "unblock",
+    }
+    require_fields(lifecycle, allowed, required, "config.lifecycle")
     require_fetched_ledger_command(lifecycle["validation_command"])
     validate_identity_classification(config)
     validate_policy_inputs(lifecycle["policy_inputs"])
+    validate_unblock_config(lifecycle.get("unblock"))
     require_exact_stage_caps(lifecycle["stage_caps"])
     require_exact_stage_contract(lifecycle["stages"])
+
+
+def validate_unblock_config(value: Any) -> None:
+    """Validate optional advisory patterns and positive expiry settings.
+
+    Raise ValueError when a supplied unblock setting has an invalid type
+    or value; an absent configuration is allowed.
+    """
+    if value is None:
+        return
+    unblock = require_mapping(value, "config.lifecycle.unblock")
+    _require_advisory_checks(unblock.get("advisory_checks"))
+    _require_exclusions(unblock.get("exclusions"))
+    for field in ("trigger_expiry_days", "lineage_stale_days"):
+        _require_positive_days(unblock.get(field), field)
+
+
+_EXCLUSION_RE = re.compile(r"^\s*(?:[^#\s]*\s*#)?\s*\d+\s*$")
+
+
+def _require_exclusions(exclusions: Any) -> None:
+    """Allow None or a list of REPO#PR-shaped strings; otherwise raise."""
+    if exclusions is None:
+        return
+    valid = isinstance(exclusions, list) and all(
+        isinstance(entry, str) and _EXCLUSION_RE.match(entry) for entry in exclusions
+    )
+    if not valid:
+        raise ValueError(
+            "config.lifecycle.unblock.exclusions: must be a list of strings "
+            "like owner/repo#123, repo#123, or #123"
+        )
+
+
+def _normalize_exclusion(raw: Any) -> tuple[str | None, int]:
+    """Parse one exclusion as (repository-or-none, pull-request number)."""
+    if not isinstance(raw, str):
+        raise TypeError("exclusion entries must be strings")
+    text = raw.strip()
+    if "#" in text:
+        repo_part, _, num_part = text.partition("#")
+    else:
+        repo_part, num_part = "", text
+    num_part = num_part.strip()
+    if not num_part.isdigit():
+        raise ValueError(f"invalid exclusion PR number: {raw}")
+    return repo_part.strip().lower() or None, int(num_part)
+
+
+def normalize_exclusions(*groups: Any) -> frozenset[tuple[str | None, int]]:
+    """Merge exclusion groups in owner/repo#PR, repo#PR, #PR, or PR form."""
+    specs = [
+        spec
+        for group in groups
+        for spec in ([group] if isinstance(group, str) else (group or []))
+    ]
+    return frozenset(_normalize_exclusion(spec) for spec in specs)
+
+
+def is_excluded(
+    repo: str, number: Any, exclusions: frozenset[tuple[str | None, int]]
+) -> bool:
+    """Return whether a repository and PR number match an exclusion."""
+    pr_number = number.get("number") if isinstance(number, dict) else number
+    if not isinstance(pr_number, int) or isinstance(pr_number, bool):
+        return False
+    repo_lc = repo.lower()
+    repo_short = repo_lc.rsplit("/", 1)[-1]
+    return any(
+        pr_number == excl_number
+        and (excl_repo is None or excl_repo in (repo_lc, repo_short))
+        for excl_repo, excl_number in exclusions
+    )
+
+
+def _require_advisory_checks(advisory: Any) -> None:
+    """Allow None or a list of nonblank strings; otherwise raise ValueError."""
+    if advisory is None:
+        return
+    valid = isinstance(advisory, list) and all(
+        isinstance(name, str) and name.strip() for name in advisory
+    )
+    if not valid:
+        raise ValueError(
+            "config.lifecycle.unblock.advisory_checks: "
+            "must be a list of non-empty strings"
+        )
+
+
+def _positive_int(value: Any) -> bool:
+    """Return whether value is an integer of at least one, excluding booleans."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _require_positive_days(days: Any, field: str) -> None:
+    """Allow None or positive integer days, excluding booleans.
+
+    Raise ValueError naming the unblock configuration field otherwise.
+    """
+    if days is None or _positive_int(days):
+        return
+    raise ValueError(f"config.lifecycle.unblock.{field}: must be a positive integer")
 
 
 def require_fetched_ledger_command(command: Any) -> None:
@@ -133,12 +254,14 @@ def validate_policy_inputs(value: Any) -> None:
 def require_exact_stage_caps(value: Any) -> None:
     caps = require_mapping(value, "config.lifecycle.stage_caps")
     expected = {
-        "stage1_inventory": 50,
-        "stage1_actions": 20,
-        "stage2_salvage_candidates": 5,
+        "stage1_inventory": 80,
+        "stage1_actions": 40,
+        # NOTE: keep 10. The 2026-09-08 halt was an unread invalid ledger
+        # (EMPTY_INTAKE), not salvage-cap starvation. Do not restore 5.
+        "stage2_salvage_candidates": 10,
         "stage3_reconciliation": 20,
         "stage3_decision_packets": 5,
-        "stage3_completion_actions": 5,
+        "stage3_completion_actions": 15,
     }
     if caps != expected:
         raise ValueError("config.lifecycle.stage_caps: differs from approved contract")
@@ -189,7 +312,7 @@ def validate_pointer_identity(pointer: dict[str, Any]) -> None:
 
 
 def validate_pointer_runtime_shape(runtime: dict[str, Any]) -> None:
-    fields = {
+    required = {
         "data_branch",
         "data_path",
         "schema_path",
@@ -198,7 +321,14 @@ def validate_pointer_runtime_shape(runtime: dict[str, Any]) -> None:
         "allowed_write_primitives",
         "bootstrap_document",
     }
-    require_fields(runtime, fields, fields, "ledger pointer.runtime_ledger")
+    allowed = set(required)
+    allowed.add("last_known_data_commit")
+    require_fields(runtime, allowed, required, "ledger pointer.runtime_ledger")
+    commit = runtime.get("last_known_data_commit")
+    if commit is None:
+        return
+    if not isinstance(commit, str) or not SHA_RE.fullmatch(commit):
+        raise ValueError("ledger pointer: last_known_data_commit must be a 40-char SHA")
 
 
 def validate_pointer_location(
@@ -258,7 +388,16 @@ def validate_exports_and_prompts(config: dict[str, Any]) -> None:
         path = directory / export_name
         data = json.loads(path.read_text(encoding="utf-8"))
         validate_export_shape(data, path, stages[stage]["schedule"], allow_approve)
-        source = (prompt_dir / prompt_name).read_text(encoding="utf-8").strip() + "\n"
+        try:
+            source = (
+                expand_prompt_includes(
+                    (prompt_dir / prompt_name).read_text(encoding="utf-8"),
+                    prompt_dir,
+                ).strip()
+                + "\n"
+            )
+        except PromptIncludeError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
         if data["prompts"][0].get("prompt") != source:
             raise ValueError(f"{path}: prompt differs from source")
         validate_prompt(source, prompt_name)
@@ -339,12 +478,17 @@ def validate_pr_comment_action(action: dict[str, Any], path: Path) -> None:
 
 
 def validate_prompt(content: str, name: str) -> None:
-    required = {
-        "docs/automated-pr-lifecycle.md",
-        "docs/pr-lifecycle-runtime-ledger.md",
-        "Memory is enabled",
-        "Dashboard-referenced MCP set",
-        "ledger, run records, and lessons",
-    }
-    if any(marker not in content for marker in required):
+    """Require the runtime continuity markers appropriate to a named prompt."""
+    normalized = " ".join(content.split())
+    required = {"docs/automated-pr-lifecycle.md"}
+    if name == "daily-pr-completion.calibration.md":
+        required |= {
+            "docs/pr-lifecycle-runtime-ledger.md",
+            "Memory is enabled",
+            "Dashboard-referenced MCP set",
+            "ledger, run records, and lessons",
+        }
+    else:
+        required.add("scripts/pr_lifecycle_run.py --stage")
+    if any(marker not in normalized for marker in required):
         raise ValueError(f"{name}: missing runtime continuity marker")

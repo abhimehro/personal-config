@@ -4,13 +4,20 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  group: refactoring-agent-${{ github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   refactor:
-    if: github.event.issue.pull_request != null && contains(github.event.comment.body, '/cs-agent')
+    # Owner-only: the job pushes with the owner's GH_TOKEN so the commit can pass
+    # the all-branches "Required pull-request checks" ruleset (github-actions[bot]
+    # is not a bypass actor) and so the pushed commit triggers CI.
+    if: >-
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '/cs-agent') &&
+      github.event.comment.user.login == github.repository_owner &&
+      !contains(github.event.comment.body, '<!-- cs-agent:status -->')
+    # Job-level so comment runs whose job is skipped (bots, the agent's own PAT status comments) don't cancel an in-flight refactor.
+    concurrency:
+      group: refactoring-agent-${{ github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -77,14 +84,16 @@ jobs:
           if [[ -n "${MODEL_OVERRIDE:-}" ]]; then
             MODEL="$MODEL_OVERRIDE"
           elif [[ "$ENABLE_GOOGLE" == "true" ]]; then
-            MODEL="google/gemini-3.7-flash"
+            MODEL="google/gemini-flash-latest"
           else
-            MODEL="mistral/mistral-medium-latest"
+            MODEL="mistral/mistral-large-latest"
           fi
 
-          echo "enable_google=${ENABLE_GOOGLE}" >> "$GITHUB_OUTPUT"
-          echo "enable_mistral=${ENABLE_MISTRAL}" >> "$GITHUB_OUTPUT"
-          echo "model=${MODEL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "enable_google=${ENABLE_GOOGLE}"
+            echo "enable_mistral=${ENABLE_MISTRAL}"
+            echo "model=${MODEL}"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Google enabled: ${ENABLE_GOOGLE}"
           echo "Mistral enabled: ${ENABLE_MISTRAL}"
@@ -110,9 +119,11 @@ jobs:
             GOOGLE_KEY="$(printf '%s' "${GOOGLE_KEY}" | tr -d '\n\r')"
             AUTH_JSON="$(jq -c --arg key "${GOOGLE_KEY}" '. + {"google":{"type":"api","key":$key}}' <<< "$AUTH_JSON")"
 
-            echo "GOOGLE_GENERATIVE_AI_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
-            echo "GOOGLE_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
-            echo "GEMINI_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
+            {
+              echo "GOOGLE_GENERATIVE_AI_API_KEY=${GOOGLE_KEY}"
+              echo "GOOGLE_API_KEY=${GOOGLE_KEY}"
+              echo "GEMINI_API_KEY=${GOOGLE_KEY}"
+            } >> "$GITHUB_ENV"
           fi
 
           if [[ "$ENABLE_MISTRAL" == "true" ]]; then
@@ -143,7 +154,7 @@ jobs:
       # Pin bc0d8b91: fixes spurious skill:github-pr-comment prepend in earlier tags.
       - id: refactor-attempt-1
         continue-on-error: true
-        uses: codescene-oss/pr-refactoring-agent@bbc72fbfb8e514ed2dd0a1ba2dda2e0083abac73 # v1.0.8
+        uses: codescene-oss/pr-refactoring-agent@7127fd93283ac5883d945e91dd2a6bafec32de01 # v1.1.7
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           GOOGLE_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
@@ -153,8 +164,9 @@ jobs:
           pr_number: ${{ github.event.issue.number }}
           command: ${{ steps.prepare-command.outputs.command }}
           model: ${{ steps.providers.outputs.model }}
-          version: v1.0.7
+          version: v1.1.1
           codescene_token: ${{ secrets.CODESCENE_ACCESS_TOKEN }}
+          github_token: ${{ secrets.GH_TOKEN }}
           google_api_key: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           opencode_auth_json: ${{ steps.opencode-auth.outputs.json }}
 
@@ -172,7 +184,7 @@ jobs:
       - id: refactor-attempt-2
         if: steps.refactor-attempt-1.outcome == 'failure'
         continue-on-error: true
-        uses: codescene-oss/pr-refactoring-agent@bbc72fbfb8e514ed2dd0a1ba2dda2e0083abac73 # v1.0.8
+        uses: codescene-oss/pr-refactoring-agent@7127fd93283ac5883d945e91dd2a6bafec32de01 # v1.1.7
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           GOOGLE_API_KEY: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
@@ -182,8 +194,9 @@ jobs:
           pr_number: ${{ github.event.issue.number }}
           command: ${{ steps.prepare-command.outputs.command }}
           model: ${{ steps.providers.outputs.model }}
-          version: v1.0.7
+          version: v1.1.1
           codescene_token: ${{ secrets.CODESCENE_ACCESS_TOKEN }}
+          github_token: ${{ secrets.GH_TOKEN }}
           google_api_key: ${{ steps.providers.outputs.enable_google == 'true' && secrets.GOOGLE_API_KEY || '' }}
           opencode_auth_json: ${{ steps.opencode-auth.outputs.json }}
 
@@ -199,5 +212,5 @@ jobs:
         shell: bash
         run: |
           echo "::group::OpenCode logs"
-          find "${HOME}/.local/share/opencode/log" -type f -newermt "-15 minutes" -exec sh -c 'echo "--- {} ---"; cat "{}"' \; 2>/dev/null || echo "No log files found"
+          find "${HOME}/.local/share/opencode/log" -type f -newermt "-15 minutes" -exec sh -c 'for log; do printf "%s\n" "--- ${log} ---"; cat -- "$log"; done' sh {} + 2>/dev/null || echo "No log files found"
           echo "::endgroup::"

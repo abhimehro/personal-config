@@ -19,6 +19,7 @@
 # Environment files and secrets
 .env
 .env.*
+!.env.pr-recap.template
 .secrets/
 configs/.gemini/oauth_creds.json
 .sensitive-paths.txt
@@ -96,7 +97,9 @@ yarn-error.log*
 .yarn-integrity
 package-lock.json
 !copilot-demo/package-lock.json
+!/.github/recap-tools/package-lock.json
 yarn.lock
+.gitnexus/
 
 # Ruby
 .bundle/
@@ -109,11 +112,11 @@ Gemfile.lock
 
 # Machine-generated Trunk subdirectories (local cache, logs, downloaded tools)
 .trunk/plugins/
-.trunk/logs/
-.trunk/out/
-.trunk/tools/
-.trunk/notifications/
-.trunk/actions/
+.trunk/logs
+.trunk/out
+.trunk/tools
+.trunk/notifications
+.trunk/actions
 
 # Keep tracked: .trunk/trunk.yaml and .trunk/configs/* (linter configs)
 
@@ -145,10 +148,14 @@ mcp-configs/servers.local.json
 .mcp-config.local.json
 
 # Shell/Python sed backup artifacts
+*.bak
+*.bak.*
+*.bak-*
 *.sh.bak
 *.sh.bak-*
 *.py.bak
 *.py.bak-*
+*.orig
 
 # Session artifact files (scratch files from PR/agent sessions)
 commit_msg.txt
@@ -238,6 +245,10 @@ patch.sh
 # Tracked helpers for safe GH_TOKEN loading (no secret values in repo)
 !gh_token_env.py
 !scripts/ensure_gh_token.sh
+
+# Browserless + 1Password integration (op:// refs only, no secret values)
+!browserless/templates/browserless-1password-login.mjs
+!scripts/browserless-register-1password.sh
 !scripts/verify_gh_auth.sh
 !tests/test_gh_token_env.py
 
@@ -273,6 +284,7 @@ configs/.config/fish.backup.*/
 # Fisher-installed plugin files (generated on each machine via `fisher update`)
 configs/.config/fish/conf.d/*
 !configs/.config/fish/conf.d/zzz_tide_prompt_guard.fish
+!configs/.config/fish/conf.d/zzz_tide_prompt_reap.fish
 configs/.config/fish/completions/*
 configs/.config/fish/functions/*
 
@@ -283,6 +295,7 @@ configs/.config/fish/functions/*
 !configs/.config/fish/completions/op.fish
 !configs/.config/fish/functions/op-ready.fish
 !configs/.config/fish/functions/cursor-op.fish
+!configs/.config/fish/functions/codex-op.fish
 !configs/.config/fish/functions/_op_inject.fish
 !configs/.config/fish/functions/nm-*.fish
 !configs/.config/fish/functions/__ensure_dracula_theme.fish
@@ -295,9 +308,14 @@ configs/.config/fish/functions/*
 !configs/.config/fish/functions/media-status.fish
 !configs/.config/fish/functions/media-logs.fish
 !configs/.config/fish/functions/gaming-mode.fish
+!configs/.config/fish/functions/hermes-up.fish
+!configs/.config/fish/functions/hermes-down.fish
+!configs/.config/fish/functions/hermes-status.fish
+!configs/.config/fish/functions/_hermes_resolve.fish
 !configs/.config/fish/functions/*.backup
 
 # Local-only / machine-generated files
+/.github/workflows/agentics-maintenance.yml
 media-streaming/backup/*.backup
 media-streaming/backup/rclone.conf.backup
 !media-streaming/configs/media-credentials.example
@@ -319,6 +337,7 @@ GH_TOKEN.env
 patch_*.sh
 resolve_*.sh
 venv/
+.venv/
 
 # =============================================================================
 # TERRAFORM - Provider binaries and state
@@ -335,3 +354,10 @@ venv/
 
 # Local diagnostic incident reports
 /docs/RAYCAST_AUDIO_CPU_INCIDENT_2026-08-10.md
+
+# Browserless + 1Password (browserless/browserless.env holds live secrets)
+browserless/browserless.env
+# Keep browserless lockfile for reproducible installs (matches copilot-demo)
+!browserless/package-lock.json
+# Causari local ledger — captured prompts, completions and reasoning.
+.causari/

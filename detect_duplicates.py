@@ -1,34 +1,10 @@
 import json
 import re
-import subprocess
 import sys
 from collections import defaultdict
 
-from gh_token_env import load_gh_token_env
+from gh_token_env import run_gh
 from pr_reference import PRReference
-
-
-def run_gh(cmd_list):
-    """Call ``gh`` and return parsed JSON, or None on failure/timeout."""
-    env = load_gh_token_env()
-    try:
-        result = subprocess.run(
-            cmd_list,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=120,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        print(f"gh command timed out: {cmd_list[0]}", file=sys.stderr)
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return None
 
 
 def _process_pr_result(res, file_groups):
@@ -146,8 +122,7 @@ def _extract_duplicates_from_groups(file_groups):
     for (repo, _), pr_list in file_groups.items():
         if len(pr_list) > 1:
             pr_list.sort(key=lambda x: x["number"], reverse=True)
-            for pr_info in pr_list[1:]:
-                duplicates.append(f"{repo}#{pr_info['number']}")
+            duplicates.extend(f"{repo}#{pr_info['number']}" for pr_info in pr_list[1:])
     return duplicates
 
 

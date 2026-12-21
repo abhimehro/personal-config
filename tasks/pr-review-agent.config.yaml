@@ -113,13 +113,34 @@ lifecycle:
   routine_evidence_expiry_days: 7
   no_op_or_supersession_cooldown_hours: 24
   stale_close_cooldown_hours: 72
+  packet_expiry_close_days: 7
+  stage2_intake: self_fed
+  lineage:
+    open_as_draft: false
+  unblock:
+    # Check names matched exactly; a trailing "*" means prefix match.
+    advisory_checks:
+      - "Codacy Static Code Analysis"
+      - "jules/review"
+      - "review"
+      - "Kilo Code Review"
+      - "CodeScene*"
+      - Octopus Review
+    trigger_expiry_days: 3
+    lineage_stale_days: 3
+    # PRs Stage 1 unblock must never touch, in code (not only the prompt):
+    # owner/repo#123, repo#123, or #123 (number matches in every repo).
+    exclusions:
+      - "abhimehro/Seatek_Analysis#692"
+      - "abhimehro/ctrld-sync#1206"
+  # Keep existing stage_caps / stages / calibration-disabled posture unchanged.
   stage_caps:
-    stage1_inventory: 50
-    stage1_actions: 20
-    stage2_salvage_candidates: 5
+    stage1_inventory: 80
+    stage1_actions: 40
+    stage2_salvage_candidates: 10
     stage3_reconciliation: 20
     stage3_decision_packets: 5
-    stage3_completion_actions: 5
+    stage3_completion_actions: 15
   stages:
     stage1_review:
       schedule: "0 15 * * *"

@@ -2,7 +2,7 @@
 # SSH Configuration Installation Script
 # This script installs the SSH configuration for Cursor IDE and 1Password integration
 
-set -e
+set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -64,5 +64,5 @@ echo "   - Use host: cursor-mdns (recommended)"
 echo "   - Alternative: cursor-local or cursor-auto"
 echo ""
 echo "📚 Documentation available in:"
-echo "   - docs/ssh/README.md"
-echo "   - docs/ssh/iTerm2_setup_guide.md"
+echo "   - docs/ssh/ssh_readme.md"
+echo "   - docs/ssh/ssh_configuration_guide.md"

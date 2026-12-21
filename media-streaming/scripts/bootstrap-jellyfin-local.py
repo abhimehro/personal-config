@@ -221,8 +221,8 @@ def reset_wizard_flag() -> None:
     ) -> subprocess.CompletedProcess[bytes]:
         # nosec B603 — fixed /bin/launchctl argv only
         if capture:
-            return subprocess.run(args, capture_output=True)  # nosec B603
-        return subprocess.run(args, check=False)  # nosec B603
+            return subprocess.run(args, capture_output=True, timeout=30)  # nosec B603
+        return subprocess.run(args, check=False, timeout=30)  # nosec B603
 
     _lc_run([lc, "kickstart", "-k", label])
     # If kickstart fails (label not loaded), try bootstrap
@@ -374,7 +374,7 @@ def main() -> int:
     ensure_library(token, "TV Shows", MOUNT / "TV Shows", "tvshows")
     http("POST", "/Library/Refresh", token=token)
     count = wait_for_items(token)
-    print(f"DONE items={count} url={BASE} user={user} creds={CREDS}")
+    print(f"DONE items={count} url={BASE}")
     return 0 if count > 0 else 2
 
 
