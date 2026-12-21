@@ -2,3 +2,12 @@
 # Do not add a whole-file path blind spot for .grok/god-mode/godmode.py.
 c0f4a2dcca0a96e8c182c07cbccdc4216ab74af1:.grok/god-mode/godmode.py:personal-config-generic-secret:408
 bb7309b5fdc811d19378bfe780a55d7e08ab1be5:.grok/god-mode/godmode.py:personal-config-generic-secret:395
+# False positives from custom rule personal-config-generic-secret flagged on the
+# Trunk batch PR pc#2919 (scan range eab94ed4^..766ea075). Commit fingerprints.
+7ab6079e031bf1d173e9d93080dda7f9ea5b704c:maintenance/bin/gitnexus_auto_sync_once.sh:personal-config-generic-secret:67
+7ab6079e031bf1d173e9d93080dda7f9ea5b704c:maintenance/bin/gitnexus_auto_sync_once.sh:personal-config-generic-secret:70
+4add3025e7e7427b5365a5f3ec5a6c6421487dd6:configs/.config/fish/functions/codex-op.fish:personal-config-generic-secret:1
+4add3025e7e7427b5365a5f3ec5a6c6421487dd6:configs/.config/fish/functions/codex-op.fish:personal-config-generic-secret:11
+66c3b919bfaa21a332bfe5c4c3f2ad59225b1d5d:.codex/hooks.json:personal-config-generic-secret:9
+66c3b919bfaa21a332bfe5c4c3f2ad59225b1d5d:.agents/skills/cua-driver/MACOS.md:personal-config-generic-secret:462
+360b63b7949ef18e0d0c55fc5e608c6ccec79613:.cursor/skills/cua-driver/MACOS.md:personal-config-generic-secret:478
