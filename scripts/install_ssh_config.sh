@@ -2,7 +2,7 @@
 # SSH Configuration Installation Script
 # This script installs the SSH configuration for Cursor IDE and 1Password integration
 
-set -e
+set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 

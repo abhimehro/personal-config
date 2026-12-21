@@ -4,6 +4,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from gh_token_env import load_gh_token_env
+from pr_reference import parse_pr_reference, parse_repo_name
 
 repos = [
     "abhimehro/personal-config",
@@ -110,6 +111,10 @@ def group_prs(all_prs, triage_md):
 
 
 def _fetch_repo_prs(repo):
+    # SECURITY: Validate repository name to prevent option injection (CWE-88)
+    repo = parse_repo_name(repo, loc=("scratch_triage.py", None), strict=False)
+    if not repo:
+        return []
     repo_prs = []
     success, stdout, _ = run_cmd(
         [
@@ -138,63 +143,86 @@ def _fetch_repo_prs(repo):
     return repo_prs
 
 
+# ASSUMES: callers already ran parse_pr_reference (CWE-88 gate) before mutating.
+_PR_MUTATIONS = {
+    "close": (
+        "Closing {repo}#{num} (duplicate)",
+        ("--comment", "Closing as superseded/duplicate of newer PR."),
+        "closed",
+    ),
+    "merge": (
+        "Merging {repo}#{num}",
+        ("--squash", "--admin"),
+        "merged",
+    ),
+}
+
+
+def _run_pr_mutation(repo: str, num: int, kind: str) -> str:
+    """Run a validated ``gh pr`` close/merge; never claim success on failure."""
+    label_fmt, extra, ok = _PR_MUTATIONS[kind]
+    print(label_fmt.format(repo=repo, num=num))
+    success, _, err = run_cmd(["gh", "pr", kind, str(num), "--repo", repo, *extra])
+    if success:
+        return ok
+    print(f"Failed to {kind}: {err}")
+    return "escalated"
+
+
+def _close_pr_action(repo: str, num: int) -> str:
+    return _run_pr_mutation(repo, num, "close")
+
+
+def _merge_pr_action(repo: str, num: int) -> str:
+    return _run_pr_mutation(repo, num, "merge")
+
+
 def _process_pr(pr):
-    repo = pr["full_repo"]
-    num = pr["number"]
-    if pr.get("status_action") == "CLOSE":
-        print(f"Closing {repo}#{num} (duplicate)")
-        run_cmd(
-            [
-                "gh",
-                "pr",
-                "close",
-                str(num),
-                "--repo",
-                repo,
-                "--comment",
-                "Closing as superseded/duplicate of newer PR.",
-            ]
-        )
-        return pr, "closed"
-    elif pr["mergeStateStatus"] == "CLEAN" or pr["mergeStateStatus"] == "HAS_HOOKS":
-        print(f"Merging {repo}#{num}")
-        success, out, err = run_cmd(
-            [
-                "gh",
-                "pr",
-                "merge",
-                str(num),
-                "--repo",
-                repo,
-                "--squash",
-                "--admin",
-            ]
-        )
-        if success:
-            return pr, "merged"
-        else:
-            print(f"Failed to merge: {err}")
-            return pr, "escalated"
-    else:
-        print(f"Holding {repo}#{num} ({pr['mergeStateStatus']})")
+    # SECURITY: Validate repo and PR reference before executing gh commands (CWE-88).
+    # Fail closed on None/non-str full_repo (dict.get default only covers missing keys).
+    raw_repo = pr.get("full_repo")
+    raw_number = pr.get("number")
+    ref = parse_pr_reference(
+        raw_repo if isinstance(raw_repo, str) else "",
+        "" if raw_number is None else str(raw_number),
+        loc=("scratch_triage.py", None),
+        strict=False,
+    )
+    if not ref:
         return pr, "escalated"
 
+    action_by_status = {
+        "CLOSE": "close",
+    }
+    kind = action_by_status.get(pr.get("status_action"))
+    if kind is None and pr.get("mergeStateStatus") in ("CLEAN", "HAS_HOOKS"):
+        kind = "merge"
+    if kind is not None:
+        return pr, _run_pr_mutation(ref.repo, ref.number, kind)
 
-if __name__ == "__main__":
-    all_prs = []
-    # ⚡ Bolt Optimization: Parallelize N+1 read-only API calls using map() to significantly speed up PR fetching
+    print(f"Holding {ref.repo}#{ref.number} ({pr.get('mergeStateStatus')})")
+    return pr, "escalated"
+
+
+def _bucket_pr_actions(all_prs):
+    """Run validated mutations and partition results by action outcome."""
+    buckets = {"closed": [], "merged": [], "escalated": []}
     # ⚡ Bolt Optimization: Dynamic thread concurrency to eliminate batching latency
-    with ThreadPoolExecutor(max_workers=min(len(repos) or 1, 32)) as executor:
-        for repo_prs in executor.map(_fetch_repo_prs, repos):
-            all_prs.extend(repo_prs)
+    with ThreadPoolExecutor(max_workers=min(len(all_prs) or 1, 32)) as executor:
+        for pr, action in executor.map(
+            _process_pr, sorted(all_prs, key=lambda x: (x["repo"], -x["number"]))
+        ):
+            buckets.get(action, buckets["escalated"]).append(pr)
+    return buckets
 
-    merged = []
-    closed = []
-    escalated = []
 
-    # ⚡ Bolt Optimization: Hoisted datetime.date.today().isoformat() out of formatting blocks to avoid redundant parsing overhead
-    today_iso = datetime.date.today().isoformat()
-
+def _write_triage_md(run):
+    """Write tasks/pr-triage.md from run context (today_iso, buckets, group_rows)."""
+    today_iso = run["today_iso"]
+    buckets = run["buckets"]
+    merged = buckets["merged"]
+    closed = buckets["closed"]
+    escalated = buckets["escalated"]
     triage_md = [
         f"# PR triage — backlog cleanup test ({today_iso})\n",
         "**Policy:** squash merge, stale_days 30, auto-fix enabled, mode review-and-merge. **No force-push.**\n",
@@ -202,22 +230,8 @@ if __name__ == "__main__":
         "| Keep (canonical) | Close as duplicate / superseded | Rationale |",
         "| --- | --- | --- |",
     ]
-
-    group_prs(all_prs, triage_md)
-
-    # Process Actions
-    # ⚡ Bolt Optimization: Dynamic thread concurrency to eliminate batching latency
-    with ThreadPoolExecutor(max_workers=min(len(all_prs) or 1, 32)) as executor:
-        for pr, action in executor.map(
-            _process_pr, sorted(all_prs, key=lambda x: (x["repo"], -x["number"]))
-        ):
-            if action == "closed":
-                closed.append(pr)
-            elif action == "merged":
-                merged.append(pr)
-            elif action == "escalated":
-                escalated.append(pr)
-
+    # ASSUMES: caller already ran group_prs (sets CLOSE/KEEP) and passed its markdown rows.
+    triage_md.extend(run.get("group_rows") or [])
     triage_md.extend(
         [
             "\n## Escalate / defer (no autonomous merge)\n",
@@ -227,9 +241,8 @@ if __name__ == "__main__":
     )
     for p in escalated:
         triage_md.append(
-            f"| {p['repo']} **#{p['number']}** | {p['mergeStateStatus']} status - requires human review or CI fix |"
+            f"| {p.get('repo', p.get('full_repo', '?'))} **#{p.get('number', '?')}** | {p.get('mergeStateStatus', 'unknown')} status - requires human review or CI fix |"
         )
-
     triage_md.extend(
         [
             "\n## Outcomes\n",
@@ -237,18 +250,30 @@ if __name__ == "__main__":
             f"- **Deferred:** {len(escalated)} held.",
         ]
     )
-
     with open("tasks/pr-triage.md", "w") as f:
         f.write("\n".join(triage_md) + "\n")
 
-    # Session Report
+
+def _append_pr_links(report_md, heading, prs, line_fmt):
+    report_md.append(heading)
+    for p in prs:
+        report_md.append(line_fmt(p))
+
+
+def _write_session_md(run):
+    """Append session metrics to tasks/review-session-reports.md."""
+    today_iso = run["today_iso"]
+    all_prs = run["all_prs"]
+    buckets = run["buckets"]
+    merged = buckets["merged"]
+    closed = buckets["closed"]
+    escalated = buckets["escalated"]
     report_md = [
         f"\n## Run — {today_iso} (backlog cleanup E2E, review-and-merge)\n",
         "### Repos processed\n",
     ]
     for i, r in enumerate(repos, 1):
         report_md.append(f"{i}. `{r}`")
-
     report_md.extend(
         [
             "\n### Metrics\n",
@@ -261,27 +286,65 @@ if __name__ == "__main__":
             "### Merged (squash)\n",
         ]
     )
-
     current_repo = None
     for p in merged:
         if p["repo"] != current_repo:
             report_md.append(f"\n**{p['repo']}**\n")
             current_repo = p["repo"]
         report_md.append(f"- https://github.com/{p['full_repo']}/pull/{p['number']}")
-
-    report_md.append("\n### Closed (duplicate / superseded / zero-diff)\n")
-    for p in closed:
-        report_md.append(f"- https://github.com/{p['full_repo']}/pull/{p['number']}")
-
-    report_md.append("\n### Held open / escalated\n")
-    for p in escalated:
-        report_md.append(
-            f"- https://github.com/{p['full_repo']}/pull/{p['number']} — {p['mergeStateStatus']}"
-        )
-
+    _append_pr_links(
+        report_md,
+        "\n### Closed (duplicate / superseded / zero-diff)\n",
+        closed,
+        lambda p: f"- https://github.com/{p['full_repo']}/pull/{p['number']}",
+    )
+    _append_pr_links(
+        report_md,
+        "\n### Held open / escalated\n",
+        escalated,
+        lambda p: (
+            f"- https://github.com/{p.get('full_repo') or p.get('repo') or 'unknown/unknown'}"
+            f"/pull/{p.get('number', '?')} — {p.get('mergeStateStatus', 'unknown')}"
+        ),
+    )
     with open("tasks/review-session-reports.md", "a") as f:
         f.write("\n".join(report_md) + "\n")
 
-    print(
-        f"Done. Merged: {len(merged)}, Closed: {len(closed)}, Escalated: {len(escalated)}"
+
+def _write_reports(run):
+    """Persist triage + session markdown from a single run context dict."""
+    _write_triage_md(run)
+    _write_session_md(run)
+
+
+def main() -> None:
+    # NOTE: body lives in main() so CodeScene Global Conditionals stay below threshold.
+    all_prs = []
+    # ⚡ Bolt Optimization: Parallelize N+1 read-only API calls using map() to significantly speed up PR fetching
+    # ⚡ Bolt Optimization: Dynamic thread concurrency to eliminate batching latency
+    with ThreadPoolExecutor(max_workers=min(len(repos) or 1, 32)) as executor:
+        for repo_prs in executor.map(_fetch_repo_prs, repos):
+            all_prs.extend(repo_prs)
+
+    # ⚡ Bolt Optimization: Hoisted datetime.date.today().isoformat() out of formatting blocks to avoid redundant parsing overhead
+    today_iso = datetime.date.today().isoformat()
+    # ASSUMES: group_prs stamps status_action before mutations read it.
+    group_rows = []
+    group_prs(all_prs, group_rows)
+    buckets = _bucket_pr_actions(all_prs)
+    _write_reports(
+        {
+            "today_iso": today_iso,
+            "all_prs": all_prs,
+            "buckets": buckets,
+            "group_rows": group_rows,
+        }
     )
+    print(
+        f"Done. Merged: {len(buckets['merged'])}, Closed: {len(buckets['closed'])}, "
+        f"Escalated: {len(buckets['escalated'])}"
+    )
+
+
+if __name__ == "__main__":
+    main()
