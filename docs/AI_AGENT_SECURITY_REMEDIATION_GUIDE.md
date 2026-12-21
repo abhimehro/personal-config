@@ -10,6 +10,8 @@ automation agents
 This guide coordinates security remediation across `personal-config`,
 `email-security-pipeline`, and related repositories. Use it with:
 
+- [Portfolio vulnerability inventory](portfolio-vulnerability-inventory.md)
+  (GPA-18 process: sources, ownership, SLAs, rollup snapshots)
 - [Security remediation master tracker](../tasks/security-remediation-master-tracker.md)
   (ABHI-950)
 - [Security remediation plan (2026-05-01)](../tasks/security-remediation-plan-2026-05-01.md)
@@ -105,7 +107,7 @@ trufflehog filesystem . --only-verified
 | Workflow                      | Input                 | Binding                                            |
 | ----------------------------- | --------------------- | -------------------------------------------------- |
 | `copilot-setup-steps.yml`     | `request`             | `env.REQUEST` → `process.env.REQUEST`              |
-| `agentics-maintenance.yml`    | `operation`           | `env.GH_AW_OPERATION` (in `if:` only at job level) |
+| `gh-aw-maintenance.yml`       | `operation`           | `env.GH_AW_OPERATION` (in `if:` only at job level) |
 | `repository-automation-*.yml` | `allow_write_actions` | job `env` / expression only                        |
 
 > **Note (ABHI-1321):** Disabled `gemini-*.yml` workflows were removed in the

@@ -15,6 +15,13 @@ on:
       - "tasks/pr-review-agent.config.yaml"
       - "tasks/pr-lifecycle-ledger.example.yaml"
       - ".github/workflows/code-quality.yml"
+      # Run supply-chain contracts when any of their inputs change.
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - ".github/aw/archive/**"
+      - ".github/recap-tools/**"
+      - ".github/scripts/**"
+      - ".trunk/trunk.yaml"
   push:
     branches:
       - main
@@ -22,8 +29,78 @@ on:
   workflow_dispatch:
 
 jobs:
+  dynamic-ci:
+    name: Dynamic CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/heads/trunk-merge/')
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      recap-tools-smoke: ${{ steps.dynamic-ci.outputs.recap-tools-smoke }}
+      shell-quality: ${{ steps.dynamic-ci.outputs.shell-quality }}
+      python-quality: ${{ steps.dynamic-ci.outputs.python-quality }}
+      security-gate: ${{ steps.dynamic-ci.outputs.security-gate }}
+      test: ${{ steps.dynamic-ci.outputs.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+          persist-credentials: false
+      - id: dynamic-ci
+        name: Trunk Dynamic CI
+        uses: trunk-io/dynamic-ci@eeb2b20e389285b0f4a8f6d456b2ab5152c054aa # v1
+        with:
+          token: ${{ secrets.TRUNK_API_TOKEN }}
+
+  recap-tools-smoke:
+    name: Recap tool smoke test
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.recap-tools-smoke != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ">=22.22.0 <23"
+          package-manager-cache: false
+      - name: Smoke-test the PR's locked executables without provider credentials
+        working-directory: .github/recap-tools
+        env:
+          DISABLE_UPDATES: "1"
+          OPENCODE_DISABLE_AUTOUPDATE: "true"
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org
+          for binary in \
+            node_modules/@anthropic-ai/claude-code-linux-x64/claude \
+            node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex \
+            node_modules/opencode-linux-x64/bin/opencode; do
+            if ! test -x "$binary"; then
+              echo "::error::Pinned recap tool is missing or not executable: $binary"
+              exit 1
+            fi
+            "$binary" --version
+          done
+          node_modules/.bin/agent-native-recap recap --help >/dev/null
+          node_modules/.bin/playwright --version
+
   shell-quality:
     name: Shell Script Quality
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.shell-quality != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,7 +111,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup ShellCheck (cached)
+      - name: Setup ShellCheck
         uses: ./.github/actions/setup-shellcheck
 
       - name: ShellCheck correctness gate (SC2155/SC2145)
@@ -64,6 +141,10 @@ jobs:
 
   python-quality:
     name: Python Code Quality
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.python-quality != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -122,6 +203,10 @@ jobs:
 
   security-gate:
     name: CWE-78 Security Gate
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.security-gate != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -149,6 +234,10 @@ jobs:
 
   test:
     name: Run All Tests (shell + Python)
+    needs: [dynamic-ci]
+    if: >-
+      !cancelled() &&
+      needs.dynamic-ci.outputs.test != 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read

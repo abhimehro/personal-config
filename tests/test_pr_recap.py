@@ -294,10 +294,15 @@ class TestStateTransitions(unittest.TestCase):
 
     def test_draft_pr_opened(self) -> None:
         todo_state = self._make_state("Todo", "unstarted", self.state_map["todo"])
+        backlog_state = self._make_state("Backlog", "backlog", "backlog-id")
+        in_prog_state = self._make_state(
+            "In Progress", "started", self.state_map["inProgress"]
+        )
         in_rev_state = self._make_state(
             "In Review", "started", self.state_map["inReview"]
         )
         done_state = self._make_state("Done", "completed", self.state_map["done"])
+        canceled_state = self._make_state("Canceled", "canceled", "canceled-id")
 
         ctx = PRContext(
             event_name="pull_request",
@@ -319,6 +324,21 @@ class TestStateTransitions(unittest.TestCase):
             todo_state, "links", ctx, self.state_map
         )
         self.assertEqual(target, self.state_map["inProgress"])
+        self.assertIn("Draft PR #42 active -> transition to In Progress", reason)
+
+        # Backlog -> In Progress
+        target, reason = compute_state_transition(
+            backlog_state, "links", ctx, self.state_map
+        )
+        self.assertEqual(target, self.state_map["inProgress"])
+        self.assertIn("Draft PR #42 active -> transition to In Progress", reason)
+
+        # Already In Progress -> No-op
+        target, reason = compute_state_transition(
+            in_prog_state, "links", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertEqual(reason, "Already In Progress; no-op")
 
         # In Review -> Do not regress!
         target, reason = compute_state_transition(
@@ -332,6 +352,14 @@ class TestStateTransitions(unittest.TestCase):
             done_state, "links", ctx, self.state_map
         )
         self.assertIsNone(target)
+        self.assertIn("non-regression guard", reason)
+
+        # Canceled -> Do not regress!
+        target, reason = compute_state_transition(
+            canceled_state, "links", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("non-regression guard", reason)
 
     def test_ready_for_review_advances_to_in_review(self) -> None:
         todo_state = self._make_state("Todo", "unstarted", self.state_map["todo"])
@@ -695,16 +723,25 @@ class TestConfigValidation(unittest.TestCase):
         self.assertIn("'teamId' is required", str(cm.exception))
 
     def test_invalid_json_raises_value_error(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
-            tf.write("{malformed json")
-            tf.flush()
-            temp_path = Path(tf.name)
-        try:
-            with self.assertRaises(ValueError) as cm:
-                load_config(temp_path)
-            self.assertIn("invalid JSON", str(cm.exception))
-        finally:
-            temp_path.unlink()
+        """Malformed JSON inside a trusted root must raise ValueError."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_path = Path(tmpdir) / "pr-recap-bad.json"
+            temp_path.write_text("{malformed json", encoding="utf-8")
+            with patch.dict(os.environ, {"PR_RECAP_CONFIG_ALLOWROOT": tmpdir}):
+                with self.assertRaises(ValueError) as cm:
+                    load_config(temp_path)
+                self.assertIn("invalid JSON", str(cm.exception))
+
+    def test_config_path_outside_repo_rejected(self) -> None:
+        """A config path outside trusted roots must fall back to defaults."""
+        with tempfile.TemporaryDirectory() as outside:
+            rogue = Path(outside) / "rogue.json"
+            rogue.write_text("{}", encoding="utf-8")
+            cfg = load_config(rogue)
+            self.assertIsNotNone(cfg.team_id)
+            self.assertEqual(
+                cfg.team_id, os.getenv("LINEAR_TEAM_ID", "personal-config")
+            )
 
     def test_load_default_when_no_file(self) -> None:
         cfg = load_config(Path("/nonexistent/.pr-recap.json"))
@@ -1004,6 +1041,7 @@ class TestEndToEndSync(unittest.TestCase):
         self.assertEqual(exit_code, 0)
 
     def test_github_actions_event_mapping(self) -> None:
+        """A RUNNER_TEMP-contained event payload maps onto the PR context."""
         event_data = {
             "action": "ready_for_review",
             "pull_request": {
@@ -1021,12 +1059,9 @@ class TestEndToEndSync(unittest.TestCase):
             },
         }
 
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
-            json.dump(event_data, tf)
-            tf.flush()
-            event_file = Path(tf.name)
-
-        try:
+        with tempfile.TemporaryDirectory() as runner_tmp:
+            event_file = Path(runner_tmp) / "event.json"
+            event_file.write_text(json.dumps(event_data), encoding="utf-8")
             parser = pr_recap.build_parser()
             args = parser.parse_args(
                 [
@@ -1036,22 +1071,141 @@ class TestEndToEndSync(unittest.TestCase):
                     "--dry-run",
                 ]
             )
-            ctx = pr_recap.resolve_pr_context(args)
+            with patch.dict(os.environ, {"RUNNER_TEMP": runner_tmp}):
+                ctx = pr_recap.resolve_pr_context(args)
             self.assertEqual(ctx.pr_number, 123)
             self.assertEqual(ctx.action, "ready_for_review")
             self.assertEqual(ctx.branch_name, "fix/ABHI-777-leak")
             self.assertFalse(ctx.is_draft)
             self.assertFalse(ctx.is_merged)
             self.assertEqual(ctx.diff_url, "https://github.com/org/repo/pull/123.diff")
-
             issues = extract_issue_keys(
                 branch_name=ctx.branch_name,
                 pr_title=ctx.pr_title,
                 pr_body=ctx.pr_body,
             )
             self.assertEqual(issues.get("ABHI-777"), "closes")
-        finally:
-            event_file.unlink()
+
+    def test_event_path_outside_runner_rejected(self) -> None:
+        """An event payload outside trusted runner roots must be ignored."""
+        rogue_payload = {"pull_request": {"number": 999, "title": "rogue"}}
+        with tempfile.TemporaryDirectory() as outside:
+            rogue = Path(outside) / "rogue-event.json"
+            rogue.write_text(json.dumps(rogue_payload), encoding="utf-8")
+            parser = pr_recap.build_parser()
+            args = parser.parse_args(
+                [
+                    "sync",
+                    "--event-path",
+                    str(rogue),
+                    "--dry-run",
+                ]
+            )
+            with patch.object(pr_recap, "_run_cmd") as run_cmd:
+                ctx = pr_recap.resolve_pr_context(args)
+            self.assertNotEqual(ctx.pr_number, 999)
+            self.assertNotEqual(ctx.pr_title, "rogue")
+
+
+class TestMissingLinearKey(unittest.TestCase):
+    """Regression coverage for the missing-credential diagnostic paths."""
+
+    def setUp(self) -> None:
+        self.references = {
+            "onepassword": "op://sentinel-vault/sentinel-item/sentinel-field",
+            "protonpass": {
+                "vault": "sentinel-proton-vault",
+                "item": "sentinel-proton-item",
+                "field": "sentinel-proton-field",
+            },
+        }
+        self.config = Config(
+            team_id="personal-config",
+            state_map=dict(CANONICAL_STATES),
+            secret_references=self.references,
+        )
+
+    def test_live_mode_returns_failure_and_formats_actionable_error(self) -> None:
+        # Use real logging: a mocked logger would miss formatting failures.
+        with self.assertLogs("pr_recap", level="WARNING") as captured:
+            result = pr_recap._handle_missing_linear_key(self.config, dry_run=False)
+
+        self.assertEqual(result, 1)
+        self.assertEqual(len(captured.records), 1)
+        self.assertEqual(captured.records[0].levelname, "ERROR")
+        message = captured.records[0].getMessage()
+        self.assertIn("Linear API key could not be resolved", message)
+        for guidance in (
+            "LINEAR_API_KEY (or LINEAR_TOKEN)",
+            "OP_SERVICE_ACCOUNT_TOKEN",
+            "op run --env-file=.env.pr-recap.template -- pr-recap sync",
+            "pass-cli login",
+            "pass-cli run --env-file=.env.pr-recap.template -- pr-recap sync",
+            "--dry-run",
+        ):
+            with self.subTest(guidance=guidance):
+                self.assertIn(guidance, message)
+        self.assertIn("1Password CLI: <redacted>", message)
+        self.assertIn(
+            "vault='<redacted>', item='<redacted>', field='<redacted>'", message
+        )
+
+    def test_dry_run_returns_success_with_warning(self) -> None:
+        with self.assertLogs("pr_recap", level="WARNING") as captured:
+            result = pr_recap._handle_missing_linear_key(self.config, dry_run=True)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(captured.records), 1)
+        self.assertEqual(captured.records[0].levelname, "WARNING")
+        self.assertIn("No Linear API key resolved", captured.records[0].getMessage())
+        self.assertIn("[REDACTED]", captured.records[0].getMessage())
+        self.assertIn(
+            "Dry-run mode will plan without network mutations.",
+            captured.records[0].getMessage(),
+        )
+
+    def test_neither_mode_logs_configured_secret_references(self) -> None:
+        sensitive_values = [
+            self.references["onepassword"],
+            "sentinel-vault",
+            "sentinel-item",
+            "sentinel-field",
+            *self.references["protonpass"].values(),
+        ]
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="DEBUG") as captured:
+                    pr_recap._handle_missing_linear_key(self.config, dry_run=dry_run)
+                for value in sensitive_values:
+                    self.assertNotIn(value, "\n".join(captured.output))
+                    for record in captured.records:
+                        self.assertNotIn(value, repr(record.args))
+
+    def test_missing_secret_reference_config_is_supported_in_both_modes(self) -> None:
+        config = Config(
+            team_id="personal-config",
+            state_map=dict(CANONICAL_STATES),
+            secret_references={},
+        )
+        for dry_run, expected in ((False, 1), (True, 0)):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="WARNING") as captured:
+                    self.assertEqual(
+                        pr_recap._handle_missing_linear_key(config, dry_run=dry_run),
+                        expected,
+                    )
+                self.assertEqual(len(captured.records), 1)
+                self.assertIn("Linear API key", captured.records[0].getMessage())
+
+    def test_default_provider_references_support_both_modes(self) -> None:
+        config = Config.from_dict({"teamId": "ABHI"})
+        for dry_run, expected in ((False, 1), (True, 0)):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="WARNING") as captured:
+                    result = pr_recap._handle_missing_linear_key(config, dry_run)
+                self.assertEqual(result, expected)
+                self.assertEqual(len(captured.records), 1)
+                self.assertIn("Linear API key", captured.records[0].getMessage())
 
 
 class TestSecretResolution(unittest.TestCase):
