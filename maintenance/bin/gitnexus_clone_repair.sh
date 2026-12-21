@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Quarantine only a stranded root .gitnexusrc in a managed clone.
 # No fetch, checkout, restore, or clean. Other files are never repaired.
-set -uo pipefail
+set -euo pipefail
 
 usage() {
 	printf 'Usage: %s <clone-dir> [<clone-dir> ...]\n' "$0" >&2
