@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import errno
 import json
 import math
 import os
 import re
+import shlex
 import shutil
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 VERSION = "1.0.0-personal-config-vendored"
@@ -160,10 +163,10 @@ class Note:
                 if ":" not in line:
                     continue
                 k, v = line.split(":", 1)
-                v = v.strip()
-                if v.startswith("[") and v.endswith("]"):
+                k, v = k.strip(), v.strip()
+                if k in ("tags", "paths") and v.startswith("[") and v.endswith("]"):
                     v = [x.strip() for x in v[1:-1].split(",") if x.strip()]
-                meta[k.strip()] = v
+                meta[k] = v
         return cls(path, meta, body.strip())
 
 
@@ -405,30 +408,170 @@ def gc(p: Paths, days: int = 90, max_per_kind: int = 200, dry: bool = False) -> 
     return report
 
 
+def _copy_archive_note(path: Path, candidate: Path) -> None:
+    with path.open("rb") as source:
+        dest = candidate.open("xb")
+        try:
+            with dest:
+                shutil.copyfileobj(source, dest)
+            shutil.copystat(path, candidate)
+        except OSError:
+            candidate.unlink()
+            raise
+
+
+def _link_archive_note(path: Path, candidate: Path) -> None:
+    try:
+        os.link(path, candidate)
+    except OSError as exc:
+        if exc.errno not in (errno.EXDEV, errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS):
+            raise
+        _copy_archive_note(path, candidate)
+
+
 def archive_note(p: Paths, path: Path) -> Path:
     dest = p.archive / path.parent.name / path.name
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(path), str(dest))
-    return dest
+    if path == dest:
+        return dest
+    candidate, suffix = dest, 1
+    while True:
+        # Creating the link claims the name without replacing an existing note.
+        try:
+            _link_archive_note(path, candidate)
+        except FileExistsError:
+            candidate = dest.with_name(f"{dest.stem}-{suffix}{dest.suffix}")
+            suffix += 1
+        else:
+            path.unlink()
+            return candidate
 
 
 # ----------------------------------------------------------------- guard hook
 
 DENY_BASH = [
-    (r"\bgit\s+push\b[^|;&]*\s(--force(?!-with-lease)|-f)\b", "force push is blocked by grok-god-mode"),
-    (r"\bgit\s+push\b[^|;&]*\s(\S+:)?(main|master)\b", "pushing to main or master is blocked: open a PR"),
-    (
-        r"\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(/|~|\$HOME|\.{2}|\.git)(\s|/?$|/\*)",
-        "recursive delete of a root, home, parent or .git folder",
-    ),
     (r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b", "piping a download into a shell"),
     (r"\bgit\s+clean\s+-[a-zA-Z]*x", "git clean -x deletes ignored files such as .env"),
-    (
-        r"(\bcat|\bless|\bhead|\btail|\bmore)\s+[^|;&]*(\.env\b|\.pem\b|id_rsa|\.aws/credentials)",
-        "reading a secrets file",
-    ),
 ]
 SECRET_PATH = re.compile(r"(^|/)(\.env(\.[\w.-]+)?|[^/]+\.pem|id_rsa[^/]*|credentials)$")
+TEMPLATE_SUFFIXES = (".example", ".sample", ".template")
+_SENSITIVE_OPERAND = re.compile(r"\.env\b|\.pem\b|id_rsa|\.aws/credentials")
+_SHELL_SYNTAX = re.compile(
+    r"""'[^']*'|"(?:\\.|[^"\\])*"|(?P<continuation>\\\n)|\\[\s\S]|"""
+    r"""(?P<comment>(?<![^\s|;&()<>])#[^\n]*)|"""
+    r"""(?P<redirect>(?<!\S)\d+[<>]+&?|&>>?|[<>]+&?)|(?P<boundary>[|;&()\n])"""
+)
+_SUBSTITUTION_START = re.compile(r"(?<!\\)\$\(")
+_SUBSTITUTION_TOKENS = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]|([()])""")
+_BACKTICK_SUBSTITUTION = re.compile(r"\x60([^\x60]*)\x60")
+_REDIRECT = "\0"
+_GIT_OPTION_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
+_PUSH_OPTION_VALUES = {"--repo", "--receive-pack", "--exec", "--push-option", "-o", "--recurse-submodules"}
+_SHELL_OPTION_VALUES = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
+
+
+def _shell_argvs(cmd: str) -> Iterator[list[str]]:
+    start, parts = 0, []
+    for match in _SHELL_SYNTAX.finditer(cmd):
+        if not match.lastgroup:
+            continue
+        parts.append(cmd[start:match.start()])
+        start = match.end()
+        if match.lastgroup == "boundary":
+            yield from _split_argv("".join(parts))
+            parts.clear()
+        elif match.lastgroup == "redirect":
+            parts.append(f" {_REDIRECT} ")
+    parts.append(cmd[start:])
+    yield from _split_argv("".join(parts))
+
+
+def _split_argv(command: str) -> Iterator[list[str]]:
+    argv = shlex.split(command)
+    if argv:
+        yield argv
+
+
+def _without_redirects(args: list[str]) -> list[str]:
+    operands = []
+    tokens = iter(args)
+    for arg in tokens:
+        if arg == _REDIRECT:
+            next(tokens, None)
+        else:
+            operands.append(arg)
+    return operands
+
+
+def _shell_substitutions(cmd: str) -> Iterator[str]:
+    start = 0
+    while match := _SUBSTITUTION_START.search(cmd, start):
+        level = 1
+        for token in _SUBSTITUTION_TOKENS.finditer(cmd, match.end()):
+            if token.group(1) == "(":
+                level += 1
+            elif token.group(1) == ")":
+                level -= 1
+                if level == 0:
+                    yield cmd[match.end():token.start()]
+                    start = token.end()
+                    break
+        else:
+            break
+    for match in _BACKTICK_SUBSTITUTION.finditer(cmd):
+        yield match.group(1)
+
+
+def _git_push_reason(args: list[str]) -> str:
+    tokens = iter(args)
+    for arg in tokens:
+        if not arg.startswith("-"):
+            if arg != "push":
+                return ""
+            break
+        if arg in _GIT_OPTION_VALUES:
+            next(tokens, None)
+    else:
+        return ""
+
+    operands = []
+    for arg in tokens:
+        if arg == "--":
+            operands.extend(tokens)
+            break
+        if arg in _PUSH_OPTION_VALUES:
+            next(tokens, None)
+        elif arg == "--force" or re.fullmatch(r"-[vnqud46]*f[vnqud46f]*", arg):
+            return "force push is blocked by grok-god-mode"
+        elif not arg.startswith("-"):
+            operands.append(arg)
+    for refspec in operands[1:]:
+        dest = refspec.lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/")
+        if dest in ("main", "master"):
+            return "pushing to main or master is blocked: open a PR"
+    return ""
+
+
+def _removes_protected_path(args: list[str]) -> bool:
+    dangerous_option, parse_options = False, True
+    operands = []
+    for arg in args:
+        if parse_options and arg == "--":
+            parse_options = False
+        elif parse_options and arg.startswith("-") and arg != "-":
+            if arg in ("--recursive", "--force") or re.fullmatch(r"-[a-zA-Z]*[rRf][a-zA-Z]*", arg):
+                dangerous_option = True
+        else:
+            operands.append(arg)
+    if not dangerous_option:
+        return False
+    for path in operands:
+        while path.startswith("./"):
+            path = path[2:]
+        target = path.removesuffix("*") if path.endswith("/*") else path
+        if target and (target.rstrip("/") in ("~", "$HOME", "${HOME}", "..", ".git") or not target.strip("/")):
+            return True
+    return False
 
 
 def _guard_tool_input(event: dict) -> tuple[str, dict]:
@@ -439,20 +582,64 @@ def _guard_tool_input(event: dict) -> tuple[str, dict]:
     return tool, inp
 
 
-def _guard_bash(cmd: str) -> tuple[bool, str]:
+def _shell_script(tool: str, args: list[str]) -> str:
+    if tool == "eval":
+        return " ".join(args)
+    if tool in ("sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"):
+        tokens = iter(_without_redirects(args))
+        for arg in tokens:
+            if arg == "--":
+                break
+            if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", arg):
+                return next(tokens, "")
+            if arg in _SHELL_OPTION_VALUES:
+                next(tokens, None)
+            elif not arg.startswith(("-", "+")):
+                break
+    return ""
+
+
+def _guard_bash(cmd: str, depth: int = 0) -> tuple[bool, str]:
+    if depth >= 16:
+        return False, "shell command nesting exceeds the guard limit"
     for rx, why in DENY_BASH:
-        if not re.search(rx, cmd):
-            continue
-        if "example" in cmd and ".env" in cmd and "cat" in why:
-            continue
-        return False, why
+        if re.search(rx, cmd):
+            return False, why
+    for body in _shell_substitutions(cmd):
+        ok, reason = _guard_bash(body, depth + 1)
+        if not ok:
+            return False, reason
+    try:
+        argvs = list(_shell_argvs(cmd))
+    except ValueError:
+        return False, "unable to parse shell command"
+    for argv in argvs:
+        # Also inspect commands after an environment assignment or a wrapper.
+        for i, token in enumerate(argv):
+            tool = Path(token).name
+            script = _shell_script(tool, argv[i + 1:])
+            if script:
+                ok, reason = _guard_bash(script, depth + 1)
+                if not ok:
+                    return False, reason
+            if tool == "git":
+                reason = _git_push_reason(_without_redirects(argv[i + 1:]))
+                if reason:
+                    return False, reason
+            if tool == "rm" and _removes_protected_path(_without_redirects(argv[i + 1:])):
+                return False, "recursive delete of a root, home, parent or .git folder"
+            if tool in ("cat", "less", "head", "tail", "more") and any(
+                _SENSITIVE_OPERAND.search(arg) and not arg.endswith(TEMPLATE_SUFFIXES)
+                for arg in argv[i + 1:]
+            ):
+                return False, "reading a secrets file"
     return True, ""
 
 
 def _guard_read_path(path: str) -> tuple[bool, str]:
     if not path or not SECRET_PATH.search(path):
         return True, ""
-    if path.endswith((".example", ".sample", ".template")):
+    if path.endswith(TEMPLATE_SUFFIXES):
         return True, ""
     return False, f"{Path(path).name} looks like a secrets file"
 
@@ -580,6 +767,7 @@ def _memory_archive(p: Paths, a) -> None:
         if p.mem.resolve() in src.parents and src.exists():
             print("archived", archive_note(p, src).relative_to(p.root))
     write_index(p)
+    write_learned(p)
 
 
 def _memory_handoff(p: Paths, a) -> None:

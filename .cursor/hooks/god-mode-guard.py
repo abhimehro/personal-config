@@ -17,35 +17,19 @@ ROOT = Path(__file__).resolve().parents[2]
 GODMODE = ROOT / ".grok/god-mode/godmode.py"
 
 
-def _cursor_bash_event(data: dict) -> dict | None:
-    cmd = str(data.get("command") or "")
-    if cmd:
-        return {"toolName": "bash", "toolInput": {"command": cmd}}
-    return None
+def _cursor_bash_event(data: dict) -> dict:
+    cmd = data.get("command")
+    if not isinstance(cmd, str) or not cmd.strip():
+        raise ValueError("missing or invalid command")
+    return {"toolName": "bash", "toolInput": {"command": cmd}}
 
 
-def _cursor_read_event(data: dict, path_keys: tuple[str, ...] = ("path", "file_path")) -> dict | None:
+def _cursor_read_event(data: dict, path_keys: tuple[str, ...] = ("path", "file_path")) -> dict:
     for key in path_keys:
-        path = str(data.get(key) or "")
-        if path:
+        path = data.get(key)
+        if isinstance(path, str) and path.strip():
             return {"toolName": "read", "toolInput": {"path": path}}
-    return None
-
-
-def _cursor_from_shell_hook(data: dict) -> dict | None:
-    name = str(data.get("hook_event_name") or data.get("hookEventName") or "").lower()
-    if name == "beforeshellexecution":
-        return _cursor_bash_event(data)
-    if data.get("command") and not data.get("tool_name"):
-        return _cursor_bash_event(data)
-    return None
-
-
-def _cursor_from_read_hook(data: dict) -> dict | None:
-    name = str(data.get("hook_event_name") or data.get("hookEventName") or "").lower()
-    if "beforereadfile" in name:
-        return _cursor_read_event(data)
-    return None
+    raise ValueError("missing or invalid path")
 
 
 def _parse_tool_input(inp) -> dict:
@@ -61,13 +45,11 @@ def _parse_tool_input(inp) -> dict:
 
 
 def _pretool_shell_event(inp: dict) -> dict:
-    cmd = str(inp.get("command") or inp.get("cmd") or "")
-    return {"toolName": "bash", "toolInput": {"command": cmd}}
+    return _cursor_bash_event({"command": inp.get("command") or inp.get("cmd")})
 
 
 def _pretool_read_event(inp: dict) -> dict:
-    path = str(inp.get("path") or inp.get("file_path") or inp.get("target_file") or "")
-    return {"toolName": "read", "toolInput": {"path": path}}
+    return _cursor_read_event(inp, ("path", "file_path", "target_file"))
 
 
 _SHELL_TOOLS = frozenset({"shell", "bash", "run_terminal_cmd", "terminal"})
@@ -87,17 +69,32 @@ def _cursor_from_pretooluse(data: dict) -> dict | None:
     for names, builder in _PRETOOL_BUILDERS:
         if lowered in names:
             return builder(inp)
-    if tool:
+    if tool and any(inp.get(key) for key in ("path", "file_path", "target_file")):
         return {"toolName": tool, "toolInput": inp}
     return None
 
 
 def _cursor_event(data: dict) -> dict | None:
-    for builder in (_cursor_from_shell_hook, _cursor_from_read_hook, _cursor_from_pretooluse):
-        event = builder(data)
-        if event is not None:
-            return event
-    return _cursor_read_event(data, ("path",))
+    name = str(data.get("hook_event_name") or data.get("hookEventName") or "").lower()
+    if name == "beforeshellexecution":
+        return _cursor_bash_event(data)
+    if name == "beforereadfile":
+        return _cursor_read_event(data)
+    if name == "pretooluse":
+        if not (data.get("tool_name") or data.get("toolName")):
+            raise ValueError("missing tool name")
+        return _cursor_from_pretooluse(data)
+    if name:
+        return None
+
+    # Accept legacy payloads that omit the event name.
+    if data.get("tool_name") or data.get("toolName"):
+        return _cursor_from_pretooluse(data)
+    if "command" in data:
+        return _cursor_bash_event(data)
+    if "path" in data:
+        return _cursor_read_event(data, ("path",))
+    return None
 
 
 def _failmode() -> str:
@@ -167,18 +164,26 @@ def _run_guard_subprocess(event: dict) -> subprocess.CompletedProcess[str] | Non
 
 
 def main() -> None:
-    raw = sys.stdin.read()
-    try:
-        data = json.loads(raw) if raw.strip() else {}
-    except ValueError:
-        data = {}
-
-    event = _cursor_event(data)
-    if event is None:
+    if os.environ.get("GOD_MODE_GUARD") == "off":
         _emit_permission("allow")
         return
 
-    if os.environ.get("GOD_MODE_GUARD") == "off":
+    try:
+        data = json.loads(sys.stdin.read())
+    except ValueError:
+        _guard_failure("god-mode-guard: malformed hook JSON")
+        return
+
+    if not isinstance(data, dict):
+        _guard_failure("god-mode-guard: hook input must be an object")
+        return
+
+    try:
+        event = _cursor_event(data)
+    except ValueError as exc:
+        _guard_failure(f"god-mode-guard: {exc}")
+        return
+    if event is None:
         _emit_permission("allow")
         return
 
