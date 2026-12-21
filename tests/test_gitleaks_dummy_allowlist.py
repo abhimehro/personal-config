@@ -21,6 +21,7 @@ CONFIG_PATH = Path(__file__).resolve().parents[1] / ".github" / "gitleaks.toml"
 class TestDummyAllowlist(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        """Compile the configured allowlist and generic secret rule for the tests."""
         with CONFIG_PATH.open("rb") as config_file:
             config = tomllib.load(config_file)
         cls.patterns = [re.compile(value) for value in config["allowlist"]["regexes"]]
@@ -32,11 +33,13 @@ class TestDummyAllowlist(unittest.TestCase):
         cls.secret_rule = re.compile(rule["regex"])
 
     def assert_allowlisted(self, value, expected=True):
+        """Check whether any configured allowlist pattern matches the value."""
         self.assertEqual(
             any(pattern.search(value) for pattern in self.patterns), expected, value
         )
 
     def test_original_false_positive_and_documented_dummies(self):
+        """Verify that the allowlist recognizes each documented dummy value."""
         for value in (
             "sk-very-secret-key-12345",
             "my-dummy-secret-99",
@@ -47,6 +50,7 @@ class TestDummyAllowlist(unittest.TestCase):
                 self.assert_allowlisted(value)
 
     def test_very_secret_key_separator_case_and_numeric_suffix_variants(self):
+        """Verify that the dummy key pattern accepts separator, case, and digit variants."""
         for separators in itertools.product(("", "-", "_"), repeat=3):
             for suffix in ("", "0", "12345"):
                 value = (
@@ -58,6 +62,7 @@ class TestDummyAllowlist(unittest.TestCase):
                         self.assert_allowlisted(candidate)
 
     def test_dummy_families_separator_case_and_alphanumeric_suffix_variants(self):
+        """Verify that each dummy family accepts the expected spelling variants."""
         for family, before, after, suffix in itertools.product(
             ("dummy", "placeholder", "fake", "sample"),
             ("", "-", "_"),
@@ -70,11 +75,13 @@ class TestDummyAllowlist(unittest.TestCase):
                     self.assert_allowlisted(candidate)
 
     def test_self_describing_values_can_be_embedded_in_a_longer_token(self):
+        """Verify that a documented dummy marker can match inside a longer token."""
         for value in ("prefix-very_secret_key_42-suffix", "my-FAKE_SECRET_a9-suffix"):
             with self.subTest(value=value):
                 self.assert_allowlisted(value)
 
     def test_captured_tail_is_exact_and_case_sensitive(self):
+        """Reject variations of the exact captured tail, including case changes."""
         for value in (
             "key-1234",
             "key-123456",
@@ -90,6 +97,7 @@ class TestDummyAllowlist(unittest.TestCase):
                 self.assert_allowlisted(value, expected=False)
 
     def test_near_misses_and_unmarked_values_are_not_allowlisted(self):
+        """Verify that malformed markers and unmarked values are not allowlisted."""
         for value in (
             "",
             "dummy",
@@ -108,6 +116,7 @@ class TestDummyAllowlist(unittest.TestCase):
                 self.assert_allowlisted(value, expected=False)
 
     def test_original_assignment_allowlists_the_captured_secret(self):
+        """Verify that the original false positive is allowlisted after extraction."""
         line = 'config.deepfake_api_key = "sk-very-secret-key-12345"'
         match = self.secret_rule.search(line)
         self.assertIsNotNone(match)
@@ -118,6 +127,7 @@ class TestDummyAllowlist(unittest.TestCase):
 @unittest.skipUnless(shutil.which("gitleaks"), "Gitleaks required for scanner checks")
 class TestDummyAllowlistScanner(unittest.TestCase):
     def scan(self, content, expected_exit):
+        """Scan the provided text, assert the expected exit code, and return findings."""
         # stdin bypasses the pre-existing path exclusions for tests/mock/sample.
         # An isolated cwd also prevents a local .gitleaksignore masking findings.
         with tempfile.TemporaryDirectory(prefix="gitleaks-allowlist-") as directory:
@@ -149,6 +159,7 @@ class TestDummyAllowlistScanner(unittest.TestCase):
             return json.loads(report.read_text(encoding="utf-8"))
 
     def test_documented_dummies_produce_no_findings(self):
+        """Verify that Gitleaks emits no findings for the documented dummy values."""
         findings = self.scan(
             'config.deepfake_api_key = "sk-very-secret-key-12345"\n'
             'api_key = "my-dummy-secret-99"\n'
@@ -159,6 +170,7 @@ class TestDummyAllowlistScanner(unittest.TestCase):
         self.assertEqual(findings, [])
 
     def test_mixed_input_keeps_canary_and_near_miss_findings(self):
+        """Verify that the canary and near misses are detected alongside dummy values."""
         # Construct a PAT-shaped canary without committing a complete token.
         canary = "ghp_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7cF0iL3oR6"
         near_misses = ("key-123456", "prefix-key-12345", "key-12345-suffix")
