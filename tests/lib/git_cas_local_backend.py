@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pr_lifecycle_github_http import OPERATOR_CONFLICT, CasError
+from pr_lifecycle_github_http import CasError
 
 
 @dataclass(frozen=True)
@@ -23,17 +24,35 @@ class TreeEntrySpec:
 
 OWNER = "abhimehro"
 REPO = "personal-config"
+_GIT_REPO_OVERRIDES = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NAMESPACE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+)
 
 
-def _git(repo: Path, *args: str, input_text: str | None = None) -> str:
+def _git(
+    repo: Path, *args: str, input_text: str | None = None, strip: bool = True
+) -> str:
+    env = os.environ.copy()
+    for name in _GIT_REPO_OVERRIDES:
+        env.pop(name, None)
     completed = subprocess.run(
         ["git", "-C", str(repo), *args],
-        input=input_text,
+        input=input_text.encode("utf-8") if input_text is not None else None,
         capture_output=True,
-        text=True,
         check=True,
+        env=env,
     )
-    return completed.stdout.strip()
+    stdout = completed.stdout.decode("utf-8")
+    return stdout.strip() if strip else stdout
 
 
 class LocalGitCasBackend:
@@ -78,7 +97,7 @@ class LocalGitCasBackend:
         for line in _git(self.repo, "ls-tree", tree).splitlines():
             parts = line.split()
             if len(parts) >= 4 and parts[3] == self.data_path:
-                return _git(self.repo, "cat-file", "-p", parts[2])
+                return _git(self.repo, "cat-file", "-p", parts[2], strip=False)
         raise CasError()
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
@@ -93,8 +112,8 @@ class LocalGitCasBackend:
     def _handle_get(self, path: str) -> Any:
         if path.endswith(f"/git/ref/heads/{self.branch}"):
             return self._get_branch_ref()
-        if f"/contents/{self.data_path}" in path:
-            return self._get_contents_meta()
+        if f"/contents/{self.data_path}?ref=" in path:
+            return self._get_contents_meta(path.split("?ref=", 1)[1])
         if "/git/blobs/" in path:
             return self._get_blob(path.rsplit("/", 1)[-1])
         if "/git/commits/" in path:
@@ -112,8 +131,8 @@ class LocalGitCasBackend:
                 return parts[2]
         return None
 
-    def _get_contents_meta(self) -> dict[str, Any]:
-        tree = _git(self.repo, "rev-parse", f"{self.tip()}^{{tree}}")
+    def _get_contents_meta(self, ref: str) -> dict[str, Any]:
+        tree = _git(self.repo, "rev-parse", f"{ref}^{{tree}}")
         blob = self._blob_at_data_path(tree)
         if blob is None:
             raise CasError(http_code=404)
@@ -121,7 +140,7 @@ class LocalGitCasBackend:
         return {"sha": blob, "size": size, "encoding": "base64", "content": ""}
 
     def _get_blob(self, blob: str) -> dict[str, str]:
-        raw = _git(self.repo, "cat-file", "-p", blob)
+        raw = _git(self.repo, "cat-file", "-p", blob, strip=False)
         encoded = base64.b64encode(raw.encode("utf-8")).decode("ascii")
         return {"encoding": "base64", "content": encoded, "sha": blob}
 
@@ -200,18 +219,13 @@ class LocalGitCasBackend:
         if f"/git/refs/heads/{self.branch}" not in path:
             raise AssertionError(("PATCH", path))
         new_sha = str(body["sha"])
-        expected = body.get("expected_sha")
         current = self.tip()
-        if expected is not None and str(expected) != current:
-            raise CasError(OPERATOR_CONFLICT, http_code=422)
-        if expected is not None:
-            _git(
-                self.repo,
-                "update-ref",
-                f"refs/heads/{self.branch}",
-                new_sha,
-                str(expected),
-            )
-        else:
-            _git(self.repo, "update-ref", f"refs/heads/{self.branch}", new_sha)
+        if not body.get("force", False):
+            try:
+                _git(self.repo, "merge-base", "--is-ancestor", current, new_sha)
+            except subprocess.CalledProcessError as exc:
+                if exc.returncode == 1:
+                    raise CasError(http_code=422) from exc
+                raise
+        _git(self.repo, "update-ref", f"refs/heads/{self.branch}", new_sha, current)
         return {"ref": f"refs/heads/{self.branch}", "object": {"sha": new_sha}}
