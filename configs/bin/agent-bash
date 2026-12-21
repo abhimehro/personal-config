@@ -6,6 +6,7 @@
 #   agent-bash
 #   agent-bash -c 'git status -sb'
 #   agent-bash --self-test
+set -euo pipefail
 
 AGENT_RC="${AGENT_BASH_RC:-$HOME/.config/agent-shell/bashrc}"
 export BASH_ENV="$AGENT_RC"

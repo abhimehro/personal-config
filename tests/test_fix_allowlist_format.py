@@ -6,14 +6,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import mock_open, patch
+from unittest.mock import MagicMock, mock_open, patch
 
 # Add the project root to sys.path so we can import the script
 project_root = Path(__file__).resolve().parent.parent
 sys.path.append(str(project_root))
 
-from adguard.scripts.import_fix_allowlist_format import (
+from adguard.scripts.import_fix_allowlist_format import (  # noqa: E402
     extract_allowlist_domains_from_file,
+    fix_allowlist_format,
     main,
 )
 
@@ -99,30 +100,31 @@ class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
             result = extract_allowlist_domains_from_file("dummy.json")
         self.assertEqual(result, ["valid.com"])
 
-    @patch("builtins.print")
-    def test_file_not_found(self, mock_print):
+    def test_file_not_found(self) -> None:
         # We don't mock open here, so it actually raises FileNotFoundError
-        result = extract_allowlist_domains_from_file("nonexistent_file.json")
+        with self.assertLogs(level="WARNING") as logs:
+            result = extract_allowlist_domains_from_file("nonexistent_file.json")
         self.assertEqual(result, [])
-        mock_print.assert_called_once()
-        self.assertIn("Error reading nonexistent_file.json", mock_print.call_args[0][0])
+        self.assertIn("Error reading nonexistent_file.json", logs.output[0])
 
-    @patch("builtins.print")
-    def test_invalid_json_content(self, mock_print):
+    def test_invalid_json_content(self) -> None:
         invalid_json = "this is not json"
-        with patch("builtins.open", mock_open(read_data=invalid_json)):
+        with (
+            patch("builtins.open", mock_open(read_data=invalid_json)),
+            self.assertLogs(level="WARNING") as logs,
+        ):
             result = extract_allowlist_domains_from_file("dummy.json")
         self.assertEqual(result, [])
-        mock_print.assert_called_once()
-        self.assertIn("Error reading dummy.json", mock_print.call_args[0][0])
+        self.assertIn("Error reading dummy.json", logs.output[0])
 
-    @patch("builtins.print")
-    def test_empty_file(self, mock_print):
-        with patch("builtins.open", mock_open(read_data="")):
+    def test_empty_file(self) -> None:
+        with (
+            patch("builtins.open", mock_open(read_data="")),
+            self.assertLogs(level="WARNING") as logs,
+        ):
             result = extract_allowlist_domains_from_file("dummy.json")
         self.assertEqual(result, [])
-        mock_print.assert_called_once()
-        self.assertIn("Error reading dummy.json", mock_print.call_args[0][0])
+        self.assertIn("Error reading dummy.json", logs.output[0])
 
     def test_entry_where_do_is_not_1(self):
         json_data = json.dumps(
@@ -141,15 +143,16 @@ class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
             result = extract_allowlist_domains_from_file("dummy.json")
         self.assertEqual(result, [])
 
-    @patch("fix_allowlist_format.extract_allowlist_domains_from_file")
+    @patch.object(fix_allowlist_format, "extract_allowlist_domains_from_file")
     @patch("builtins.open", new_callable=mock_open)
-    def test_main_both_files_exist(self, mock_file, mock_extract):
-        import fix_allowlist_format
-
-        with patch("fix_allowlist_format.environ") as mock_environ, patch(
-            "fix_allowlist_format.Path.exists"
-        ) as mock_exists, patch("builtins.print"):
-
+    def test_main_both_files_exist(
+        self, mock_file: MagicMock, mock_extract: MagicMock
+    ) -> None:
+        with (
+            patch.object(fix_allowlist_format, "environ") as mock_environ,
+            patch.object(Path, "exists") as mock_exists,
+            patch("builtins.print"),
+        ):
             mock_environ.get.return_value = "/mock/dir"
             mock_exists.return_value = True
             mock_extract.side_effect = [
@@ -172,15 +175,16 @@ class TestExtractAllowlistDomainsFromFile(unittest.TestCase):
                 + "\n"
             )
 
-    @patch("fix_allowlist_format.extract_allowlist_domains_from_file")
+    @patch.object(fix_allowlist_format, "extract_allowlist_domains_from_file")
     @patch("builtins.open", new_callable=mock_open)
-    def test_main_files_not_exist(self, mock_file, mock_extract):
-        import fix_allowlist_format
-
-        with patch("fix_allowlist_format.environ") as mock_environ, patch(
-            "fix_allowlist_format.Path.exists"
-        ) as mock_exists, patch("builtins.print"):
-
+    def test_main_files_not_exist(
+        self, mock_file: MagicMock, mock_extract: MagicMock
+    ) -> None:
+        with (
+            patch.object(fix_allowlist_format, "environ") as mock_environ,
+            patch.object(Path, "exists") as mock_exists,
+            patch("builtins.print"),
+        ):
             mock_environ.get.return_value = "/mock/dir"
             mock_exists.return_value = False
 

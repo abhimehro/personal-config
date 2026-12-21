@@ -97,6 +97,7 @@ yarn-error.log*
 .yarn-integrity
 package-lock.json
 !copilot-demo/package-lock.json
+!/.github/recap-tools/package-lock.json
 yarn.lock
 .gitnexus/
 
@@ -111,11 +112,11 @@ Gemfile.lock
 
 # Machine-generated Trunk subdirectories (local cache, logs, downloaded tools)
 .trunk/plugins/
-.trunk/logs/
-.trunk/out/
-.trunk/tools/
-.trunk/notifications/
-.trunk/actions/
+.trunk/logs
+.trunk/out
+.trunk/tools
+.trunk/notifications
+.trunk/actions
 
 # Keep tracked: .trunk/trunk.yaml and .trunk/configs/* (linter configs)
 
@@ -154,6 +155,7 @@ mcp-configs/servers.local.json
 *.sh.bak-*
 *.py.bak
 *.py.bak-*
+*.orig
 
 # Session artifact files (scratch files from PR/agent sessions)
 commit_msg.txt
@@ -293,6 +295,7 @@ configs/.config/fish/functions/*
 !configs/.config/fish/completions/op.fish
 !configs/.config/fish/functions/op-ready.fish
 !configs/.config/fish/functions/cursor-op.fish
+!configs/.config/fish/functions/codex-op.fish
 !configs/.config/fish/functions/_op_inject.fish
 !configs/.config/fish/functions/nm-*.fish
 !configs/.config/fish/functions/__ensure_dracula_theme.fish
@@ -305,9 +308,14 @@ configs/.config/fish/functions/*
 !configs/.config/fish/functions/media-status.fish
 !configs/.config/fish/functions/media-logs.fish
 !configs/.config/fish/functions/gaming-mode.fish
+!configs/.config/fish/functions/hermes-up.fish
+!configs/.config/fish/functions/hermes-down.fish
+!configs/.config/fish/functions/hermes-status.fish
+!configs/.config/fish/functions/_hermes_resolve.fish
 !configs/.config/fish/functions/*.backup
 
 # Local-only / machine-generated files
+/.github/workflows/agentics-maintenance.yml
 media-streaming/backup/*.backup
 media-streaming/backup/rclone.conf.backup
 !media-streaming/configs/media-credentials.example
