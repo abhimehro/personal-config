@@ -4,12 +4,12 @@
 #
 # Same spaced-name fix as scripts/cursor_cloud_agent_pre_commit.sh (2026-03-21).
 
-set -e
+set -euo pipefail
 
-COMMIT_MSG_FILE="$1"
+COMMIT_MSG_FILE="${1:?commit message file is required}"
 
-# Exit early if no secrets are configured
-if [ -z "$CLOUD_AGENT_INJECTED_SECRET_NAMES" ]; then
+# Exit early if no secrets are configured. An unset list is "nothing to scan", not an error.
+if [ -z "${CLOUD_AGENT_INJECTED_SECRET_NAMES:-}" ]; then
 	exit 0
 fi
 
@@ -18,7 +18,7 @@ FOUND_ANY=0
 FINDINGS=""
 
 # Split secret names by comma and process each
-IFS=',' read -ra SECRET_NAMES <<<"$CLOUD_AGENT_INJECTED_SECRET_NAMES"
+IFS=',' read -ra SECRET_NAMES <<<"${CLOUD_AGENT_INJECTED_SECRET_NAMES:-}"
 
 for raw_name in "${SECRET_NAMES[@]}"; do
 	# NOTE: Comma-split entries may include leading/trailing whitespace; trim so
@@ -37,7 +37,8 @@ for raw_name in "${SECRET_NAMES[@]}"; do
 	fi
 
 	# Search commit message lines while preserving line numbers
-	MATCH_LINE=$(nl -ba "$COMMIT_MSG_FILE" | grep -Fi -m1 -e "$SECRET_VALUE" | awk '{print $1}')
+	# No match must not block the commit. grep -m1 can also SIGPIPE nl under pipefail.
+	MATCH_LINE=$(nl -ba "$COMMIT_MSG_FILE" | grep -Fi -m1 -e "$SECRET_VALUE" | awk '{print $1}' || true)
 
 	if [ -n "$MATCH_LINE" ]; then
 		FOUND_ANY=1
