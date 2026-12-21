@@ -24,7 +24,7 @@ automation:
     weekly_issue_prefix: "[repo-automation] Weekly Retrospective"
   workflow_updater:
     enabled: true
-    create_draft_pr: true
+    create_draft_pr: false
     branch_prefix: automation/workflow-updates
     commit_message: "chore(actions): consolidate and refresh workflow dependencies"
     pr_title: "chore(actions): consolidate workflow automation"
