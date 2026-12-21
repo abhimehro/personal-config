@@ -10,6 +10,12 @@ on:
       - controld-system/**
       - windscribe-controld/**
       - Makefile
+      # Extensionless bash entrypoints are outside **/*.sh.
+      - "configs/bin/**"
+      - "mock_bin/**"
+      - "mybin/**"
+      - "media-streaming/scripts/**"
+      - "pr-recap"
       # Export/prompt-only PRs must still hit the merge-time authority gate.
       - "docs/cursor-automations/**"
       - "tasks/pr-review-agent.config.yaml"
