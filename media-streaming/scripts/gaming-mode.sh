@@ -16,7 +16,7 @@
 #   only bootstrap reliably re-adds it.
 # - On next login RunAtLoad also brings the stack back up normally.
 # - Safe to run repeatedly; each step is idempotent.
-set -uo pipefail
+set -euo pipefail
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
 AGENTS=(
