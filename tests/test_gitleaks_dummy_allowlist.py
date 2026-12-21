@@ -123,6 +123,17 @@ class TestDummyAllowlist(unittest.TestCase):
         self.assertEqual(match.group("secret"), "key-12345")
         self.assert_allowlisted(match.group("secret"))
 
+    def test_dummy_marker_in_field_name_does_not_allowlist_value(self) -> None:
+        """Keep reporting an unmarked value assigned to a dummy-named field."""
+        value = "m7Q2v9N4z6R8p3W5"
+        names = ("dummy_secret", "placeholder_secret", "fake_secret", "sample_secret")
+        for name in names:
+            with self.subTest(name=name):
+                match = self.secret_rule.search(f'{name} = "{value}"')
+                self.assertIsNotNone(match)
+                self.assertEqual(match.group("secret"), value)
+                self.assert_allowlisted(match.group("secret"), expected=False)
+
 
 @unittest.skipUnless(shutil.which("gitleaks"), "Gitleaks required for scanner checks")
 class TestDummyAllowlistScanner(unittest.TestCase):
@@ -194,6 +205,23 @@ class TestDummyAllowlistScanner(unittest.TestCase):
             if item["RuleID"] == "personal-config-generic-secret"
         }
         self.assertEqual(captured, set(near_misses))
+
+    def test_allowlisted_capture_does_not_hide_another_capture_on_same_line(self) -> None:
+        """Apply the exception per capture, even within one scanner rule."""
+        dummy = 'config.deepfake_api_key = "sk-very-secret-key-12345"'
+        different_digit = "key-12346"
+        missing_digit = "key-1234"
+        findings = self.scan(
+            f'{dummy}; password = "{different_digit}"\n'
+            f'password = "{missing_digit}"; {dummy}\n',
+            expected_exit=23,
+        )
+        captured = [
+            (item["StartLine"], item["Secret"])
+            for item in findings
+            if item["RuleID"] == "personal-config-generic-secret"
+        ]
+        self.assertCountEqual(captured, [(1, different_digit), (2, missing_digit)])
 
 
 if __name__ == "__main__":
