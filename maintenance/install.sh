@@ -526,7 +526,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.full.plist" <<E
 </plist>
 EOF
 
-# GitNexus Auto Sync (Daily at 12:30 PM; wrapper skips delayed wake launches)
+# GitNexus Auto Sync (Daily at 12:30 PM; wrapper skips delayed wake launches.
+# The 2:00 PM and 4:00 PM slots are same-day retries that only run when the
+# wrapper's per-day ledger shows no completed cycle yet.)
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -551,12 +553,26 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
     <key>StandardErrorPath</key>
     <string>$LOG_DIR/gitnexus-auto-sync-launchd.err</string>
     <key>StartCalendarInterval</key>
-    <dict>
-        <key>Hour</key>
-        <integer>12</integer>
-        <key>Minute</key>
-        <integer>30</integer>
-    </dict>
+    <array>
+        <dict>
+            <key>Hour</key>
+            <integer>12</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Hour</key>
+            <integer>14</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Hour</key>
+            <integer>16</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+    </array>
     <key>RunAtLoad</key>
     <false/>
     <key>ProcessType</key>

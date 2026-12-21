@@ -38,6 +38,9 @@ PILOT_SIDECAR_ID="proactive-pilot-ctrld-sync"
 TRIAGE_SIDECAR_ID="proactive-pilot-triage"
 CANARY_SIDECAR_ID="proactive-cron-canary"
 PROACTIVE_MANAGED_MARKER=".managed-by-proactive-ctl"
+# Copy dependencies before the entrypoint so an upgrade cannot introduce an
+# import before its module is deployed.
+GUARD_FILES=(proactive_shell.py proactive_policy.py proactive-guard.py)
 
 RT_SKILLS_LINKED=0
 RT_SKILLS_TOTAL="${#SKILLS[@]}"
@@ -218,11 +221,16 @@ validate_install_sources() {
 	local source_root="$1"
 	local stage_pilot="$2"
 
+	local guard_file=""
+	local guard_sources=()
+	for guard_file in "${GUARD_FILES[@]}"; do
+		guard_sources+=("${source_root}/configs/antigravity/hooks/${guard_file}")
+	done
 	local req_file=""
 	for req_file in \
 		"${source_root}/scripts/proactive-worktree.sh" \
 		"${source_root}/scripts/antigravity-proactive-ctl.sh" \
-		"${source_root}/configs/antigravity/hooks/proactive-guard.py" \
+		"${guard_sources[@]}" \
 		"${source_root}/configs/antigravity/hooks.json"; do
 		if [[ ! -f ${req_file} ]]; then
 			echo "[ERROR] Missing installation source asset: ${req_file}" >&2
@@ -265,13 +273,15 @@ deploy_runtime_files() {
 	local runtime_dir="$2"
 	local worktree_src="${source_root}/scripts/proactive-worktree.sh"
 	local ctl_src="${source_root}/scripts/antigravity-proactive-ctl.sh"
-	local guard_src="${source_root}/configs/antigravity/hooks/proactive-guard.py"
-
 	mkdir -p "${runtime_dir}/scripts" "${runtime_dir}/hooks"
 	chmod 700 "${runtime_dir}" "${runtime_dir}/scripts" "${runtime_dir}/hooks"
 	atomic_install_file 755 "${worktree_src}" "${runtime_dir}/scripts/proactive-worktree.sh"
 	atomic_install_file 755 "${ctl_src}" "${runtime_dir}/scripts/antigravity-proactive-ctl.sh"
-	atomic_install_file 644 "${guard_src}" "${runtime_dir}/hooks/proactive-guard.py"
+	local guard_file=""
+	for guard_file in "${GUARD_FILES[@]}"; do
+		atomic_install_file 644 "${source_root}/configs/antigravity/hooks/${guard_file}" \
+			"${runtime_dir}/hooks/${guard_file}"
+	done
 
 	local tmp_source="${runtime_dir}/.source-repo.tmp.$$"
 	printf '%s\n' "${source_root}" >"${tmp_source}"
@@ -554,6 +564,19 @@ report_file_state() {
 	fi
 }
 
+report_guard_state() {
+	local hooks_dir="$1"
+	local guard_file="" state=""
+	for guard_file in "${GUARD_FILES[@]}"; do
+		state="$(report_file_state "${hooks_dir}/${guard_file}")"
+		if [[ ${state} != "ok" ]]; then
+			printf '%s' "${state}"
+			return
+		fi
+	done
+	printf 'ok'
+}
+
 collect_runtime_health() {
 	local config_dir="${HOME}/.gemini/config"
 	local runtime_dir="${config_dir}/proactive"
@@ -589,7 +612,7 @@ collect_runtime_health() {
 	local runtime_guard_py=""
 	runtime_worktree_sh="$(report_exec_state "${runtime_dir}/scripts/proactive-worktree.sh")"
 	runtime_ctl_sh="$(report_exec_state "${runtime_dir}/scripts/antigravity-proactive-ctl.sh")"
-	runtime_guard_py="$(report_file_state "${runtime_dir}/hooks/proactive-guard.py")"
+	runtime_guard_py="$(report_guard_state "${runtime_dir}/hooks")"
 
 	local rt_state=""
 	for rt_state in "${runtime_worktree_sh}" "${runtime_ctl_sh}" "${runtime_guard_py}"; do
