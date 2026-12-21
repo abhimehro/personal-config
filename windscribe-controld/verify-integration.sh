@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 #
 # Verify Control D + Windscribe VPN Integration
 # LEGACY: superseded by scripts/network-mode-verify.sh and
@@ -26,7 +27,7 @@ fi
 
 # 2. Check Control D listener
 echo -e "${YELLOW}[2/6]${NC} Checking Control D listener..."
-LISTENER=$(sudo lsof -nP -iTCP:53 2>/dev/null | grep ctrld | awk '{print $9}')
+LISTENER=$(sudo lsof -nP -iTCP:53 2>/dev/null | grep ctrld | awk '{print $9}' || true)
 if echo "$LISTENER" | grep -q "\*:53"; then
 	echo -e "  ${GREEN}✓${NC} Control D listening on all interfaces (*:53)"
 elif echo "$LISTENER" | grep -q "127.0.0.1:53"; then
@@ -40,7 +41,7 @@ fi
 
 # 3. Check system DNS configuration
 echo -e "${YELLOW}[3/6]${NC} Checking system DNS configuration..."
-DNS_CONFIG=$(scutil --dns | head -10)
+DNS_CONFIG=$(scutil --dns | head -10 || true)
 if echo "$DNS_CONFIG" | grep -q "127.0.0.1"; then
 	echo -e "  ${GREEN}✓${NC} System using Control D (127.0.0.1)"
 elif echo "$DNS_CONFIG" | grep -q "100.64.0"; then
@@ -48,12 +49,12 @@ elif echo "$DNS_CONFIG" | grep -q "100.64.0"; then
 	echo -e "  ${YELLOW}→${NC} Set Windscribe DNS to 'Local DNS' in app settings"
 else
 	echo -e "  ${RED}✗${NC} System DNS not configured for Control D"
-	scutil --dns | head -6
+	scutil --dns | head -6 || true
 fi
 
 # 4. Test ad blocking
 echo -e "${YELLOW}[4/6]${NC} Testing ad blocking..."
-AD_RESULT=$(dig doubleclick.net +short +timeout=3 2>/dev/null)
+AD_RESULT=$(dig doubleclick.net +short +timeout=3 2>/dev/null || true)
 if [ -z "$AD_RESULT" ] || echo "$AD_RESULT" | grep -q "^0\.0\.0\.0$\|^127\."; then
 	echo -e "  ${GREEN}✓${NC} Ad blocking active (doubleclick.net blocked)"
 else
@@ -63,7 +64,7 @@ fi
 
 # 5. Test normal DNS resolution
 echo -e "${YELLOW}[5/6]${NC} Testing normal DNS resolution..."
-NORMAL_RESULT=$(dig google.com +short +timeout=3 2>/dev/null)
+NORMAL_RESULT=$(dig google.com +short +timeout=3 2>/dev/null || true)
 if [ -n "$NORMAL_RESULT" ]; then
 	echo -e "  ${GREEN}✓${NC} Normal sites resolve correctly (google.com works)"
 else
@@ -74,7 +75,9 @@ fi
 # 6. Check VPN connection (optional)
 echo -e "${YELLOW}[6/6]${NC} Checking VPN status..."
 # Try to detect Windscribe VPN interface
-if ifconfig | grep -q "utun"; then
+# grep must read all of ifconfig. -q SIGPIPEs ifconfig, and pipefail then
+# reports "no tunnel" when a utun interface is present.
+if ifconfig | grep "^utun" >/dev/null; then
 	echo -e "  ${GREEN}✓${NC} VPN tunnel interface detected"
 else
 	echo -e "  ${YELLOW}⚠${NC} No VPN tunnel detected - Windscribe may not be connected"

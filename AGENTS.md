@@ -624,7 +624,7 @@ databases to start. The dev workflow is: edit scripts, lint, and run tests.
 | What                       | Command                                          | Notes                                                                                                                                                                                                            |
 | -------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cursor Cloud hook sync     | `make cursor-cloud-hooks`                        | Copies `scripts/cursor_cloud_agent_*.sh` into `~/.cursor/agent-hooks/*` when **both** `pre-commit.cursor` and `commit-msg.cursor` exist as regular files; refuses symlink hook paths (`install(1)`, TOCTOU-safe) |
-| Shell tests only           | `make test`                                      | Fastest full suite; 48 `tests/test_*.sh`, 2 expected macOS-only skips (fish and 1Password socket)                                                                                                                |
+| Shell tests only           | `make test`                                      | Fastest full suite; 57 `tests/test_*.sh`, 2 expected macOS-only skips (fish and 1Password socket)                                                                                                                |
 | Smoke tests (pre-commit)   | `make test-quick`                                | 2 shell smoke tests, `tests.test_path_validation`, plus PR-lifecycle artifact and cursor-export checks; defined in the Makefile `test-quick` target |
 | All tests (shell + Python) | `make test-all`                                  | Runs shell tests in parallel, then Python tests. Platform-specific shell tests emit `SKIP:` and exit 77 on Linux/CI.                                                                                             |
 | Single Python module       | `python3 -m unittest tests.test_path_validation` | Mostly stdlib; some tests (e.g. `test_repository_automation_common.py`) need `pip install -r requirements.txt` (`pyyaml==6.0.3`, `jsonschema==4.26.0`, `requests==2.34.2`)                                       |
@@ -939,12 +939,12 @@ Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
   documentation hub, and bot-to-bot communication space. Keep agent
   coordination and non-packet workflow artifacts there; do not route Abhi-facing
   notes or authorization requests through Notion.
-- **Mem — Agent-to-Abhi Handoff**
+- **Capacities — Agent-to-Abhi Handoff**
   (<https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded>) is only for
   essential notes and requests that must reach Abhi personally—genuinely
   important updates and authorization requests. Exception: Stage 3
   human-decision packets go to each repo's 'PR lifecycle: needs human decision'
-  GitHub issue, not Mem.
+  GitHub issue, not Capacities.
 - **Grok Bot PR Desk** (`docs/grok-bot/`): specialist bots send status and
   approval requests to PR Desk, which is Abhi's single point of contact. Only a
   production outage or security incident that cannot wait may go to Abhi directly;
@@ -954,19 +954,17 @@ Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
 
 Use Notion as the durable shared memory and workspace across agents. Before
 starting any task that depends on Abhi's personal or project context, read the
-Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+Agent Operating Guide (version 0.0.11) and the Agent Workflow Registry it links:
 <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
 
-- Mem is Abhi's primary personal notebook; agents create notes he needs to
-  review there via the Mem MCP. Notion is dedicated exclusively to agent use.
-  Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection or PR
-  Desk (see Agent-to-Abhi Handoff), not Notion. Stage 3 human-decision packets
-  go to each repo's 'PR lifecycle: needs human decision' GitHub issue; other
-  workflow artifacts continue to land in their Notion destinations. Do not
-  redirect those Stage 3 packets to Mem.
+- Capacities is Abhi's primary personal notebook; agents create notes he needs to
+  review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.
+  Stage 3 human-decision packets go to each repo's 'PR lifecycle: needs human
+  decision' GitHub issue; other workflow artifacts continue to land in their
+  Notion destinations. Do not redirect those handoffs to Capacities.
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.
