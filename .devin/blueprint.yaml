@@ -1,17 +1,27 @@
 # https://docs.devin.ai/onboard-devin/environment-yaml
 # One-time setup (e.g., install system tools, global CLIs).
-initialize: |
-  sudo apt-get update
-  sudo add-apt-repository -y ppa:deadsnakes/ppa
-  sudo apt-get update
-  sudo apt-get install -y python3.12 python3.12-venv python3-pip pipx graphviz rclone shellcheck openjdk-17-jre-headless
-  mkdir -p /home/ubuntu/bin
-  ln -sf /usr/bin/python3.12 /home/ubuntu/bin/python3
-  sudo python3.12 -m ensurepip --upgrade
-  curl -fsSL -o /home/ubuntu/bin/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar
-  printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /home/ubuntu/bin/plantuml.jar "$@"' > /home/ubuntu/bin/plantuml
-  chmod +x /home/ubuntu/bin/plantuml
-  curl https://get.trunk.io -fsSL | bash
+initialize:
+  - name: Install Python 3.12
+    uses: github.com/actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+    with:
+      python-version: "3.12"
+  - name: Install system tools
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y python3-pip pipx graphviz rclone shellcheck openjdk-17-jre-headless
+      mkdir -p /home/ubuntu/bin
+      PY312="$(command -v python3.12 || true)"
+      if [ ! -x "$PY312" ]; then
+        echo "python3.12 not found after setup-python" >&2
+        exit 1
+      fi
+      sudo ln -sf "$PY312" /usr/local/bin/python3.12
+      ln -sf "$PY312" /home/ubuntu/bin/python3
+      python3.12 -m ensurepip --upgrade
+      curl -fsSL -o /home/ubuntu/bin/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar
+      printf '%s\n' '#!/usr/bin/env bash' 'exec java -jar /home/ubuntu/bin/plantuml.jar "$@"' > /home/ubuntu/bin/plantuml
+      chmod +x /home/ubuntu/bin/plantuml
+      curl https://get.trunk.io -fsSL | bash
 # Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance: |
   # Unregister devin-handoff: session creds cannot fetch it, and the startup
@@ -19,7 +29,26 @@ maintenance: |
   # the clone. deinit clears that registration each time maintenance runs;
   # the same command is the manual recovery for populated checkouts.
   git submodule deinit -f devin-handoff || true
-  python3.12 -m pip install -r requirements.txt ruff==0.16.8 bandit black radon
+  export PATH="/usr/local/bin:$PATH"
+  prefix_bin="$(python3.12 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" || exit 1
+  user_bin="$(python3.12 -c 'import sysconfig; print(sysconfig.get_path("scripts", "posix_user"))')" || exit 1
+  pip_scope=--no-user
+  # A user-site package must not satisfy a prefix install.
+  pip_no_user_site=1
+  pip_path="$prefix_bin:$user_bin"
+  if ! python3.12 -c 'import os, sys, sysconfig; paths = sysconfig.get_paths(); sys.exit(not all(os.access(paths[key], os.W_OK) for key in ("scripts", "purelib", "platlib")))'; then
+    pip_scope=--user
+    pip_no_user_site="${PYTHONNOUSERSITE:-}"
+    pip_path="$user_bin:$prefix_bin"
+  fi
+  PYTHONNOUSERSITE="$pip_no_user_site" python3.12 -m pip install -r requirements.txt ruff==0.16.8 bandit black radon "$pip_scope" || exit 1
+  # Differential builds reset ENVRC and only rerun maintenance.
+  if [ -n "${ENVRC:-}" ]; then
+    # Pip can reuse tools already installed in the other scheme.
+    quoted_path="$(python3.12 -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$pip_path")" || exit 1
+    path_entry="export PATH=$quoted_path:\$PATH"
+    grep -Fxq -- "$path_entry" "$ENVRC" 2>/dev/null || printf '%s\n' "$path_entry" >> "$ENVRC" || exit 1
+  fi
   export PATH="$HOME/.local/bin:$PATH"
   pipx ensurepath || true
   pipx install --force git+https://github.com/CharlesHoskinson/anthropies.git || true

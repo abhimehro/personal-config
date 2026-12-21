@@ -842,3 +842,15 @@ data, and calls `builtin trap -- "$handler" "$signal"` without evaluating the
 declaration; a declaration it cannot parse is skipped rather than executed, and
 callers fall back to the default disposition so no temporary handler survives a
 reject.
+
+## 2026-10-04 - Insecure Temporary File Creation (CWE-377) in SecOps Phase 3 QA
+
+**Vulnerability:** Predictable temporary files in world-writable /tmp (`/tmp/test_run_${repo}.log` and `/tmp/drift_audit.log`) in `secops/phase3-qa-health.sh` allowed local attackers to pre-create files or symlinks for denial-of-service or arbitrary file overwrite (CWE-377).
+**Learning:** Background health check and QA automation scripts running on schedules must isolate run logs in securely created temporary directories (via `mktemp -d`) with restrictive permissions (0700).
+**Prevention:** Always use `mktemp -d "${TMPDIR:-/tmp}/prefix.XXXXXX"` to create an isolated run directory and register a trap to ensure cleanup on exit.
+
+## 2026-10-18 - Sensitive Request Body Leak on Cross-Host Redirects
+
+**Vulnerability:** Information Disclosure ([CWE-200](https://cwe.mitre.org/data/definitions/200.html)) / Sensitive Data Exposure on HTTP Redirects in `lib/safe_http.py`. The `_ValidatingRedirectHandler.redirect_request` method stripped sensitive authentication headers when a redirect crossed host boundaries, but preserved POST/PUT request body data (`req.data`). An attacker controlling an endpoint or performing a HTTP redirect could receive sensitive POST request payloads sent to an external domain.
+**Learning:** Redirect handlers that sanitize headers on cross-origin or cross-host hops must also sanitize request bodies to ensure defense in depth. Cleaning headers without stripping payload data leaves sensitive request contents exposed to third-party target servers.
+**Prevention:** Always strip both authentication headers and request body payloads (`req.data = None`) when following redirects across host boundaries unless explicitly configured otherwise.
