@@ -18,4 +18,10 @@ def escape_spreadsheet_formula(value: str) -> str:
         return value
     if value[0] in _FORMULA_PREFIX_CHARS:
         return "'" + value
+    # SECURITY: Bare lstrip() removes every character Python treats as
+    # whitespace (\v, \f, NBSP, U+2000–U+200A, U+3000), not just space/newline.
+    # Narrow strip sets reopen a formula-injection bypass (CWE-1236).
+    stripped = value.lstrip()
+    if stripped and stripped[0] in _FORMULA_PREFIX_CHARS:
+        return "'" + value
     return value

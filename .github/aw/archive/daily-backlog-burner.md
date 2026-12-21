@@ -29,6 +29,7 @@ safe-outputs:
 tools:
   web-fetch:
   github:
+    version: "v0.31.0@sha256:7b1384cdd6d025c09256af2fb6cb79bc5e87aedc957c8826b5e50d8cb82f0be3"
     toolsets: [all]
   bash: true
 
@@ -96,8 +97,7 @@ To decide which phase to perform:
      gh aw disable daily-backlog-burner --repo ${{ github.repository }} gh aw
      enable daily-backlog-burner --repo ${{ github.repository }} gh aw run
      daily-backlog-burner --repo ${{ github.repository }} --repeat
-     <number-of-repeats> gh aw logs daily-backlog-burner --repo ${{
-     github.repository }}
+     <number-of-repeats> gh aw logs daily-backlog-burner --repo ${{ github.repository }}
 
    **Include a "What Happens Next" section at the end of the discussion that
    explains:**
@@ -119,8 +119,7 @@ To decide which phase to perform:
 
    a. Read the plan in the discussion mentioned earlier, along with comments.
 
-   b. Check for existing open pull requests (especially yours with "${{
-   github.workflow }}" prefix). Avoid duplicate work.
+   b. Check for existing open pull requests (especially yours with "${{ github.workflow }}" prefix). Avoid duplicate work.
 
    c. If plan needs updating then comment on planning discussion with revised
    plan and rationale. Consider maintainer feedback.

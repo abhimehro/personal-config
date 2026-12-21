@@ -36,17 +36,70 @@ listed pilot subset) using isolated worktrees and strict approval gates.
 
 ## Step-by-Step Sweep Protocol
 
-### Step 1: Cleanup Expired Reviewed Worktrees and Check Local + Remote Throttle
+### Step 0: Pre-Flight & Self-Healing
+
+Before touching any repository state, run pre-flight validation and
+self-healing:
+
+```bash
+"$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" preflight \
+  --repo "abhimehro/<repo>" \
+  --repo-path "$HOME/dev/<repo>" \
+  --auto-heal
+```
+
+`preflight --auto-heal` verifies and repairs headless readiness before the sweep
+burns time on edits:
+
+1. Prunes stale git worktree entries (`git worktree prune`) and removes clean,
+   already-merged `proactive-<repo>-*` worktrees (including squash-merged
+   candidates).
+2. Refreshes `origin` via headless HTTPS+`gh` fetch fallback (`https-gh` using
+   `gh auth git-credential` when `origin` is a GitHub SSH URL, falling back to
+   `https-anon` and bounded `ssh -o BatchMode=yes`), avoiding interactive
+   1Password Touch ID stalls in unattended cron sessions.
+3. Confirms `gh auth status` within a bounded timeout (exits `6` on fetch or
+   auth failure).
+4. Verifies the target repository's verification toolchain is ready (exits `7`
+   with an actionable `remediation=` hint if `uv`, `.venv`, `pytest`, `flake8`,
+   `ruff`/`pyflakes`, `Rscript`+`testthat`, or `preflight.sh` is missing).
+
+If `preflight` exits `6` or `7`, stop early and write a short digest noting the
+failure and any `remediation=` command. Operators can also repair deployed
+skills/hooks/runtime files and run pre-flight checks across repos with:
+
+```bash
+"$HOME/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh" doctor --fix
+```
+
+### Step 1: Cleanup Expired Reviewed Worktrees and Check Two-Tier Local + Remote Throttle
 
 1. Prune clean, already-merged or no-op worktrees older than 21 days (longer
    than the 2-week pilot; both dirty worktrees and clean worktrees holding
    unmerged commits ahead of `base_sha` are preserved automatically):
-   `$HOME/dev/personal-config/scripts/proactive-worktree.sh cleanup --ttl-days 21`
-2. Check both the local `2B` candidate worktree throttle (`>= 2` local dirty or
-   unmerged-commit candidate worktrees for `<repo>`, or any `> 7` days old) and
-   the remote open proactive Draft PR throttle (`>= 2` open bot Draft PRs or any
+   `$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh cleanup --ttl-days 21`
+2. Check the two-tier local `2B` candidate worktree lifecycle throttle plus the
+   remote open proactive Draft PR throttle (`>= 2` open bot Draft PRs or any
    `> 7` days old):
-   `$HOME/dev/personal-config/scripts/proactive-worktree.sh check-throttle --repo abhimehro/<repo> --include-worktrees --repo-path "$HOME/dev/<repo>"`
+   `$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh check-throttle --repo abhimehro/<repo> --include-worktrees --repo-path "$HOME/dev/<repo>" --auto-expire`
+   - **`UNJUDGED` tier (`--max-open 2`, strict `> 7d` fail-closed):** `prepare`
+     stamps `"lifecycle_state": "UNJUDGED"` into
+     `<wt_git_dir>/proactive-meta.json`. Unreviewed candidates remain capped at
+     `2` and still fail closed past `7` days even when `--auto-expire` is set.
+     Dirty edits or new commits after judgment invalidate `judged_head_sha` and
+     automatically downgrade the worktree back to `UNJUDGED`.
+   - **`JUDGED` & `EXPIRED` tiers (`--max-judged-open 5`, `> 7d` auto-expire):**
+     Once the companion `[PROACTIVE-JUDGE-SHADOW]` slot evaluates a clean
+     committed candidate (`set-state --state JUDGED`), it leaves the `UNJUDGED`
+     `cap=2` slot and counts only against `--max-judged-open` (default `5`), so
+     judged candidates awaiting human review do not starve subsequent weekday
+     sweeps. Under `--auto-expire`, `JUDGED` worktrees older than `7` days
+     transition on disk to `EXPIRED` (`SLA_7D_AUTO_EXPIRE`, branch and worktree
+     preserved; restorable via `proactive-worktree.sh reopen --worktree <dir>`).
+   - **`REJECTED` tier:** Deterministic harness/coverage violations and
+     `base-check` `CAUSED_BY_CHANGE` regressions are logged to
+     `judge-shadow-ledger.jsonl` and retired automatically by the Judge.
+
    `--include-worktrees` counts candidates registered in git under **any**
    worktree root, not only the default one, so a candidate prepared elsewhere
    cannot slip past the cap. Human worktrees (no `proactive-meta.json`, branch
@@ -82,7 +135,7 @@ that exact path — neither an open PR in `abhimehro/<repo>` nor a live local
 candidate worktree:
 
 ```bash
-"$HOME/dev/personal-config/scripts/proactive-worktree.sh" check-collisions \
+"$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" check-collisions \
   --repo "abhimehro/<repo>" \
   --file "<relpath>" \
   --include-worktrees \
@@ -93,9 +146,14 @@ candidate worktree:
 there are no bot PRs at all, so a PR-only check is a **no-op for exactly the
 collision class that stranded real work**: two sessions editing the same file in
 the same burst. The flag unions in the changed paths of every live candidate
-worktree (dirty, or holding commits not yet on the default branch). A candidate
-whose work already merged is excluded, so it cannot block that path for the
-whole 21-day TTL.
+worktree (`UNJUDGED`, `JUDGED`, or preserved `EXPIRED` candidates that are dirty
+or hold commits not yet on the default branch). When re-checking collisions from
+an existing candidate worktree (such as inside
+`antigravity-proactive-ctl.sh judge`), pass repeatable
+`--exclude-worktree <dir>` so the candidate excludes itself while still
+detecting collisions against every sibling candidate worktree. A candidate whose
+work already merged is excluded automatically, so it cannot block that path for
+the whole 21-day TTL.
 
 Exit codes: `4` = collision — pick a non-overlapping candidate or conclude as a
 clean no-op. `5` = `UNVERIFIABLE`, the open-PR listing was truncated, so a
@@ -106,13 +164,17 @@ why in the digest.
 
 ### Step 4: Isolated Worktree Edit and Hardened Verification
 
-1. Prepare an isolated worktree (fetches `origin`, resolves default branch via
-   `refs/remotes/origin/HEAD`, creates a collision-proof
-   `YYYYMMDDTHHMMSSZ-pid-nonce` worktree, and sets
-   `remote.origin.pushurl = DISABLED` in `local` mode):
+1. Prepare an isolated worktree (refreshes `origin` via headless HTTPS+`gh`
+   fetch fallback, resolves default branch via `refs/remotes/origin/HEAD`,
+   creates a collision-proof `YYYYMMDDTHHMMSSZ-pid-nonce` worktree, and in
+   `local` mode sets worktree-scoped `remote.origin.pushurl = DISABLED` and
+   `commit.gpgsign = false` so unattended `2B` local commits never block on
+   1Password Touch ID prompts while leaving `~/.gitconfig` and primary checkouts
+   untouched):
 
    ```bash
-   WT_PATH="$("$HOME/dev/personal-config/scripts/proactive-worktree.sh" prepare \
+   WT_PATH="$("$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" prepare \
+     --repo "abhimehro/<repo>" \
      --repo-path "$HOME/dev/<repo>" \
      --lens "<lens>" \
      --mode local)"
@@ -125,11 +187,13 @@ why in the digest.
    `.ruff.toml`, `.python-version`, `DESCRIPTION`, `NAMESPACE`, `.Renviron`,
    `scripts/*`, `Scripts/*`, `conftest.py`, `*/conftest.py`, `tests/*`,
    `*/tests/*`, `Tests/*`, `.jules/sentinel.md`).
-3. Run hardened verification (strips `SSH_AUTH_SOCK`, `GH_TOKEN`, and
-   `GITHUB_TOKEN` inside verification subprocesses):
+3. Run hardened verification (strips `SSH_AUTH_SOCK`, `GH_TOKEN`,
+   `GITHUB_TOKEN`, and `VIRTUAL_ENV`, and auto-prepends `<wt>/.venv/bin` or
+   `<repo_path>/.venv/bin` to `PATH` when the test command does not use
+   `uv run`):
 
    ```bash
-   "$HOME/dev/personal-config/scripts/proactive-worktree.sh" verify \
+   "$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" verify \
      --worktree "$WT_PATH" \
      --lens "<lens>"
    ```
@@ -158,9 +222,26 @@ why in the digest.
 
    If verification fails, the right response depends on **which** gate failed:
 
-   - A gate the sweep itself controls — a tamper-evident build/test path, the
-     semantic test-coverage gate, or the `--numeric-check-cmd` assertion — is
-     caused by the change by construction. Discard `"$WT_PATH"` and report why.
+   - A gate the sweep itself controls — a tamper-evident build/test path or the
+     semantic test-coverage gate — is caused by the change by construction.
+     Record the report with `Substatus: HARNESS_OR_COVERAGE_VIOLATION` and leave
+     the candidate worktree and branch in place for the companion
+     `[PROACTIVE-JUDGE-SHADOW]` slot (`antigravity-proactive-ctl.sh judge`) to
+     write the `0600` `JUDGE_REJECT` receipt to `judge-shadow-ledger.jsonl` and
+     retire them automatically. If `--numeric-check-cmd` failed (research `bolt`
+     tolerance assertion, which the Judge probe stubs to `true`), record
+     `Status: CLEAN_NO_OP` (`Substatus: FLOAT_REORDER_DRIFT` when strictly
+     verified float-reorder noise per `proactive-bolt`, or
+     `Substatus: NUMERIC_EQUIVALENCE_FAILED` otherwise) and force-remove the
+     uncommitted worktree only after confirming the digest and worktree
+     variables are non-empty:
+
+     ```bash
+     [[ -s "$DIGEST_PATH" && -n "$WT_PATH" && -n "$BRANCH_NAME" ]] && \
+       git -C "$HOME/dev/<repo>" worktree remove --force "$WT_PATH" && \
+       git -C "$HOME/dev/<repo>" branch -D "$BRANCH_NAME"
+     ```
+
    - A failure in the repository's own test or build command is **not**
      automatically the candidate's fault. Jules stranded four good PRs on base
      breakage: deleting a cyclomatic-complexity-1 helper _lowered_ CodeScene
@@ -168,15 +249,17 @@ why in the digest.
      morning-brief change was blocked by a refactoring-agent test failure. Keep
      the worktree in place, record the exact verify command, its exit code, and
      a provisional `Substatus: GATE_FAILURE` in the digest, and stop. The
-     `08:35` triage slot runs `antigravity-proactive-ctl.sh base-check`, which
-     re-runs the failing stage on a pristine `base_sha` worktree and appends a
-     `## Base-Check
-     Classification` verdict to the same digest. Never run
-     `base-check` inside the sweep: a base re-run can double test time and the
-     sweep is boxed at 15 minutes. Never delete a worktree whose failure has not
-     been classified — that destroys the evidence the classification needs.
+     companion `[PROACTIVE-JUDGE-SHADOW]` slot (`08:35` pilot or `+20m` under
+     `stage-repo --stagger`) runs `antigravity-proactive-ctl.sh judge`, which
+     invokes `base-check` automatically on any unclassified `GATE_FAILURE`
+     worktree, re-running the failing stage on a pristine `base_sha` worktree
+     and appending a `## Base-Check Classification` verdict to the same digest.
+     Never run `base-check` inside the sweep: a base re-run can double test time
+     and the sweep is boxed at 15 minutes. Never delete a worktree whose failure
+     has not been classified — that destroys the evidence the classification
+     needs.
 
-### Step 5: Write Local Digest (`2B` Strict Local-First Gate)
+### Step 5: Write Local Digest (`2B` Strict Local-First Gate) & Post-Sweep Judge Hand-Off
 
 Write `$HOME/.gemini/antigravity/proactive-reports/YYYY-MM-DD-<repo>.md`
 (`chmod 600`) containing:
@@ -185,18 +268,25 @@ Write `$HOME/.gemini/antigravity/proactive-reports/YYYY-MM-DD-<repo>.md`
   `THROTTLED`, or `MISSED` (written by
   `antigravity-proactive-ctl.sh audit-missed --date YYYY-MM-DD --repo <repo>` if
   a scheduled wake did not run)
-- **Substatus:** `NONE` | `FLOAT_REORDER_DRIFT` | `GATE_FAILURE` |
-  `PRE_EXISTING_FAILURE` (flag pure reordered `pandas`/`numpy` summation drift
+- **Substatus:** `NONE` | `FLOAT_REORDER_DRIFT` | `NUMERIC_EQUIVALENCE_FAILED` |
+  `HARNESS_OR_COVERAGE_VIOLATION` | `GATE_FAILURE` | `PRE_EXISTING_FAILURE`
+  (flag pure reordered `pandas`/`numpy` summation drift
   `1e-10 < max_rel_diff <= 1e-7` under `Status: CLEAN_NO_OP` +
-  `Substatus:
-  FLOAT_REORDER_DRIFT` after discarding the candidate so
-  float-reorder noise is tracked separately from real `GATE_FAILURE`
-  regressions). The sweep only ever writes the first three;
-  `PRE_EXISTING_FAILURE` is appended by the `08:35` triage slot's `base-check`
-  in a `## Base-Check Classification` section, along with its `Verdict`
-  (`NO_FAILURE` | `FLAKE_ON_RETRY` | `PRE_EXISTING_ON_BASE` |
-  `CAUSED_BY_CHANGE`). Only `CAUSED_BY_CHANGE` means discard the candidate; the
-  other three leave it promotable and any base breakage gets filed separately.
+  `Substatus: FLOAT_REORDER_DRIFT`, or non-reorder numeric tolerance failures
+  under `Status: CLEAN_NO_OP` + `Substatus: NUMERIC_EQUIVALENCE_FAILED`, when
+  discarding the candidate after writing the digest so numeric rejections are
+  tracked separately from real `GATE_FAILURE` suite regressions). The sweep only
+  ever writes the first five; `PRE_EXISTING_FAILURE` is appended by `base-check`
+  during the post-sweep Judge slot in a `## Base-Check Classification` section,
+  along with its `Verdict` (`NO_FAILURE` | `FLAKE_ON_RETRY` |
+  `PRE_EXISTING_ON_BASE` | `CAUSED_BY_CHANGE`). Only `CAUSED_BY_CHANGE` retires
+  the candidate automatically (`JUDGE_REJECT`, removing the worktree/branch
+  after writing the shadow-ledger receipt); for `NO_FAILURE`, `FLAKE_ON_RETRY`,
+  or `PRE_EXISTING_ON_BASE`, Judge transitions the dirty candidate to `JUDGED`
+  (`--allow-dirty-fingerprint` pinned to its evaluated content fingerprint) and
+  escalates it (`JUDGE_ESCALATE_HUMAN`) with explicit
+  `promote | reject | expire` options so any base breakage can be filed
+  separately and operators can clean, commit, and promote it when ready.
 - **Repository & Base Commit:** `abhimehro/<repo>` @ `<base_sha>`
 - **Lens:** `sentinel` | `bolt` | `palette` | `code-health`
 - **Summary & Failure/Perf Mechanism:** 2-4 concise sentences with file/line
@@ -208,7 +298,42 @@ Write `$HOME/.gemini/antigravity/proactive-reports/YYYY-MM-DD-<repo>.md`
 - **Isolated Worktree & Branch:** `<worktree_path>` (`<branch_name>`)
 - **Promotion Commands (for human review after pilot graduation):** Exact `git`
   / `gh pr create --draft` commands for `bolt`, `palette`, or `code-health` (or
-  private GitHub Security Advisory workflow for `sentinel`)
+  private GitHub Security Advisory workflow for `sentinel`), plus guarded
+  cleanup commands once the report is written and any failure has been
+  classified — normal removal
+  (`[[ -s "$DIGEST_PATH" && -n "$WT_PATH" && -n "$BRANCH_NAME" ]] && git -C "$HOME/dev/<repo>" worktree remove "$WT_PATH" && git -C "$HOME/dev/<repo>" branch -D "$BRANCH_NAME"`)
+  for clean merged candidates, or forced removal
+  (`[[ -s "$DIGEST_PATH" && -n "$WT_PATH" && -n "$BRANCH_NAME" ]] && git -C "$HOME/dev/<repo>" worktree remove --force "$WT_PATH" && git -C "$HOME/dev/<repo>" branch -D "$BRANCH_NAME"`)
+  for explicitly classified discards (`CAUSED_BY_CHANGE` / sweep-gate blocks)
+  that may retain uncommitted edits. Never remove worktrees with unclassified
+  failures.
+
+20 minutes after each sweep slot, the companion `[PROACTIVE-JUDGE-SHADOW]`
+sidecar runs
+`antigravity-proactive-ctl.sh judge --repo <repo> --date "$SWEEP_DATE" --cron "<sweep_cron>"`
+to evaluate every `UNJUDGED` candidate worktree across:
+
+- **Tier 1 (Local / Graph):** fast `verify --test-cmd true` policy/coverage
+  probe, `base-check` on `GATE_FAILURE`, `git merge-tree --write-tree`,
+  `check-collisions --include-worktrees --exclude-worktree <wt>`,
+  `ocr delegate preview`, and `gitnexus-review` (`node .gitnexus/run.cjs impact`
+  upstream blast-radius + symbol test-reference check).
+- **Tier 2 (Reviewer Stack — never run on `sentinel` or
+  `SECURITY_REPORT_ONLY`):** `open-code-review`
+  (`ocr review --audience agent --format json`), `CodeRabbit`
+  (`coderabbit review --agent --committed --base-commit <base_sha>`), and
+  sparing LiveReview
+  (`lrc review --no-serve --output json --range <base_sha>...HEAD` only on
+  `<= 250` LOC tie-breakers at `< 1` run/day with `>= 2000` remaining monthly
+  LOC).
+- **Ledger & Digest Resolution:** Appends a `0600` receipt to
+  `$HOME/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl`,
+  appends `## Judge Evaluation` ending with deterministic
+  `Action: promote | reject | expire (default: expire on <YYYY-MM-DD>)` (or
+  `Action: reject (retired automatically on <YYYY-MM-DD>)` on `JUDGE_REJECT`),
+  auto-retires `JUDGE_REJECT` regressions, transitions clean evaluated
+  candidates to `JUDGED`, and auto-expires `> 7d` `JUDGED` worktrees to
+  `EXPIRED` on disk.
 
 Do **not** push branches or open pull requests during the `2B` local-first
 pilot.

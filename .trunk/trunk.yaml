@@ -50,7 +50,7 @@ lint:
     - actionlint@1.7.12
     - bandit@1.9.4
     - black@26.10.1
-    - checkov@3.4.6
+    - checkov@3.4.12
     - deno@2.9.8
     - dotenv-linter@4.0.0
     - git-diff-check
@@ -63,7 +63,7 @@ lint:
     - taplo@0.10.0
     - terrascan@1.19.9
     - trivy@0.76.2
-    - trufflehog@3.100.0
+    - trufflehog@3.100.1
     - yamllint@1.38.0
 actions:
   definitions:
@@ -73,7 +73,18 @@ actions:
       run: scripts/git-hooks/pre-push-pr-recap.sh
       triggers:
         - git_hooks: [pre-push]
+    - id: credential-scan
+      display_name: Credential Scan
+      description: Block commits whose staged content contains a credential (gitleaks)
+      run: scripts/git-hooks/pre-commit-credential-scan.sh
+      triggers:
+        - git_hooks: [pre-commit]
   disabled:
+    # trufflehog-pre-commit stays disabled on purpose: credential-scan already
+    # owns the pre-commit trigger, and two scanners on one hook means two
+    # different allowlists to keep in sync and two chances to block a clean
+    # commit. trufflehog remains available via lint/tools and
+    # `make verify-credentials` for the whole-repo audit.
     - trufflehog-pre-commit
     - commitlint
     - trunk-check-pre-commit
@@ -82,6 +93,7 @@ actions:
     - git-lfs
     - trunk-check-pre-push
     - pr-recap-sync
+    - credential-scan
     - trunk-announce
     - trunk-upgrade-available
 plugins:
@@ -95,4 +107,4 @@ tools:
   enabled:
     - snyk@1.1295.0
     - trivy@0.76.2
-    - trufflehog@3.100.0
+    - trufflehog@3.100.1
