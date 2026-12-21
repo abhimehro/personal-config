@@ -95,7 +95,7 @@ class TestNotionAgentContext(unittest.TestCase):
         for path in ENTRY_POINTS:
             with self.subTest(path=path):
                 self.assertIn(
-                "Capacities is Abhi's primary personal notebook; agents create notes he needs to review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.",
+                    "Capacities is Abhi's primary personal notebook; agents create notes he needs to review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.",
                     self._context(path),
                 )
 
