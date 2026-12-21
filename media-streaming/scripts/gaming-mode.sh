@@ -17,7 +17,7 @@
 # - launchd can start RunAtLoad jobs on the next login. Use `off` to clear the
 #   suspension marker so sync-launchagents can also start missing jobs again.
 # - Safe to run repeatedly; each step is idempotent.
-set -uo pipefail
+set -euo pipefail
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
 AGENTS=(

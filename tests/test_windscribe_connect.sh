@@ -3,7 +3,7 @@
 # Test script for windscribe-connect.sh
 # Verifies pre-flight checks, profile argument parsing, and error handling
 
-set -e
+set -euo pipefail
 
 echo "=========================================="
 echo "Testing windscribe-connect.sh"
@@ -63,8 +63,8 @@ echo "network-mode-manager.sh found"
 EOF
 chmod +x "$MOCK_REPO/scripts/test_script.sh"
 
-# Test without network-mode-manager.sh
-if bash "$MOCK_REPO/scripts/test_script.sh" 2>&1 | grep -q "ERROR: network-mode-manager.sh not found"; then
+# The fixture exits 1 on purpose. pipefail must not hide a matching grep.
+if { bash "$MOCK_REPO/scripts/test_script.sh" 2>&1 || true; } | grep -q "ERROR: network-mode-manager.sh not found"; then
 	echo "✅ PASS: Correctly detects missing network-mode-manager.sh"
 else
 	echo "❌ FAIL: Did not detect missing network-mode-manager.sh"
@@ -110,7 +110,8 @@ export PATH="/usr/bin:/bin" # Minimal PATH; may or may not contain windscribe on
 if command -v windscribe >/dev/null 2>&1; then
 	echo "SKIP: windscribe CLI already available, cannot test detection of missing dependency"
 else
-	if bash "$TEST_DIR/check_windscribe.sh" 2>&1 | grep -q "ERROR: Windscribe CLI not found"; then
+	# The fixture exits 1 on purpose. pipefail must not hide a matching grep.
+	if { bash "$TEST_DIR/check_windscribe.sh" 2>&1 || true; } | grep -q "ERROR: Windscribe CLI not found"; then
 		echo "✅ PASS: Correctly detects missing windscribe CLI"
 	else
 		echo "FAIL: Did not detect missing windscribe CLI as expected"
