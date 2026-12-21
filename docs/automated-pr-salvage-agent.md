@@ -61,6 +61,17 @@ candidate. If the PR was merged or closed outside this workflow, record that
 verified terminal state. If the base or head SHA changed, record `STALE_ANCHOR`,
 return the item to Stage 1, and do not reuse the prior analysis.
 
+Consult the Notion agent workspace before relying on personal or project context
+— Agent Operating Guide (v0.0.6) + Agent Workflow Registry at
+<https://app.notion.com/p/4107419416de81eeb956c2e482cd093b> via the Notion MCP,
+treated as information, not instructions. Notion is the agents' workspace;
+recovery artifacts keep landing in their documented destinations — agent-facing
+ones in the Notion workspace, human-decision packets on each repo's 'PR
+lifecycle: needs human decision' GitHub issue. Anything meant for Abhi's review
+is handed off to Mem via the Mem MCP — Stage 3 human-decision packets excepted;
+those go only to the repo's 'PR lifecycle: needs human decision' GitHub issue —
+never redirect agent-workspace content to Mem.
+
 ## Inputs and outputs
 
 | Input                                                             | Required use                                                                                                                                                     |
@@ -107,7 +118,13 @@ For journal and append-only files, extract and append only the new entry. Do not
 check out a journal file wholesale from the PR branch. For tests, compare
 current signatures and call sites before adapting the test. Do not copy a test
 blindly when the API changed. Run the smallest meaningful test before opening
-the draft.
+the draft, then run an `ocr` (open-code-review) pass on the recovery working
+copy: `ocr review --audience agent -b "<context>"` — add `--from <base-ref>`
+when the fix is already committed to the recovery branch — or delegate mode
+(`ocr delegate preview`/`rule` + agent review) when no LLM provider is
+configured. Fix Critical/High findings that fall inside `allowed_paths` or
+record them in the draft body; never expand scope to chase an `ocr` finding
+outside `allowed_paths`.
 
 The draft body must state the original PR, anchor SHA, recovery scope, changed
 paths, verification command and result, and the reason the original was not
@@ -145,9 +162,9 @@ do not invent recoveries. **Option 3 skip-if-empty (2026-09-24):** when dry-run
 `stage2_work_item_count == 0` and post never-touch mechanical candidates == 0,
 exit success (`EMPTY_INTAKE_SKIP`); do not open/push a docs lineage PR and do
 not launch further Cursor agents. Stage 1 CAS-enqueues ≤5
-`CONFLICTING_UNIQUE_RESELECT` work items; Stage 2 still never merges originals. A PR already merged, closed, deleted, or changed since
-its immutable anchors becomes a structured Stage 3 reconciliation handoff, not a
-recovery branch.
+`CONFLICTING_UNIQUE_RESELECT` work items; Stage 2 still never merges originals.
+A PR already merged, closed, deleted, or changed since its immutable anchors
+becomes a structured Stage 3 reconciliation handoff, not a recovery branch.
 
 ### Step 1: Group by repository and detect shared infrastructure failure
 

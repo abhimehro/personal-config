@@ -1,5 +1,70 @@
 # Lessons Learned
 
+## AdGuard JSON diagnostics and CLI tests (2026-12-11)
+
+**Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
+hiding the invalid-source warning. The end-to-end test also branched on script
+and output types inside a single loop, tripping CodeScene.
+
+**Rule:** Use a distinct failure sentinel when parsed input can legitimately
+decode to `None`. Verify the warning at the CLI boundary. Keep command setup
+shared, but group regression tests by the outputs they assert so each runs
+without nested format branches.
+
+**Import format:** When updating a generator walkthrough, verify the documented
+filename and syntax against the target import UI. AdGuard for Mac's domain
+allowlist needs the plain-domain output, not the legacy `@@` output.
+Run the documented commands from a fresh staging directory and make the
+verifier check the exact files the walkthrough imports.
+For Custom Filters, use domain-anchored rules rather than bare URL patterns.
+Report input exclusions separately from format verification; neither a valid
+file nor an accurate count guarantees policy equivalence.
+Distinguish website-level exclusions from request-destination exceptions;
+valid files can still implement different policies.
+Let users explicitly select the import files to verify so optional outputs do
+not block verification of required files.
+Preserve disabled status when converting rules, and never tell users to delete
+existing policy to import an optional candidate list.
+Validate an explicit status against the enabled value, not just against one
+disabled representation; treat only an absent field as the compatibility case.
+Recognize bare filter comment separators without accepting preprocessor
+directives. Document when a generated-file verifier deliberately rejects
+surrounding whitespace instead of rewriting rule text.
+
+## Antigravity shell guard: do not infer execution from lexical order
+
+- Shell commands can execute inside substitutions; quoted data must not be
+  mistaken for commands. Test both executable and literal forms.
+- A parsed `cd` is not proof the parent shell changed directories. Retain the
+  previous directory as a possibility across branches and pipelines.
+- A local-only policy should allow known read-only CLI operations, rather than
+  grow a list of known remote mutations.
+- Test the exact scheduled helper invocations and a read-first conversation:
+  discovering the sweep must not depend on the first tool mutating state.
+- Run read-only command tests from the protected checkout too. Filesystem
+  and publishing checks should agree on which operations are read-only.
+- Fail closed if hook imports fail without leaving optional module globals;
+  type-check the hook entrypoint and its deployed modules together.
+- Inspect Codacy notices as well as errors: the repository's zero-issue gate
+  also blocks on a single style notice.
+- Test boundary changes against multi-root payloads, transparent forwarding
+  wrappers, and heredoc data separated from its command by a semicolon.
+- Pass the parsed command object to policy helpers instead of unpacking it
+  into a long parameter list.
+- Review stdin scripts as well as inline shell arguments. Test Git's implicit
+  force modes and short option clusters, and never let a cached publishing
+  decision outlive unresolved worktree metadata.
+- Enforce API read-only policy by allowlisting options; unknown short
+  clusters must not silently fall through as reads.
+- Test the configured PreToolUse launcher as well as Python dispatch:
+  Antigravity can ignore a nonzero hook exit even if stdout says `deny`.
+- A wildcard hook used for session tracking must ignore arguments for tools
+  it does not inspect. Test both a read-first turn and the later guarded call.
+- Parse shell structure separately from executable words: arithmetic and loop
+  headers can contain executable substitutions but are not commands themselves.
+  Remove line continuations before interpreting expansion openers or heredoc
+  quoting, and inspect explicit forwarded executables without executing them.
+
 ## Lesson 0hs: A check must never mutate files (2026-09-26)
 
 **Pattern:** A plain, non-interactive `trunk check <files>` applied deno
@@ -3201,3 +3266,61 @@ cap.
 **Detection cost:** Low —
 `gh pr view --json mergeable,mergeStateStatus,headRefOid` twice ~10s apart after
 a sibling squash.
+
+## Lesson 0ho: Jules pushes its whole session workspace — never merge main into an active Jules branch (2026-10-03)
+
+**Pattern:** On personal-config#2100 (Sentinel CWE-78 eval removal), a human
+merged `main` into `sentinel-fix-cwe-78-eval-10659358181609819876` while the
+Jules session that owned the branch was still running. Jules' workspace had
+been built on an Aug-26 base, so its next push (`7f3dd9b2`) reverted ~314
+files / −40k lines to that stale snapshot — deleting the new helper, the test
+suite, and dozens of unrelated files, while GitHub still reported the PR as
+"Mergeable" (the branch contained main as an ancestor).
+
+**Rule:** (1) Don't merge main into a branch an active Jules session owns, and
+don't let other bots commit to it — end the Jules session first, or salvage
+onto a new branch. (2) A new branch name is also the only reliable way to take
+bots off the target: a force-push lands on the same branch and Jules will
+"re-fix" it. (3) "Mergeable" means only that the merge won't conflict — always
+check `git diff --stat origin/main...HEAD` for unexpected file counts on
+bot-touched branches.
+
+**Detection cost:** Low — `git log --format='%an %h %s'` for bot committers;
+`git diff --name-only origin/main...HEAD | wc -l` vs the claimed file list.
+
+## Lesson 0hq: Split codeql-action Dependabot PRs are GHAS version-skew, then stale-vs-main (2026-09-21)
+
+**Pattern:** personal-config Dependabot opened three separate PRs for
+`github/codeql-action/{analyze,autobuild,init}` 4.38.0 → 4.38.1 plus two for
+`gh-aw/actions/{setup,setup-cli}`. Stage 1 Trunk-merged
+[#2247](https://github.com/abhimehro/personal-config/pull/2247) (analyze) first.
+Siblings [#2249](https://github.com/abhimehro/personal-config/pull/2249)
+(autobuild) and [#2251](https://github.com/abhimehro/personal-config/pull/2251)
+(init) then showed CodeQL Analysis **FAILURE**
+(`Loaded a configuration file for version '4.38.0', but running version '4.38.1'`).
+That is GHAS infra from a split pin, not an actionable finding and not
+`HOLD_PLATFORM`. Independently,
+[#2250](https://github.com/abhimehro/personal-config/pull/2250) received
+`trunk-failed` on SHA `dec900a1` because `main` had moved (`behind_by: 1`).
+SBOM Generation FAILURE after the rebase was GitHub HTTP 504 downloading syft —
+also infra noise. Required checks remain verified-zero. Transient
+`trunk-not-ready` flipped to `trunk-merged` in ~45s on the **new** SHA; a
+same-SHA retry would have been wrong.
+
+**Rule:** (1) Split `github/codeql-action/*` Dependabot PRs are one logical pin.
+After the first sibling lands, later CodeQL **FAILURE** of the form
+`Loaded … 'X', but running 'Y'` is version-skew until init/autobuild/analyze
+all land. Treat it as GHAS infra; continue `update_pull_request_branch` then
+`/trunk merge` on the **new** head SHA when every other routine predicate
+passes. (2) Real CodeQL findings still block. (3) `trunk-failed` after `main`
+moved is stale-vs-main (**0hj**): update from `main`, wait until up to date,
+then `/trunk merge` on the **new** SHA. Do not re-comment the old SHA. Do not
+squash-bypass. Do not record App/ruleset `HOLD_PLATFORM` while the PR is behind
+`main`. (4) SBOM **FAILURE** whose log is GitHub HTTP 504 downloading syft is
+infra noise, not a merge block for otherwise routine BOT work. (5) Do not
+re-comment `/trunk merge` on an unchanged SHA while Trunk is still
+`trunk-not-ready`; re-poll until `trunk-merged` or a new SHA appears.
+
+**Detection cost:** Low — CodeQL log `Loaded a configuration file for version`;
+`behind_by` / `baseRefOid` vs `origin/main`; SBOM log `504` + `syft`; Trunk
+comment `trunk-not-ready` vs `trunk-merged` on the same new SHA.

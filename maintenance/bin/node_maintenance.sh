@@ -82,11 +82,19 @@ if [[ -n $OUTDATED_OUTPUT ]]; then
 
 	if [[ ${UPDATE_NODE_GLOBAL:-1} == "1" ]]; then
 		log_info "Updating global packages..."
+		was_gitnexus_rc=0
+		if npm list -g gitnexus 2>/dev/null | grep -Eq '1\.6\.13-rc|@rc'; then
+			was_gitnexus_rc=1
+		fi
 		if npm -g update 2>&1 | tee -a "$LOG_DIR/node_maintenance.log"; then
 			log_info "Successfully updated ${OUTDATED_COUNT} global packages"
 			UPDATES_MADE=1
 		else
 			log_warn "Global package update encountered issues"
+		fi
+		if [[ $was_gitnexus_rc -eq 1 ]]; then
+			log_info "Preserving gitnexus release candidate..."
+			npm install --ignore-scripts -g gitnexus@1.6.13-rc.38 2>&1 | tee -a "$LOG_DIR/node_maintenance.log" || true
 		fi
 	else
 		log_info "Global package updates disabled (UPDATE_NODE_GLOBAL=0)"
@@ -188,7 +196,10 @@ if command -v corepack >/dev/null 2>&1; then
 		log_info "Corepack not available or timed out"
 	fi
 else
-	log_info "Corepack not available (Node.js 16+ required)"
+	# Node 25+ no longer bundles corepack, so this is a PATH/availability condition,
+	# not a version problem. The old message claimed "Node.js 16+ required" while
+	# running on Node v26.
+	log_info "Corepack not found on PATH (not bundled with Node ${NODE_VERSION:-$(node --version 2>/dev/null || echo 'unknown')}); skipping toolchain setup"
 fi
 
 # Security audit (non-blocking, with timeout)

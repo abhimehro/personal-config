@@ -14,6 +14,7 @@ if str(SCRIPTS) not in sys.path:
 import pr_lifecycle_validation as validator  # noqa: E402
 from sync_cursor_export_prompts import expand_prompt_source  # noqa: E402
 
+
 class TestStagePromptContracts(unittest.TestCase):
     """Stage prompts are thin bootstraps that defer to pr_lifecycle_run plans."""
 
@@ -28,6 +29,8 @@ class TestStagePromptContracts(unittest.TestCase):
         self.assertIn("emitted plan", review)
         self.assertIn("pr_lifecycle_feed.py", review)
         self.assertIn("run record", review)
+        self.assertIn("pr_lifecycle_reconcile.py --apply --json", review)
+        self.assertIn("pr_lifecycle_unblock.py --apply --json", review)
 
     def test_salvage_prompt_heal_forward_without_merging(self) -> None:
         """The salvage prompt must heal starvation without invented merges."""
@@ -70,7 +73,8 @@ class TestStagePromptContracts(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("salvage-eligible", profile)
-        self.assertIn("Write Nothing", profile)
+        self.assertIn("Stage 2 EMPTY_INTAKE while salvage-eligible", profile)
+        self.assertIn("No repo or GitHub writes", profile)
         self.assertIn("66a8e7a8-9c42-11f1-ba66-0e7d0216e441", profile)
         self.assertIn("d9d2c058-9c42-11f1-ba66-0e7d0216e441", profile)
 
@@ -115,6 +119,3 @@ class TestStagePromptContracts(unittest.TestCase):
         self.assertEqual(caps["stage2_salvage_candidates"], 10)
         self.assertEqual(caps["stage3_completion_actions"], 15)
         self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.4")
-
-
-

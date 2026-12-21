@@ -125,6 +125,16 @@
           "enum": ["ROUTINE", "SENSITIVE", "HUMAN_REVIEW", "UNKNOWN"]
         },
         "sensitive_paths": { "type": "array", "items": { "type": "string" } },
+        "guardrail_source": {
+          "enum": [
+            "path_eval",
+            "stand_in",
+            "manual",
+            "review",
+            "human",
+            "octopus"
+          ]
+        },
         "guardrail_outcome": {
           "enum": [
             "PASS_ROUTINE",
@@ -137,6 +147,19 @@
             "ANALYSIS_ERROR",
             "NOT_RUN"
           ]
+        },
+        "guardrail_evidence": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["head_sha", "basis"],
+          "properties": {
+            "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+            "basis": { "enum": ["head_bound_diff", "non_executable_paths"] },
+            "diff_sha256": {
+              "type": ["string", "null"],
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         },
         "lifecycle_state": {
           "enum": [
@@ -156,6 +179,7 @@
             "CLOSED_DUPLICATE",
             "CLOSED_STALE",
             "CLOSED_SUPERSEDED",
+            "CLOSED_UNREVIEWED",
             "HUMAN_REJECTED",
             "HUMAN_DEFERRED",
             null
@@ -265,6 +289,7 @@
             "CLOSED_DUPLICATE",
             "CLOSED_STALE",
             "CLOSED_SUPERSEDED",
+            "CLOSED_UNREVIEWED",
             "HUMAN_REJECTED",
             "HUMAN_DEFERRED",
             null
