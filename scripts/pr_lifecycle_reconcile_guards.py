@@ -119,6 +119,8 @@ def action_priority(action: dict[str, Any]) -> int:
     Terminal bookkeeping and stale closes stay ahead of intake: they finish
     in one run. New open-PR intake sorts ahead of head-drift re-anchors so a
     drift backlog cannot fill the apply cap before new PRs are ingested.
+    A real re-anchor still sorts ahead of path backfill and Sentinel holds
+    on the same row: those companions must not stamp the old head first.
     Drift skips are report-only and never reach this sort.
     """
     name = str(action.get("action", ""))
@@ -129,8 +131,8 @@ def action_priority(action: dict[str, Any]) -> int:
     if name == "INGEST_OPEN_PR":
         return 2
     if name in {"REANCHOR_HEAD", "SHA_DRIFT_REINTAKE"}:
-        return 4
-    return 3
+        return 3
+    return 4
 
 
 def select_batch(

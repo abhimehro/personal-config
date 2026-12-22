@@ -27,6 +27,7 @@ if str(SCRIPT_DIR) not in sys.path:
 # pylint: disable=wrong-import-position
 import pr_lifecycle_ledger as ledger_mod
 import pr_lifecycle_ledger_cas as cas
+import pr_lifecycle_reconcile_drift as drift
 import pr_lifecycle_reconcile_guards as guards
 from pr_identity import classify_pr_identity, identity_policy_from_config
 from pr_lifecycle_config import normalize_exclusions, validate_config
@@ -590,93 +591,13 @@ class ReconcileSkip(Exception):
         self.reason = reason
 
 
-_DRIFT_ACTIONS = frozenset({"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"})
-
-
-def _ledger_keys(items: list[Any]) -> set[str]:
-    """Item keys already present, including terminal rows that still occupy a key."""
-    keys: set[str] = set()
-    for item in items:
-        if isinstance(item, dict) and isinstance(item.get("key"), str):
-            keys.add(item["key"])
-    return keys
-
-
-def _anchor_key_conflict(
-    item: dict[str, Any], live_head: str, taken_keys: set[str]
-) -> bool:
-    """True when repo#pr@live_head is incomplete or already occupied."""
-    repository = item.get("repository")
-    pr = item.get("pr")
-    if not repository or pr is None:
-        return True
-    new_key = f"{repository}#{pr}@{live_head}"
-    return new_key in taken_keys and new_key != item.get("key")
-
-
-def _changed_head_skip(
-    item: dict[str, Any], action: dict[str, Any], taken_keys: set[str]
-) -> str | None:
-    """Skip reason for a moved live head. None when that head stays put."""
-    live_head = str(action.get("live_head_sha") or "")
-    if not live_head or live_head == item.get("head_sha"):
-        return None
-    if SHA_RE.fullmatch(live_head) is None:
-        return "anchor_invalid_head"
-    if _anchor_key_conflict(item, live_head, taken_keys):
-        return "anchor_key_taken"
-    return None
-
-
-def _drift_skip_reason(
-    item: dict[str, Any],
-    action: dict[str, Any],
-    taken_keys: set[str],
-) -> str | None:
-    """
-    Return the apply-time skip this drift action would hit, if knowable now.
-
-    Mirrors ``_prepare_live_head``. A base-only update stays a real mutation
-    and returns None so it still consumes the cap. Sticky anchors are reported
-    even when the live head matches the recorded head.
-    """
-    if action.get("action") not in _DRIFT_ACTIONS:
-        return None
-    if _anchor_blocked(item, action):
-        return "sticky_anchor"
-    return _changed_head_skip(item, action, taken_keys)
-
-
-def _as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
-    """
-    Rewrite a knowable drift non-mutation into a report-only plan entry.
-
-    Apply still refuses sticky, invalid, and taken anchors. Planning the skip
-    up front keeps those recurring no-ops out of the per-save cap.
-    """
-    return {
-        "action": "DRIFT_HEAD_SKIPPED",
-        "key": action.get("key"),
-        "reason": reason,
-        "planned_action": action.get("action"),
-        "planned_reason": action.get("reason"),
-        "live_head_sha": action.get("live_head_sha"),
-        "live_base_sha": action.get("live_base_sha"),
-    }
-
-
-def _anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
-    """Sticky security and non-bot head moves stay on their recorded anchor.
-
-    REVIEW_SECURITY and human-authored packets are not silently re-intaken.
-    """
-    if action.get("action") not in _DRIFT_ACTIONS:
-        return False
-    if item.get("guardrail_outcome") == "REVIEW_SECURITY":
-        return True
-    if item.get("author_type") != "BOT":
-        return True
-    return False
+# Aliases keep apply and planning on the same drift rules without adding
+# functions to this hotspot module.
+_DRIFT_ACTIONS = drift.DRIFT_ACTIONS
+_ledger_keys = drift.ledger_keys
+_drift_skip_reason = drift.drift_skip_reason
+_as_drift_skip = drift.as_drift_skip
+_anchor_blocked = drift.anchor_blocked
 
 
 def _rekey_item_head(
@@ -1498,11 +1419,9 @@ def run_reconcile(
     Apply-mode guards:
     - Any INVENTORY_FAILED aborts the apply before any mutation (exit 3).
     - At most ``max_apply`` mutating actions (default 60, env
-      PR_LIFECYCLE_MAX_APPLY; the CLI --max-apply sets it) are saved per CAS write: terminal transitions
-      first, then stale closes, new open-PR intake, other transitions, then
-      head-drift re-anchors. DRIFT_HEAD_SKIPPED entries are reported and do
-      not consume the cap. The remainder is reported as ``deferred_count``
-      for the next run.
+      PR_LIFECYCLE_MAX_APPLY; the CLI --max-apply sets it) are saved per CAS write: terminals,
+      stale closes, new open-PR intake, head re-anchors, then other transitions.
+      The remainder is reported as ``deferred_count`` for the next run.
     - A CAS OPERATOR_CONFLICT re-fetches the ledger and re-plans from live
       state (never replays stale bytes), up to 3 attempts with jittered
       backoff; exhausting attempts returns exit 4.

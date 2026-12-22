@@ -79,9 +79,35 @@ class SelectBatchTest(unittest.TestCase):
         selected, deferred = guards.select_batch(actions, 10)
         self.assertEqual(
             [action["id"] for action in selected],
-            ["new", "paths", "drift", "reintake"],
+            ["new", "drift", "reintake", "paths"],
         )
         self.assertEqual(deferred, [])
+
+    def test_reanchor_sorts_ahead_of_backfill_and_sentinel_hold(self):
+        """A live head move is applied before companions that stamp the old row."""
+        actions = [
+            {"action": "BACKFILL_PATHS", "id": "paths"},
+            {"action": "HOLD_SENTINEL_SECURITY", "id": "hold"},
+            {"action": "REANCHOR_HEAD", "id": "drift"},
+            {"action": "INGEST_OPEN_PR", "id": "new"},
+        ]
+        selected, deferred = guards.select_batch(actions, 10)
+        self.assertEqual(
+            [action["id"] for action in selected],
+            ["new", "drift", "paths", "hold"],
+        )
+        self.assertEqual(deferred, [])
+
+    def test_cap_keeps_reanchor_when_backfill_would_cross_the_boundary(self):
+        """A one-slot cap saves the re-anchor and defers the path backfill."""
+        actions = [
+            {"action": "BACKFILL_PATHS", "id": "paths"},
+            {"action": "HOLD_SENTINEL_SECURITY", "id": "hold"},
+            {"action": "REANCHOR_HEAD", "id": "drift"},
+        ]
+        selected, deferred = guards.select_batch(actions, 1)
+        self.assertEqual([action["id"] for action in selected], ["drift"])
+        self.assertEqual([action["id"] for action in deferred], ["paths", "hold"])
 
     def test_drift_head_skips_do_not_consume_cap(self):
         """Report-only drift skips leave the apply cap for new open PRs."""
