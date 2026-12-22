@@ -1,9 +1,4 @@
-"""
-Knowable head-drift skips for reconcile planning.
-
-Kept out of pr_lifecycle_reconcile so that hotspot module stays under the
-CodeScene function-count baseline. Apply still refuses the same anchors.
-"""
+"""Knowable head-drift skips for reconcile planning."""
 
 from __future__ import annotations
 
@@ -12,6 +7,18 @@ from typing import Any
 from pr_lifecycle_support import SHA_RE
 
 DRIFT_ACTIONS = frozenset({"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"})
+
+# Public helpers are imported by pr_lifecycle_reconcile. Listing them here
+# keeps file-local unused-function scans aligned with that cross-module use.
+__all__ = [
+    "DRIFT_ACTIONS",
+    "anchor_blocked",
+    "anchor_key_conflict",
+    "as_drift_skip",
+    "changed_head_skip",
+    "drift_skip_reason",
+    "ledger_keys",
+]
 
 
 def ledger_keys(items: list[Any]) -> set[str]:
@@ -50,10 +57,8 @@ def changed_head_skip(
 
 
 def anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
-    """Sticky security and non-bot head moves stay on their recorded anchor.
-
-    REVIEW_SECURITY and human-authored packets are not silently re-intaken.
-    """
+    """Sticky security and non-bot head moves stay on their recorded anchor."""
+    # REVIEW_SECURITY and human-authored packets are not silently re-intaken.
     if action.get("action") not in DRIFT_ACTIONS:
         return False
     if item.get("guardrail_outcome") == "REVIEW_SECURITY":
@@ -66,12 +71,10 @@ def drift_skip_reason(
     action: dict[str, Any],
     taken_keys: set[str],
 ) -> str | None:
-    """Return the apply-time skip this drift action would hit, if knowable now.
-
-    Mirrors ``_prepare_live_head``. A base-only update stays a real mutation
-    and returns None so it still consumes the cap. Sticky anchors are reported
-    even when the live head matches the recorded head.
-    """
+    """Return the apply-time skip this drift action would hit, if knowable now."""
+    # Mirrors _prepare_live_head. A base-only update stays a real mutation
+    # and returns None so it still consumes the cap. Sticky anchors are
+    # reported even when the live head matches the recorded head.
     if action.get("action") not in DRIFT_ACTIONS:
         return None
     if anchor_blocked(item, action):
@@ -80,11 +83,9 @@ def drift_skip_reason(
 
 
 def as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
-    """Rewrite a knowable drift non-mutation into a report-only plan entry.
-
-    Apply still refuses sticky, invalid, and taken anchors. Planning the skip
-    up front keeps those recurring no-ops out of the per-save cap.
-    """
+    """Rewrite a knowable drift non-mutation into a report-only plan entry."""
+    # Apply still refuses sticky, invalid, and taken anchors. Planning the
+    # skip up front keeps those recurring no-ops out of the per-save cap.
     return {
         "action": "DRIFT_HEAD_SKIPPED",
         "key": action.get("key"),
