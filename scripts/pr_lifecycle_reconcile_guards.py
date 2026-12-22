@@ -113,8 +113,7 @@ def stale_close_hold_reason(
 
 
 def action_priority(action: dict[str, Any]) -> int:
-    """
-    Lower sorts first within the mutating slice of ``select_batch``.
+    """Lower sorts first within the mutating slice of ``select_batch``.
 
     Terminal bookkeeping and stale closes stay ahead of intake: they finish
     in one run. New open-PR intake sorts ahead of head-drift re-anchors so a

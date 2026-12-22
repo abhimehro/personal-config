@@ -1,4 +1,5 @@
-"""Knowable head-drift skips for reconcile planning.
+"""
+Knowable head-drift skips for reconcile planning.
 
 Kept out of pr_lifecycle_reconcile so that hotspot module stays under the
 CodeScene function-count baseline. Apply still refuses the same anchors.
@@ -14,9 +15,7 @@ DRIFT_ACTIONS = frozenset({"SHA_DRIFT_REINTAKE", "REANCHOR_HEAD"})
 
 
 def ledger_keys(items: list[Any]) -> set[str]:
-    """
-    Item keys already present, including terminal rows that still occupy a key.
-    """
+    """Item keys already present, including terminal rows that still occupy a key."""
     keys: set[str] = set()
     for item in items:
         if isinstance(item, dict) and isinstance(item.get("key"), str):
@@ -27,23 +26,19 @@ def ledger_keys(items: list[Any]) -> set[str]:
 def anchor_key_conflict(
     item: dict[str, Any], live_head: str, taken_keys: set[str]
 ) -> bool:
-    """
-    True when repo#pr@live_head is incomplete or already occupied.
-    """
+    """True when repo#pr@live_head is incomplete or already occupied."""
     repository = item.get("repository")
-    pr = item.get("pr")
-    if not repository or pr is None:
+    pr_number = item.get("pr")
+    if not repository or pr_number is None:
         return True
-    new_key = f"{repository}#{pr}@{live_head}"
+    new_key = f"{repository}#{pr_number}@{live_head}"
     return new_key in taken_keys and new_key != item.get("key")
 
 
 def changed_head_skip(
     item: dict[str, Any], action: dict[str, Any], taken_keys: set[str]
 ) -> str | None:
-    """
-    Skip reason for a moved live head. None when that head stays put.
-    """
+    """Skip reason for a moved live head. None when that head stays put."""
     live_head = str(action.get("live_head_sha") or "")
     if not live_head or live_head == item.get("head_sha"):
         return None
@@ -55,8 +50,7 @@ def changed_head_skip(
 
 
 def anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
-    """
-    Sticky security and non-bot head moves stay on their recorded anchor.
+    """Sticky security and non-bot head moves stay on their recorded anchor.
 
     REVIEW_SECURITY and human-authored packets are not silently re-intaken.
     """
@@ -64,9 +58,7 @@ def anchor_blocked(item: dict[str, Any], action: dict[str, Any]) -> bool:
         return False
     if item.get("guardrail_outcome") == "REVIEW_SECURITY":
         return True
-    if item.get("author_type") != "BOT":
-        return True
-    return False
+    return item.get("author_type") != "BOT"
 
 
 def drift_skip_reason(
@@ -74,8 +66,7 @@ def drift_skip_reason(
     action: dict[str, Any],
     taken_keys: set[str],
 ) -> str | None:
-    """
-    Return the apply-time skip this drift action would hit, if knowable now.
+    """Return the apply-time skip this drift action would hit, if knowable now.
 
     Mirrors ``_prepare_live_head``. A base-only update stays a real mutation
     and returns None so it still consumes the cap. Sticky anchors are reported
@@ -89,8 +80,7 @@ def drift_skip_reason(
 
 
 def as_drift_skip(action: dict[str, Any], reason: str) -> dict[str, Any]:
-    """
-    Rewrite a knowable drift non-mutation into a report-only plan entry.
+    """Rewrite a knowable drift non-mutation into a report-only plan entry.
 
     Apply still refuses sticky, invalid, and taken anchors. Planning the skip
     up front keeps those recurring no-ops out of the per-save cap.
