@@ -1,0 +1,6 @@
+# Runnable bash scripts that intentionally do not use `set -euo pipefail`.
+# Format: path<TAB>one-line reason
+# A line is valid only while the script is still in scope and still lacks strict mode.
+tests/run_all_tests.sh	Collects each test's exit status; errexit would abort the runner before the summary.
+maintenance/bin/quick_cleanup.sh	Header keeps pipefail without errexit so a permission error during cleanup stays non-fatal.
+windscribe-controld/controld-service-manager.sh	Legacy manager; pkill and launchctl are expected to miss when a service is already stopped.

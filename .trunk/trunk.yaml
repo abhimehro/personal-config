@@ -2,7 +2,7 @@
 # To learn more about the format of this file, see https://docs.trunk.io/reference/trunk-yaml
 version: 0.1
 cli:
-  version: 1.25.0
+  version: 1.29.0
 # Many linters and tools depend on runtimes - configure them here. (https://docs.trunk.io/runtimes)
 runtimes:
   enabled:
@@ -39,27 +39,31 @@ lint:
     - markdownlint
     - prettier
   enabled:
-    - grype@0.121.0
+    - grype@0.122.1
     # pinact v5 rejects single-dash -format; trunk plugins v1.11.0 still pass
     # -format via pinact_run.py. Stay on 4.1.1 until plugins emit --format.
+    # Verified 2026-11-03: pinact 5.0.2 errors "unknown flag: -format".
+    # PINACT-PIN: trunk upgrade ignores this comment and bumps past 4.1.1.
+    # Always revert to pinact@4.1.1 after upgrading; use
+    # maintenance/bin/trunk_upgrade_guarded.sh which enforces this pin.
     - pinact@4.1.1
     - actionlint@1.7.12
     - bandit@1.9.4
     - black@26.10.1
-    - checkov@3.3.30
+    - checkov@3.4.12
     - deno@2.9.8
     - dotenv-linter@4.0.0
     - git-diff-check
     - hadolint@2.15.1
     - isort@9.0.2
-    - osv-scanner@2.7.0
-    - ruff@0.17.1
+    - osv-scanner@2.7.1
+    - ruff@0.17.6
     - shellcheck@0.11.0
     - shfmt@3.14.1
     - taplo@0.10.0
     - terrascan@1.19.9
-    - trivy@0.76.1
-    - trufflehog@3.99.3
+    - trivy@0.76.2
+    - trufflehog@3.100.1
     - yamllint@1.38.0
 actions:
   definitions:
@@ -69,7 +73,18 @@ actions:
       run: scripts/git-hooks/pre-push-pr-recap.sh
       triggers:
         - git_hooks: [pre-push]
+    - id: credential-scan
+      display_name: Credential Scan
+      description: Block commits whose staged content contains a credential (gitleaks)
+      run: scripts/git-hooks/pre-commit-credential-scan.sh
+      triggers:
+        - git_hooks: [pre-commit]
   disabled:
+    # trufflehog-pre-commit stays disabled on purpose: credential-scan already
+    # owns the pre-commit trigger, and two scanners on one hook means two
+    # different allowlists to keep in sync and two chances to block a clean
+    # commit. trufflehog remains available via lint/tools and
+    # `make verify-credentials` for the whole-repo audit.
     - trufflehog-pre-commit
     - commitlint
     - trunk-check-pre-commit
@@ -78,6 +93,7 @@ actions:
     - git-lfs
     - trunk-check-pre-push
     - pr-recap-sync
+    - credential-scan
     - trunk-announce
     - trunk-upgrade-available
 plugins:
@@ -90,5 +106,5 @@ tools:
     - ruby
   enabled:
     - snyk@1.1295.0
-    - trivy@0.76.1
-    - trufflehog@3.99.3
+    - trivy@0.76.2
+    - trufflehog@3.100.1
