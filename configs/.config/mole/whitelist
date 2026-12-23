@@ -39,6 +39,13 @@
 /Users/speedybee/Library/Caches/com.apple.Spotlight*
 /Users/speedybee/Library/Caches/CloudKit*
 
+# LaunchAgent entry points, shared libraries, and configs are deployed runtime
+# assets, not caches (observed 2026-12-12: Mole deleted 24 scripts from bin/).
+/Users/speedybee/Library/Maintenance
+/Users/speedybee/Library/Maintenance/*
+/Users/speedybee/Library/Maintenance/bin
+/Users/speedybee/Library/Maintenance/bin/*
+
 # User Logs
 # Mole sweeps every child of ~/Library/Logs with no age filter, so partial
 # retention is not possible: either the whole tree survives or none of it does.

@@ -5,10 +5,10 @@ SELF='screencapture-nag-remover'
 # --add increments this before the scan resets it. Post-increment from 0 aborts under errexit.
 c=0
 # launchd runs without a login shell; create the log dir so output is not lost.
-LOG_DIR="$HOME/Library/Logs/maintenance"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 FQPN=$(realpath "$0")
-PLIST="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
+PLIST="${SCREENCAPTURE_APPROVALS_PLIST:-$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist}"
 AGENT_PLIST="$HOME/Library/LaunchAgents/$SELF.plist"
 MDM_PROFILE="$HOME/Downloads/macOS_15.1_DisableScreenCaptureAlerts.mobileconfig"
 TCC_DB='/Library/Application Support/com.apple.TCC/TCC.db'
@@ -39,8 +39,13 @@ _open_device_management() {
 }
 
 _bundleid_to_name() {
-	local APP_NAME
-	APP_NAME=$(/usr/bin/mdfind kMDItemCFBundleIdentifier == "$1" 2>/dev/null || true)
+	if [[ ${1:-} == file://* ]]; then
+		echo ""
+		return 0
+	fi
+	local APP_NAME safe_id
+	safe_id="${1//\'/\\\'}"
+	APP_NAME=$(/usr/bin/mdfind "kMDItemCFBundleIdentifier == '$safe_id'" 2>/dev/null | head -n 1 || true)
 	echo "${APP_NAME##*/}"
 }
 
@@ -313,8 +318,10 @@ if { [[ ! -e $PLIST ]] && ! _create_plist; } || ! /usr/bin/touch "$PLIST" 2>/dev
 	if [[ -n ${__CFBundleIdentifier:-} ]]; then
 		TERMINAL_NAME=$(_bundleid_to_name "$__CFBundleIdentifier")
 	fi
-	echo >&2 "Full Disk Access permissions are missing${TERMINAL_NAME:+ for $TERMINAL_NAME}"
-	_fda_settings
+	echo >&2 "Full Disk Access permissions are missing${TERMINAL_NAME:+ for $TERMINAL_NAME} (run manually from a terminal with Full Disk Access, use a signed wrapper app, or—if granting /bin/bash Full Disk Access for launchd—note this exposes FDA to other /bin/bash LaunchAgents)"
+	if [[ (-t 0 || -t 1) && ${AUTOMATED_RUN:-0} != "1" ]]; then
+		_fda_settings
+	fi
 	exit 1
 fi
 
@@ -331,7 +338,7 @@ case ${1:-} in
 esac
 
 c=0
-while read -r APP_PATH; do
+while IFS= read -r APP_PATH; do
 	[[ -n $APP_PATH ]] || continue
 	# One app that cannot be written must not skip the rest of the scan.
 	_nagblock "$APP_PATH" || true

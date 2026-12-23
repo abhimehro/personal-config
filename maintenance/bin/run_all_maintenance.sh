@@ -287,8 +287,8 @@ run_script() {
 	if [[ -f $script_path && -x $script_path ]]; then
 		log_status "Running $script_name..." "$log_target"
 
-		# Apply smart delay if scheduler is available
-		if [[ -f $smart_scheduler && -x $smart_scheduler ]]; then
+		# Apply smart delay if scheduler is available (bypass when FORCE_RUN=1)
+		if [[ ${FORCE_RUN:-0} != "1" && -f $smart_scheduler && -x $smart_scheduler ]]; then
 			"$smart_scheduler" delay "$clean_name" "$task_type" 2>&1 | tee -a "$log_target" || true
 		fi
 
@@ -321,8 +321,8 @@ run_script() {
 
 			spinner $pid "Running $clean_name..."
 
-			wait $pid
-			local exit_code=$?
+			local exit_code=0
+			wait "$pid" || exit_code=$?
 
 			end_time=$(date +%s)
 			duration_sec=$((end_time - start_time))
@@ -595,7 +595,10 @@ send_automated_notification
 echo "=== Master Maintenance Run Completed: $(date) ===" | tee -a "$MASTER_LOG"
 
 # Clean up old logs (Keep 10)
-find "$LOG_DIR" -name "maintenance_master_*.log" -type f | sort -r | tail -n +11 | xargs rm -f 2>/dev/null || true
+while IFS= read -r old_master; do
+	[[ -n $old_master ]] || continue
+	rm -f "$old_master" 2>/dev/null || true
+done < <(find "$LOG_DIR" -maxdepth 1 -name "maintenance_master_*.log" -type f 2>/dev/null | sort -r | tail -n +11)
 
 # Prune aged logs, including launchd .err/.out. This orchestrator does not source
 # lib/common.sh, so prune_logs() was unreachable from any live script and .err

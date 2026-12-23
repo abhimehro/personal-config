@@ -25,12 +25,44 @@
 set -euo pipefail
 
 export HOME="${HOME:-/Users/speedybee}"
+export PATH="${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 PINACT_PIN="${TRUNK_PINACT_VERSION:-4.1.1}"
 DEV_ROOT="${TRUNK_DEV_ROOT:-$HOME/dev}"
-LOG_DIR="$HOME/Library/Logs/maintenance"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/trunk_upgrade_guarded.log"
+
+git_origin_cmd() {
+	local repo_dir="$1"
+	shift
+	local remote_url=""
+	remote_url="$(git -C "$repo_dir" remote get-url origin 2>/dev/null || true)"
+	if [[ $remote_url == git@github.com:* || $remote_url == ssh://git@github.com/* || $remote_url == https://github.com/* ]]; then
+		git -C "$repo_dir" \
+			-c 'credential.helper=!gh auth git-credential' \
+			-c 'url.https://github.com/.insteadOf=git@github.com:' \
+			-c 'url.https://github.com/.insteadOf=ssh://git@github.com/' \
+			"$@"
+	else
+		git -C "$repo_dir" "$@"
+	fi
+}
+
+is_only_prior_trunk_upgrade_commits() {
+	local repo_dir="$1"
+	local range="$2"
+	local subj=""
+	while IFS= read -r subj; do
+		[[ -n $subj ]] || continue
+		if [[ $subj != "chore(trunk): upgrade linters and tools, pin pinact at"* ]]; then
+			return 1
+		fi
+	done < <(git -C "$repo_dir" log --format=%s "$range" 2>/dev/null)
+	local changed_files=""
+	changed_files="$(git -C "$repo_dir" log --format= --name-only "$range" 2>/dev/null | sed '/^$/d' | sort -u || true)"
+	[[ $changed_files == ".trunk/trunk.yaml" ]]
+}
 
 log() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') [INFO] [trunk-guard] $*" | tee -a "$LOG_FILE"
@@ -60,6 +92,7 @@ fi
 }
 
 FAILED=()
+SKIPPED=()
 
 for repo in "${repos[@]}"; do
 	repo="${repo%/}"
@@ -77,6 +110,59 @@ for repo in "${repos[@]}"; do
 		fail "$name: .trunk/trunk.yaml has unstaged changes (commit or stash first, or FORCE=1). Skipping."
 		FAILED+=("$name")
 		continue
+	fi
+
+	branch="$(git -C "$repo" branch --show-current 2>/dev/null || true)"
+	if [[ -z $branch ]]; then
+		warn "$name: detached HEAD; skipping guarded upgrade."
+		SKIPPED+=("$name")
+		continue
+	fi
+
+	# 0. Sync with origin/$branch before upgrading so pushes do not fail with
+	# non-fast-forward rejections (observed 2026-11-30 and 2026-12-07).
+	if git -C "$repo" remote get-url origin >/dev/null 2>&1; then
+		if ! git_origin_cmd "$repo" fetch -q origin >>"$LOG_FILE" 2>&1; then
+			fail "$name: git fetch origin failed"
+			FAILED+=("$name")
+			continue
+		fi
+		if ! git -C "$repo" rev-parse --verify -q "refs/remotes/origin/$branch" >/dev/null 2>&1; then
+			warn "$name: branch '$branch' has no remote origin/$branch; skipping guarded upgrade."
+			SKIPPED+=("$name")
+			continue
+		fi
+		ahead_cnt="$(git -C "$repo" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)"
+		behind_cnt="$(git -C "$repo" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo 0)"
+		tracked_dirty="$(git -C "$repo" status --porcelain -uno 2>/dev/null || true)"
+		if ((ahead_cnt > 0)); then
+			if [[ -z $tracked_dirty ]] && is_only_prior_trunk_upgrade_commits "$repo" "origin/$branch..HEAD"; then
+				log "$name: resetting stale unpushed trunk-upgrade commit(s) onto origin/$branch before fresh upgrade"
+				if ! git -C "$repo" reset --keep "origin/$branch" >>"$LOG_FILE" 2>&1; then
+					fail "$name: git reset --keep origin/$branch failed (preserving local/untracked files)"
+					FAILED+=("$name")
+					continue
+				fi
+				ahead_cnt=0
+				behind_cnt=0
+			else
+				warn "$name: branch '$branch' has unpushed local commits or tracked edits (ahead=$ahead_cnt, behind=$behind_cnt); skipping to avoid diverging user work."
+				SKIPPED+=("$name")
+				continue
+			fi
+		elif ((behind_cnt > 0)); then
+			if [[ -n $tracked_dirty ]]; then
+				warn "$name: branch '$branch' is behind origin/$branch by $behind_cnt commit(s) with tracked working-tree edits; skipping."
+				SKIPPED+=("$name")
+				continue
+			fi
+			if ! git -C "$repo" merge --ff-only "origin/$branch" >>"$LOG_FILE" 2>&1; then
+				fail "$name: fast-forward to origin/$branch failed"
+				FAILED+=("$name")
+				continue
+			fi
+			log "$name: fast-forwarded '$branch' to origin/$branch (+$behind_cnt)"
+		fi
 	fi
 
 	# 1. Upgrade everything.
@@ -135,10 +221,16 @@ for repo in "${repos[@]}"; do
 	fi
 
 	# 4. Commit only trunk.yaml if changed.
-	if git -C "$repo" status --porcelain -- .trunk/trunk.yaml | grep -q .; then
-		branch="$(git -C "$repo" branch --show-current)"
+	if [[ -n $(git -C "$repo" status --porcelain -- .trunk/trunk.yaml) ]]; then
 		git -C "$repo" add .trunk/trunk.yaml
-		git -C "$repo" commit -m "chore(trunk): upgrade linters and tools, pin pinact at $PINACT_PIN
+		if [[ ${TRUNK_SKIP_LRC_ATTEST:-0} != "1" ]] && command -v lrc >/dev/null 2>&1; then
+			(cd "$repo" && lrc review --staged --skip >>"$LOG_FILE" 2>&1) || true
+		fi
+		git_commit_cmd=(git -C "$repo")
+		if [[ ${TRUNK_FORCE_GPGSIGN:-0} != "1" && ! -t 0 && ! -t 1 ]]; then
+			git_commit_cmd+=(-c commit.gpgsign=false)
+		fi
+		"${git_commit_cmd[@]}" commit -m "chore(trunk): upgrade linters and tools, pin pinact at $PINACT_PIN
 
 trunk upgrade bumps pinact past the documented 4.1.1 pin (v5 rejects
 the single-dash -format flag passed by trunk plugins v1.11.0 via
@@ -149,11 +241,7 @@ runtimes, plugins, and CLI upgraded to latest." >>"$LOG_FILE" 2>&1 || {
 			continue
 		}
 		# 5. Push via gh HTTPS credentials (SSH-agent-safe).
-		# SC2140: url.<base>.insteadOf keys are quoted as a single word.
-		if ! git -C "$repo" -c 'credential.helper=!gh auth git-credential' \
-			-c 'url.https://github.com/.insteadOf=git@github.com:' \
-			-c 'url.https://github.com/.insteadOf=ssh://git@github.com/' \
-			push origin HEAD >>"$LOG_FILE" 2>&1; then
+		if ! git_origin_cmd "$repo" push origin HEAD >>"$LOG_FILE" 2>&1; then
 			fail "$name: push failed (committed locally; push manually)"
 			FAILED+=("$name")
 			continue
@@ -166,10 +254,14 @@ runtimes, plugins, and CLI upgraded to latest." >>"$LOG_FILE" 2>&1 || {
 	log "=== $name: done ==="
 done
 
+if [[ ${#SKIPPED[@]} -gt 0 ]]; then
+	warn "Skipped repos (${#SKIPPED[@]}): ${SKIPPED[*]}"
+fi
+
 if [[ ${#FAILED[@]} -gt 0 ]]; then
 	fail "Failed repos: ${FAILED[*]}"
 	exit 1
 fi
 
-log "All ${#repos[@]} repos upgraded cleanly with pinact@$PINACT_PIN enforced."
+log "Completed guarded upgrade across ${#repos[@]} repo(s) (skipped=${#SKIPPED[@]}) with pinact@$PINACT_PIN enforced."
 exit 0

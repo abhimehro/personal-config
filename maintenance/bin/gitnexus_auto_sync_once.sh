@@ -241,7 +241,7 @@ fi
 # Detect that before the cycle and notify, since a silent log line is easy to miss.
 if ! "$GITNEXUS_BIN" auto-sync status >/dev/null 2>&1; then
 	status_probe="$("$GITNEXUS_BIN" auto-sync status 2>&1 || true)"
-	if printf '%s\n' "$status_probe" | grep -Fq "ERR_DLOPEN_FAILED"; then
+	if [[ $status_probe == *"ERR_DLOPEN_FAILED"* ]]; then
 		log "ERROR: GitNexus native module is missing (ERR_DLOPEN_FAILED); reinstall or rebuild gitnexus before the next cycle."
 		notify "GitNexus cannot start: its native database module is missing. Reinstall gitnexus."
 		[[ $MANUAL -eq 1 ]] || ledger_write native-module-missing "ERR_DLOPEN_FAILED from gitnexus auto-sync status"
@@ -300,6 +300,51 @@ status_output="$("$GITNEXUS_BIN" auto-sync status 2>&1)" || {
 	exit 1
 }
 state="$(printf "%s\n" "$status_output" | awk -F= '/^state=/ {split($2, fields, " "); print fields[1]; exit}')"
+if [[ $state == "stale" ]]; then
+	stale_pid="$(printf "%s\n" "$status_output" | sed -n 's/.*[[:space:]]pid=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+	if [[ -z $stale_pid && -r "$WATCH_DIR/watch.pid" ]]; then
+		stale_pid="$(tr -d '[:space:]' <"$WATCH_DIR/watch.pid" 2>/dev/null || true)"
+	fi
+	pid_alive=0
+	if [[ $stale_pid =~ ^[0-9]+$ ]] && kill -0 "$stale_pid" 2>/dev/null; then
+		stale_cmd="$(ps -p "$stale_pid" -o command= 2>/dev/null || true)"
+		if [[ $stale_cmd == *gitnexus* && $stale_cmd == *auto-sync* ]]; then
+			pid_alive=1
+		else
+			log "Saved stale pid=$stale_pid now belongs to an unrelated process (${stale_cmd:-unknown}); treating watcher as dead."
+		fi
+	fi
+	live_watcher=0
+	if [[ ${GITNEXUS_SKIP_PGREP_CHECK:-0} != "1" ]] && pgrep -f "gitnexus([[:space:]]|$).*auto-sync([[:space:]]+start|$)" >/dev/null 2>&1; then
+		live_watcher=1
+	fi
+	if [[ $pid_alive -eq 1 || $live_watcher -eq 1 ]]; then
+		log "ERROR: watcher state is stale but a GitNexus auto-sync process is still alive (pid=${stale_pid:-unknown}); refusing forced cleanup."
+		notify "GitNexus auto-sync refused stale cleanup: watcher still running (pid=${stale_pid:-unknown})."
+		[[ $MANUAL -eq 1 ]] || ledger_write stale-refused-alive "watcher process still alive (pid=${stale_pid:-unknown})"
+		exit 1
+	fi
+	log "Recovering stale watcher state (verified dead pid=${stale_pid:-none})."
+	"$GITNEXUS_BIN" auto-sync stop >>"$LOG_FILE" 2>&1 || true
+	status_output="$("$GITNEXUS_BIN" auto-sync status 2>&1 || true)"
+	state="$(printf "%s\n" "$status_output" | awk -F= '/^state=/ {split($2, fields, " "); print fields[1]; exit}')"
+	if [[ $state == "stale" ]]; then
+		stale_backup_dir="$WATCH_DIR/stale-backup.$RUN_ID"
+		mkdir -p "$stale_backup_dir"
+		for runtime_file in watch.pid watch.mutex watch.owner.json watch.status.json; do
+			if [[ -e "$WATCH_DIR/$runtime_file" ]]; then
+				mv -f "$WATCH_DIR/$runtime_file" "$stale_backup_dir/$runtime_file"
+			fi
+		done
+		rm -f "$RUN_POINTER"
+		log "Archived dead watcher runtime files to $stale_backup_dir"
+		status_output="$("$GITNEXUS_BIN" auto-sync status 2>&1)" || {
+			log "ERROR: cannot read watcher status after stale cleanup: $status_output"
+			exit 1
+		}
+		state="$(printf "%s\n" "$status_output" | awk -F= '/^state=/ {split($2, fields, " "); print fields[1]; exit}')"
+	fi
+fi
 if [[ $state == "running" ]]; then
 	prior_log=""
 	if [[ -r $RUN_POINTER ]]; then prior_log="$(cat "$RUN_POINTER")"; fi
@@ -325,8 +370,9 @@ fi
 
 # Preserve a stranded .gitnexusrc only after the watcher reports stopped.
 # The helper never cleans or restores overlay files.
-if [[ -x $HOME/Library/Maintenance/bin/gitnexus_clone_repair.sh ]]; then
-	"$HOME/Library/Maintenance/bin/gitnexus_clone_repair.sh" "$CLONE_ROOT"/*/ 2>/dev/null | while IFS= read -r line; do log "$line"; done
+CLONE_REPAIR_SCRIPT="${MAINTENANCE_HOME:-$HOME/Library/Maintenance}/bin/gitnexus_clone_repair.sh"
+if [[ -x $CLONE_REPAIR_SCRIPT ]]; then
+	"$CLONE_REPAIR_SCRIPT" "$CLONE_ROOT"/*/ 2>/dev/null | while IFS= read -r line; do log "$line"; done
 fi
 
 if [[ $FORCE_TARGET_EMBEDDINGS -eq 1 ]]; then
