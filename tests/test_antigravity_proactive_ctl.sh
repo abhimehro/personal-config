@@ -2754,6 +2754,356 @@ git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_TO}" >/dev/null 2>
 git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_INACT}" >/dev/null 2>&1 || rm -rf "${WT_HARD_INACT}"
 git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
 
+# (15) Quorum Judge recalibration: severity mapping, disabled lrc default + 401 auth_failed,
+#      --local-tier2, infra_degraded retryability, bounded JUDGE_REMEDIATE_WORKER, and sweep-lock
+check "parse_coderabbit_ndjson and parse_lrc_review do not inflate warning/suggestion/unknown into major" \
+	python3 - "${CTL_SCRIPT}" <<'PYTEST'
+import json, pathlib, re, sys
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+m_cr = re.search(r"(def parse_coderabbit_ndjson\(.*?\n)(?=\ndef parse_lrc_usage)", src, re.S)
+m_lrc = re.search(r"(def parse_lrc_review\(.*?\n)(?=\nhad_preflight_failure)", src, re.S)
+assert m_cr and m_lrc
+ns = {"json": json}
+exec(m_cr.group(1), ns)
+exec(m_lrc.group(1), ns)
+cr_payload = "\n".join([
+    json.dumps({"type": "finding", "severity": "warning", "message": "w"}),
+    json.dumps({"type": "finding", "severity": "suggestion", "message": "s"}),
+    json.dumps({"type": "finding", "severity": "nitpick", "message": "n"}),
+    json.dumps({"type": "finding", "severity": "unrecognized_tag", "message": "u"}),
+    json.dumps({"type": "complete", "status": "review_completed"}),
+])
+st, c = ns["parse_coderabbit_ndjson"](cr_payload, 0)
+assert st == "review_completed", st
+assert c["critical"] == 0 and c["major"] == 0, c
+assert c["minor"] == 2 and c["info"] == 2, c
+
+lrc_payload = json.dumps({"findings": [
+    {"severity": "warning"},
+    {"severity": "nitpick"},
+    {"severity": "suggestion"},
+    {"severity": "custom_advisory"},
+]})
+lst, lc = ns["parse_lrc_review"](lrc_payload, 0)
+assert lst == "completed", lst
+assert lc["critical"] == 0 and lc["high"] == 0 and lc["major"] == 0, lc
+assert lc["medium"] == 2, lc
+PYTEST
+
+# Sweep-lock blocks false MISSED in audit-missed, preserves lease ownership across overlapping sweeps, and defers judge cleanly
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock acquire creates active lock with explicit token" 0 \
+	"${CTL_SCRIPT}" sweep-lock acquire --repo ctrld-sync --date 2026-12-28 --ttl-seconds 600 --token tok-owner-1
+check_grep "sweep-lock acquire reports token" "token=tok-owner-1$" "${TEST_DIR}/check.log"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "overlapping sweep-lock acquire from another owner fails with exit 2" 2 \
+	"${CTL_SCRIPT}" sweep-lock acquire --repo ctrld-sync --date 2026-12-28 --ttl-seconds 600 --token tok-owner-2
+check_grep "overlapping acquire prints SWEEP_LOCK_BUSY" "^SWEEP_LOCK_BUSY:" "${TEST_DIR}/check.log"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock release with wrong token refuses with exit 2" 2 \
+	"${CTL_SCRIPT}" sweep-lock release --repo ctrld-sync --token tok-owner-2
+check_grep "mismatched release prints SWEEP_LOCK_OWNER_MISMATCH" "^SWEEP_LOCK_OWNER_MISMATCH:" "${TEST_DIR}/check.log"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock status reports active lock" 0 \
+	"${CTL_SCRIPT}" sweep-lock status --repo ctrld-sync
+check_grep "sweep-lock status prints ACTIVE" "^SWEEP_LOCK=ACTIVE " "${TEST_DIR}/check.log"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "audit-missed respects active sweep lock without writing MISSED" 0 \
+	"${CTL_SCRIPT}" audit-missed --date 2026-12-28 --repo ctrld-sync
+check_grep "audit-missed prints SWEEP_IN_PROGRESS" "^SWEEP_IN_PROGRESS:" "${TEST_DIR}/check.log"
+check "audit-missed did not create false MISSED digest while sweep lock active" \
+	test ! -f "${S16_HARD_REPORTS}/2026-12-28-ctrld-sync.md"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "judge defers when active sweep lock is present" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-28 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "judge prints DEFERRED_SWEEP_ACTIVE" "^judge_status=DEFERRED_SWEEP_ACTIVE$" "${TEST_DIR}/check.log"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock release with matching token clears lock" 0 \
+	"${CTL_SCRIPT}" sweep-lock release --repo ctrld-sync --token tok-owner-1
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock expired lease can be recovered by a new owner" 0 \
+	"${CTL_SCRIPT}" sweep-lock acquire --repo ctrld-sync --date 2026-12-28 --ttl-seconds 10 --now-epoch 1700000000 --token tok-abandoned
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "new owner acquires after expiry without --force" 0 \
+	"${CTL_SCRIPT}" sweep-lock acquire --repo ctrld-sync --date 2026-12-28 --ttl-seconds 600 --now-epoch 1700000020 --token tok-recovered
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "sweep-lock release clears recovered lock" 0 \
+	"${CTL_SCRIPT}" sweep-lock release --repo ctrld-sync --now-epoch 1700000025 --token tok-recovered
+
+# --local-tier2 passes JUDGE_PASS_ROUTINE on clean ocr review without calling coderabbit or lrc
+WT_HARD_LT2="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def extra_lt2():\n    return 20\n' >"${WT_HARD_LT2}/src/extra_lt2.py"
+git -C "${WT_HARD_LT2}" add src/extra_lt2.py
+git -C "${WT_HARD_LT2}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add extra_lt2"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_LT2}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2026-12-28-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2026-12-28 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_HARD_LT2}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2026-12-28-ctrld-sync.md"
+printf 'clean\n' >"${S16_HARD_OCR_MODE}"
+printf 'low\n' >"${S16_HARD_GN_MODE}"
+: >"${S16_CR_LOG}"
+: >"${S16_LRC_LOG}"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "judge --local-tier2 passes clean candidate without invoking coderabbit or lrc" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-28 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "local-tier2 skipped coderabbit and lrc logs" \
+	bash -c "test ! -s '${S16_CR_LOG}' && test ! -s '${S16_LRC_LOG}'"
+check "local-tier2 ledger records JUDGE_PASS_ROUTINE and deferred_github_webhook" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_LT2}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["verdict"] == "JUDGE_PASS_ROUTINE", w[0]
+assert w[0]["coderabbit"] == "deferred_github_webhook", w[0]
+assert w[0]["lrc"] == "skipped_policy", w[0]
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_LT2}" >/dev/null 2>&1 || rm -rf "${WT_HARD_LT2}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# REVIEWER_DEGRADED_OR_INCOMPLETE sets judge_status=DEGRADED and auto-retries on next online run without --force-rejudge
+WT_HARD_INFRA="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def extra_infra():\n    return 21\n' >"${WT_HARD_INFRA}/src/extra_infra.py"
+git -C "${WT_HARD_INFRA}" add src/extra_infra.py
+git -C "${WT_HARD_INFRA}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add extra_infra"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_INFRA}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2026-12-29-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2026-12-29 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_HARD_INFRA}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2026-12-29-ctrld-sync.md"
+printf 'empty\n' >"${S16_HARD_OCR_MODE}"
+printf 'low\n' >"${S16_HARD_GN_MODE}"
+: >"${S16_LRC_LOG}"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "degraded ocr review reports judge_status=DEGRADED and does not auto-invoke lrc" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-29 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "degraded tier2 reports judge_status=DEGRADED" "^judge_status=DEGRADED$" "${TEST_DIR}/check.log"
+check "degraded tier2 did not auto-trigger lrc" test ! -s "${S16_LRC_LOG}"
+printf 'clean\n' >"${S16_HARD_OCR_MODE}"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "next online run retries REVIEWER_DEGRADED_OR_INCOMPLETE automatically" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-29 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "recovered online run reports judge_status=OK" "^judge_status=OK$" "${TEST_DIR}/check.log"
+check "ledger records retry from REVIEWER_DEGRADED_OR_INCOMPLETE to JUDGE_PASS_ROUTINE" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_INFRA}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 2, w
+assert w[0]["subreason"] == "REVIEWER_DEGRADED_OR_INCOMPLETE" and w[0]["infra_degraded"] is True, w[0]
+assert w[1]["verdict"] == "JUDGE_PASS_ROUTINE" and w[1]["infra_degraded"] is False, w[1]
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_INFRA}" >/dev/null 2>&1 || rm -rf "${WT_HARD_INFRA}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# --enable-remediation emits JUDGE_REMEDIATE_WORKER + remediation-packet.json, then escalates on non-converging strike 2
+WT_HARD_REM="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def extra_rem():\n    return 22\n' >"${WT_HARD_REM}/src/extra_rem.py"
+git -C "${WT_HARD_REM}" add src/extra_rem.py
+git -C "${WT_HARD_REM}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add extra_rem"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_REM}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2026-12-30-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2026-12-30 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_HARD_REM}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2026-12-30-ctrld-sync.md"
+printf 'clean\n' >"${S16_HARD_OCR_MODE}"
+printf 'major\n' >"${S16_CR_MODE_FILE}"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "judge --enable-remediation emits JUDGE_REMEDIATE_WORKER on attempt 1" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-30 --enable-remediation \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "remediating_open=1 reported after attempt 1" "^remediating_open=1$" "${TEST_DIR}/check.log"
+check "remediation-packet.json written with 0600 mode and REMEDIATING state set" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_REM}" <<'PYTEST'
+import json, pathlib, stat, subprocess, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1 and w[0]["verdict"] == "JUDGE_REMEDIATE_WORKER" and w[0]["remediation_attempt"] == 1, w
+pkt = pathlib.Path(w[0]["remediation_packet"])
+assert pkt.is_file() and (stat.S_IMODE(pkt.stat().st_mode) & 0o077) == 0, pkt
+gd = subprocess.check_output(["git", "-C", sys.argv[2], "rev-parse", "--git-dir"], text=True).strip()
+meta = json.loads((pathlib.Path(gd) / "proactive-meta.json").read_text())
+assert meta["lifecycle_state"] == "REMEDIATING" and meta["remediation_attempts"] == 1, meta
+PYTEST
+# Simulate worker commit that fails to reduce finding count -> escalates immediately with remediation_exhausted=True
+printf '# retry commit\n' >>"${WT_HARD_REM}/src/extra_rem.py"
+git -C "${WT_HARD_REM}" -c user.email="test@example.com" -c user.name="Test" commit -aq -m "attempt 1 fix"
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "judge --enable-remediation escalates when findings fail to decrease" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-30 --enable-remediation \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records JUDGE_ESCALATE_HUMAN with remediation_exhausted=True on non-converging attempt" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_REM}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 2, w
+assert w[1]["verdict"] == "JUDGE_ESCALATE_HUMAN" and w[1]["remediation_exhausted"] is True, w[1]
+PYTEST
+# Verify stale REMEDIATING worktree (>24h without worker commit) auto-escalates with REMEDIATION_WORKER_TIMEOUT
+WT_HARD_REM_STALE="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def extra_rem_stale():\n    return 23\n' >"${WT_HARD_REM_STALE}/src/extra_rem_stale.py"
+git -C "${WT_HARD_REM_STALE}" add src/extra_rem_stale.py
+git -C "${WT_HARD_REM_STALE}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add extra_rem_stale"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_REM_STALE}" --lens code-health --test-cmd "true" >/dev/null
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" set-state --worktree "${WT_HARD_REM_STALE}" --state REMEDIATING \
+	--verdict JUDGE_REMEDIATE_WORKER --subreason REVIEWER_FINDINGS_PRESENT --remediation-attempt 1 --remediation-findings 1 >/dev/null
+python3 - "${WT_HARD_REM_STALE}" <<'PYTEST'
+import json, pathlib, subprocess, sys
+gd = subprocess.check_output(["git", "-C", sys.argv[1], "rev-parse", "--git-dir"], text=True).strip()
+p = pathlib.Path(gd) / "proactive-meta.json"
+m = json.loads(p.read_text(encoding="utf-8"))
+m["remediating_at"] = "20261201T000000Z"
+p.write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
+PYTEST
+PATH="${S16_HARD_BIN}:${PATH}" check_exit "judge escalates stale REMEDIATING worktree past 24h worker timeout" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-30 --now-epoch 1798588800 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records REMEDIATION_WORKER_TIMEOUT for stale REMEDIATING worktree" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_REM_STALE}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["verdict"] == "JUDGE_ESCALATE_HUMAN" and w[0]["subreason"] == "REMEDIATION_WORKER_TIMEOUT", w[0]
+assert w[0]["remediation_exhausted"] is True, w[0]
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_REM_STALE}" >/dev/null 2>&1 || rm -rf "${WT_HARD_REM_STALE}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+printf 'clean\n' >"${S16_CR_MODE_FILE}"
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_REM}" >/dev/null 2>&1 || rm -rf "${WT_HARD_REM}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (16) GitNexus CLI fallback when .gitnexus/run.cjs is absent on an indexed repo
+S16_GN_BIN="${TEST_DIR}/s16-gn-bin"
+mkdir -p "${S16_GN_BIN}"
+S16_GN_LOG="${TEST_DIR}/s16-gn-calls.log"
+cat >"${S16_GN_BIN}/gitnexus" <<MOCK
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${S16_GN_LOG}"
+if [[ "\${1:-}" == "status" ]]; then
+	echo "Repository: ${S16_HARD_CLONE}"
+	echo "Indexed: 12/22/2026, 12:00:00 PM"
+	echo "Status: up to date"
+	exit 0
+fi
+if [[ "\${1:-}" == "impact" ]]; then
+	echo '{"risk":"LOW"}'
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S16_GN_BIN}/gitnexus"
+rm -f "${S16_HARD_CLONE}/.gitnexus/run.cjs"
+WT_HARD_GN="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def gn_fallback_fn():\n    return 42\n' >"${WT_HARD_GN}/src/gn_fallback.py"
+git -C "${WT_HARD_GN}" add src/gn_fallback.py
+git -C "${WT_HARD_GN}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add gn_fallback_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_GN}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2026-12-31-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2026-12-31 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_HARD_GN}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2026-12-31-ctrld-sync.md"
+PATH="${S16_GN_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge falls back to gitnexus CLI when .gitnexus/run.cjs is absent" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2026-12-31 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records gitnexus_risk=LOW via gitnexus CLI fallback" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_GN}" "${S16_GN_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["tier1"]["gitnexus_risk"] == "LOW", w[0]
+assert w[0]["tier1"]["gitnexus_degraded"] is False, w[0]
+calls = pathlib.Path(sys.argv[3]).read_text()
+assert "status" in calls and "impact gn_fallback_fn" in calls, calls
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_GN}" >/dev/null 2>&1 || rm -rf "${WT_HARD_GN}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (17) Brand-new candidate-only symbols returning "Target '<sym>' not found" (rc=1)
+#      do not falsely mark GitNexus degraded, while missing base symbols still fail closed
+cat >"${S16_GN_BIN}/gitnexus" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "status" ]]; then
+	echo "Repository: ${S16_HARD_CLONE}"
+	echo "Indexed: 12/22/2026, 12:00:00 PM"
+	echo "Status: up to date"
+	exit 0
+fi
+if [[ "\${1:-}" == "impact" ]]; then
+	if [[ "\${2:-}" == "brand_new_helper" ]]; then
+		echo '{"error":"Target '\''brand_new_helper'\'' not found","risk":"UNKNOWN"}'
+		exit 1
+	fi
+	if [[ "\${2:-}" == "helper" ]]; then
+		if [[ "\${S16_GN_FAIL_BASE:-0}" == "1" ]]; then
+			echo '{"error":"Target '\''helper'\'' not found","risk":"UNKNOWN"}'
+			exit 1
+		fi
+		echo '{"risk":"LOW"}'
+		exit 0
+	fi
+	echo '{"risk":"LOW"}'
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S16_GN_BIN}/gitnexus"
+WT_HARD_NEW_SYM="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def brand_new_helper():\n    return 1\n\ndef helper():\n    return brand_new_helper()\n' >"${WT_HARD_NEW_SYM}/src/mod.py"
+git -C "${WT_HARD_NEW_SYM}" add src/mod.py
+git -C "${WT_HARD_NEW_SYM}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "extract brand_new_helper"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_HARD_NEW_SYM}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-01-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-01 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_HARD_NEW_SYM}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-01-ctrld-sync.md"
+PATH="${S16_GN_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge does not mark gitnexus degraded when newly extracted helper is absent from base index" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-01 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records JUDGE_PASS_ROUTINE with gitnexus_degraded=False for brand-new helper" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_NEW_SYM}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["verdict"] == "JUDGE_PASS_ROUTINE", w[0]
+assert w[0]["tier1"]["gitnexus_risk"] == "LOW", w[0]
+assert w[0]["tier1"]["gitnexus_degraded"] is False, w[0]
+PYTEST
+S16_GN_FAIL_BASE=1 PATH="${S16_GN_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge still escalates GITNEXUS_DEGRADED when existing base symbol is missing from index" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-01 --force-rejudge \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records GITNEXUS_DEGRADED when existing base symbol helper is not found" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_HARD_NEW_SYM}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 2, rows
+assert w[1]["verdict"] == "JUDGE_ESCALATE_HUMAN", w[1]
+assert w[1]["subreason"] == "GITNEXUS_DEGRADED", w[1]
+assert w[1]["tier1"]["gitnexus_degraded"] is True, w[1]
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_NEW_SYM}" >/dev/null 2>&1 || rm -rf "${WT_HARD_NEW_SYM}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
 echo ""
 echo "Summary: PASS=${PASS} FAIL=${FAIL}"
 [[ ${FAIL} -eq 0 ]]
