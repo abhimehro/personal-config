@@ -9,11 +9,21 @@ Include ~/.ssh/config.local
 # Uses 1Password SSH agent for key management
 # SECURITY: Pinning IdentityFile prevents agent key-spray and reduces
 # Touch ID re-prompting in IDE background terminals (Lesson 0i).
+#
+# IdentityFile names the PUBLIC key on purpose: 1Password matches it to the
+# vault key and signs with the agent, so no private key ever touches disk.
+# OpenSSH still tries to load that file as a private key and prints
+# "Permissions 0644 ... are too open" for it. The warning is harmless, but it
+# makes every failed probe look like a permissions problem, so it is silenced
+# below. Real authentication failures still surface.
 Host github.com
     HostName github.com
     User git
     IdentityFile "~/.ssh/GitHub SSH Key.pub"
     IdentitiesOnly yes
+    # Silence only the benign "UNPROTECTED PRIVATE KEY FILE" warning caused by
+    # the .pub IdentityFile above. Errors are still reported.
+    LogLevel ERROR
 
 #  Proton Pass SSH agent: GitHub alias 
 # Use Proton Pass SSH agent for GitHub under alias "github-proton".

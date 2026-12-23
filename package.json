@@ -1,1 +1,8 @@
-{}
+{
+  "dependencies": {
+    "@google/design.md": "^0.5.0",
+    "@orcarouter/cli": "^0.1.0",
+    "@orcarouter/code-review": "^2.1.0",
+    "login": "^0.8.0"
+  }
+}

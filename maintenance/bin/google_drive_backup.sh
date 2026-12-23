@@ -11,27 +11,20 @@ mkdir -p "$LOG_DIR" 2>/dev/null || true
 # Supports --light (daily) and --full (weekly) modes.
 # Light: Backs up critical configs and documents.
 # Full: Backs up everything including media and large files.
-# Automatically pauses light backup on weekends if requested.
-
-# Default Google Drive Root
-GDRIVE_ROOT_DEFAULT="${GDRIVE_ROOT:-$HOME/Library/CloudStorage}"
-# Try to find GoogleDrive mount point
-if [[ -d $GDRIVE_ROOT_DEFAULT ]]; then
-	GDRIVE_MOUNT=$(ls -1d "$GDRIVE_ROOT_DEFAULT/GoogleDrive-"* 2>/dev/null | head -1 || true)
-	if [[ -n $GDRIVE_MOUNT ]]; then
-		GDRIVE_ROOT_DEFAULT="$GDRIVE_MOUNT"
-	fi
-fi
-
-# Fallback destination
-DEST_DEFAULT="${GOOGLE_DRIVE_BACKUP_DEST:-$GDRIVE_ROOT_DEFAULT/My Drive/HomeBackup}"
-
-# Load config
+# Explicit environment overrides config; --dest takes precedence over both.
+env_root="${GDRIVE_ROOT:-}"
+env_dest="${GOOGLE_DRIVE_BACKUP_DEST:-}"
 CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
+if [[ -e $CONFIG_FILE || -L $CONFIG_FILE ]]; then
 	# shellcheck disable=SC1090
-	source "$CONFIG_FILE" 2>/dev/null || true
+	source "$CONFIG_FILE" || {
+		echo "ERROR: Cannot load backup configuration." >&2; exit 1
+	}
 fi
+CLOUD_ROOT="$HOME/Library/CloudStorage"
+drive_root="${env_root:-${GDRIVE_ROOT:-$CLOUD_ROOT}}"
+DEST="${env_dest:-${GOOGLE_DRIVE_BACKUP_DEST:-}}"
+explicit_dest=0
 
 # Determine Excludes File
 if [[ -n ${MAINTENANCE_HOME-} ]]; then
@@ -54,18 +47,16 @@ Options:
   --run         Perform actual backup.
   --dry-run     (Default) Show what would happen.
   --no-delete   Don't delete files from destination (safer).
-  --dest        Override backup destination.
-  
-Weekend Pause:
-  Light backups are automatically skipped on Saturday and Sunday
-  unless FORCE_RUN=1 is set.
+  --dest        Existing absolute directory; local targets require this flag.
+
+Schedule:
+  Light backups skip Monday unless FORCE_RUN=1 is set.
 EOF
 }
 
 DRY_RUN=1
 DELETE=1
 MODE="light"
-DEST="$DEST_DEFAULT"
 EXCLUDES_FILE="$EXCLUDES_FILE_DEFAULT"
 
 while [[ $# -gt 0 ]]; do
@@ -91,6 +82,10 @@ while [[ $# -gt 0 ]]; do
 		shift
 		;;
 	--dest)
+		[[ -n ${2:-} ]] || {
+			echo "ERROR: --dest requires a path" >&2; exit 2
+		}
+		explicit_dest=1
 		DEST="$2"
 		shift 2
 		;;
@@ -123,17 +118,52 @@ if [[ $MODE == "light" ]]; then
 	# Note: Weekend pause removed per user request (Tue-Sun schedule active)
 fi
 
-if [[ ! -d $DEST ]]; then
-	if [[ $DRY_RUN -eq 0 ]]; then
-		mkdir -p "$DEST" || {
-			echo "ERROR: Destination not found and could not be created: $DEST" >&2
-			echo "Make sure Google Drive is mounted." >&2
-			exit 1
-		}
-	else
-		echo "WARNING: Destination not found: $DEST (Simulating creation)"
+# Never create a missing destination. Reject symlinks, traversal and
+# noncanonical paths even when an explicit local destination was requested.
+physical_dir() {
+	[[ $1 == /* && -d $1 && ! -L $1 && $1 != *$'\n'* ]] &&
+		[[ $(CDPATH='' cd -P -- "$1" && pwd -P) == "$1" ]]
+}
+
+drive_item() {
+	/usr/bin/xattr "$1" 2>/dev/null | /usr/bin/grep -Fx 'com.google.drivefs.item-id#S' >/dev/null
+}
+
+verify_destination() {
+	local -a accounts
+	local my_drive
+	if [[ $explicit_dest == 1 && $DEST != "$CLOUD_ROOT" && $DEST != "$CLOUD_ROOT"/* ]]; then
+		physical_dir "$DEST" || return 1
+		[[ $DEST != / && ! $DEST -ef $HOME ]] || return 1
+		# Reject aliases of CloudStorage on case-insensitive volumes.
+		local ancestor="$DEST"
+		while [[ -n $ancestor ]]; do
+			[[ ! $ancestor -ef $CLOUD_ROOT ]] || return 1
+			ancestor="${ancestor%/*}"
+		done
+		return 0
 	fi
-fi
+	if [[ $explicit_dest == 1 && $DEST == "$CLOUD_ROOT"/* ]]; then
+		local rel_dest="${DEST#"$CLOUD_ROOT"/}"
+		local dest_account="${rel_dest%%/*}"
+		drive_root="$CLOUD_ROOT/$dest_account"
+	elif [[ $drive_root == "$CLOUD_ROOT" ]]; then
+		accounts=("$CLOUD_ROOT"/GoogleDrive-*)
+		[[ ${#accounts[@]} == 1 ]] || return 1
+		drive_root="${accounts[0]}"
+	fi
+	[[ ${drive_root%/*} == "$CLOUD_ROOT" && ${drive_root##*/} == GoogleDrive-?* ]] || return 1
+	my_drive="$drive_root/My Drive"
+	DEST="${DEST:-$my_drive/HomeBackup}"
+	[[ $DEST == "$my_drive"/* ]] || return 1
+	physical_dir "$drive_root" && physical_dir "$my_drive" && physical_dir "$DEST" &&
+		drive_item "$my_drive" && drive_item "$DEST"
+}
+
+verify_destination || {
+	echo "ERROR: Cannot verify backup destination; no transfer attempted." >&2
+	exit 1
+}
 
 # rsync setup
 # -E is omitted for the Google Drive destination only. /usr/bin/rsync on macOS is
@@ -156,7 +186,6 @@ RSYNC=(/usr/bin/rsync -a --ignore-errors --partial --human-readable --stats)
 preserve_xattrs="${BACKUP_PRESERVE_XATTRS:-auto}"
 # Resolve the cloud root once so the comparison is against a real absolute path
 # rather than a literal "$HOME/..." string that would never match.
-CLOUD_ROOT="$HOME/Library/CloudStorage"
 case "$preserve_xattrs" in
 auto)
 	case "$DEST" in
@@ -278,7 +307,10 @@ run_rsync_relative() {
 		return 0
 	fi
 
-	# Run rsync
+	# The provider may have changed between the core and dotfiles legs.
+	verify_destination || {
+		echo "ERROR: Backup destination changed." >&2; return 1
+	}
 	set +e
 	"${RSYNC[@]}" --relative "${existing[@]}" "$DEST/"
 	local rc=$?

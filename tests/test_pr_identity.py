@@ -243,6 +243,65 @@ class TestTokenAuthoredIdentity(unittest.TestCase):
             method="token_authored_signals",
         )
 
+    def test_live_config_classifies_automation_prefixes(self) -> None:
+        cases = [
+            (
+                "eng-lead/qa-commands-ci-alignment",
+                "chore(ci): align repository automation QA with CI workflows",
+                "",
+                ["branch", "title"],
+            ),
+            (
+                "proactive/ctrld-sync-palette-20261214",
+                "palette: gate ANSI colors on USE_COLORS",
+                "Proactive sweep candidate",
+                ["branch", "title", "body"],
+            ),
+            (
+                "nightly-audit/noise-comments-1215",
+                "chore: nightly audit - trim narrating comments",
+                "Nightly audit cleanup",
+                ["branch", "title", "body"],
+            ),
+            (
+                "stage2/ctrld-1407-gh-get-helpers",
+                "refactor(gh_client): decompose _gh_get",
+                "Stage 2 recovery of #1407 (Stage 1 work item s2-20261210)",
+                ["branch", "body"],
+            ),
+            (
+                "salvage/ctrld-1407-retry",
+                "salvage: restore cache warming",
+                "",
+                ["branch", "title"],
+            ),
+        ]
+        for head_ref, title, body, expected_signals in cases:
+            with self.subTest(head_ref=head_ref):
+                self._classify_with_live_config(
+                    {
+                        "author": {"login": "abhimehro", "is_bot": False},
+                        "headRefName": head_ref,
+                        "title": title,
+                        "body": body,
+                    },
+                    author_type="BOT",
+                    method="token_authored_signals",
+                    signals_contains=expected_signals,
+                )
+
+    def test_live_config_keeps_single_signal_human_prs_human(self) -> None:
+        self._classify_with_live_config(
+            {
+                "author": {"login": "abhimehro", "is_bot": False},
+                "headRefName": "feat/manual-qa",
+                "title": "chore(qa): hand-written refactor",
+                "body": "Manual edit.",
+            },
+            author_type="HUMAN",
+            method="human_default",
+        )
+
     def test_missing_login_is_unknown(self):
         self._classify_with_sample_policy(
             {"title": "mystery"},
