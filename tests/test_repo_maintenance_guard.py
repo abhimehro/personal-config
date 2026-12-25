@@ -805,6 +805,99 @@ class GuardTest(unittest.TestCase):
                 g.run([str(g.cli), "analyze", "--index-only"], timeout=5)
                 self.assertEqual(popen_mock.call_args.kwargs["pass_fds"], (g.lock.fileno(),))
                 self.assertNotEqual(popen_mock.call_args.kwargs["stdout"], subprocess.PIPE)
+                g.run(["git", "merge", "--ff-only", TIP], timeout=5, allow_cancel=False, file_output=True)
+                self.assertEqual(popen_mock.call_args.kwargs["pass_fds"], (g.lock.fileno(),))
+                self.assertNotEqual(popen_mock.call_args.kwargs["stdout"], subprocess.PIPE)
+
+    def test_uninterruptible_child_keeps_lock_and_marker_on_startup_signal(self):
+        lock_file = self.home / ".local/state/repo-maintenance/writer.lock"
+        release = self.home / "release-merge"
+        waiter_code = (
+            "import pathlib, time; "
+            f"r = pathlib.Path({str(release)!r}); "
+            "deadline = time.monotonic() + 5\n"
+            "while not r.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.02)\n"
+        )
+        real_popen = guard.subprocess.Popen
+        spawned = []
+
+        def popen_then_sigterm(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            spawned.append(proc)
+            guard.interrupted(signal.SIGTERM, None)
+            return proc
+
+        g = guard.Guard(self.home)
+        g.log = self.events.append
+        g.monitor = Mock()
+        g.last_check = time.monotonic()
+        try:
+            with g.locked(), patch.object(guard, "stop_group") as stop_mock, \
+                    patch.object(guard.subprocess, "Popen", side_effect=popen_then_sigterm):
+                with self.assertRaisesRegex(guard.Hold, "interrupted"):
+                    g.run([sys.executable, "-IB", "-c", waiter_code], timeout=5, allow_cancel=False, file_output=True)
+                stop_mock.assert_not_called()
+            self.assertEqual(len(spawned), 1)
+            child = spawned[0]
+            self.assertIsNone(child.poll())
+            self.assertEqual(lock_file.read_text().strip(), str(child.pid))
+            # Even after parent releases its flock handle, child inherits the fd so
+            # another guard invocation fails closed with Hold("busy...").
+            with self.assertRaisesRegex(guard.Hold, "busy"), guard.Guard(self.home).locked():
+                pass
+            release.write_text("go")
+            self.assertEqual(child.wait(timeout=5), 0)
+            self.assertTrue(guard.wait_group_gone(child, time.monotonic() + 1))
+            with guard.Guard(self.home).locked():
+                pass
+            self.assertEqual(lock_file.read_text().strip(), "")
+        finally:
+            for proc in spawned:
+                if proc.poll() is None:
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        with contextlib.suppress(ProcessLookupError, PermissionError):
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        proc.wait(timeout=2)
+                else:
+                    proc.wait(timeout=2)
+            lock_file.write_text("")
+
+        # Cancellable child still receives stop_group and clears writer.lock on startup signal.
+        release2 = self.home / "release-cancel"
+        waiter_code2 = waiter_code.replace(str(release), str(release2))
+        spawned2 = []
+
+        def popen_then_sigterm2(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            spawned2.append(proc)
+            guard.interrupted(signal.SIGTERM, None)
+            return proc
+
+        g2 = guard.Guard(self.home)
+        g2.log = self.events.append
+        g2.monitor = Mock()
+        g2.last_check = time.monotonic()
+        try:
+            with g2.locked(), patch.object(guard.subprocess, "Popen", side_effect=popen_then_sigterm2), \
+                    self.assertRaisesRegex(guard.Hold, "interrupted"):
+                g2.run([sys.executable, "-IB", "-c", waiter_code2], timeout=5, allow_cancel=True)
+            self.assertEqual(len(spawned2), 1)
+            self.assertTrue(guard.wait_group_gone(spawned2[0], time.monotonic() + 2))
+            self.assertEqual(lock_file.read_text().strip(), "")
+        finally:
+            for proc in spawned2:
+                if proc.poll() is None:
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    proc.wait(timeout=2)
+                else:
+                    proc.wait(timeout=2)
+            lock_file.write_text("")
 
     def test_resource_guard_fails_closed(self):
         g = guard.Guard(self.home)

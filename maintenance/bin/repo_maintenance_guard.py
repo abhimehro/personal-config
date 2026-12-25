@@ -694,6 +694,7 @@ class Guard:
         end = start + timeout
         env = self.env.copy()
         is_analyze = args[:2] == [str(self.cli), "analyze"]
+        keep_lock = is_analyze or not allow_cancel
         use_files = file_output or is_analyze
         if is_analyze:
             # The small reader pool is not a suitable cap for a graph writer.
@@ -709,18 +710,21 @@ class Guard:
             else:
                 stdout_arg = subprocess.PIPE
                 stderr_arg = subprocess.STDOUT if merged else subprocess.PIPE
+            proc = None
             try:
-                proc = subprocess.Popen(
-                    args, cwd=cwd or self.home, env=env, stdin=subprocess.DEVNULL,
-                    stdout=stdout_arg, stderr=stderr_arg,
-                    start_new_session=True, pass_fds=(self.lock.fileno(),) if is_analyze else (),
-                )
-            except OSError as exc:
-                raise Failure("required executable or working directory unavailable") from exc
-            try:
-                self.lock.truncate(0)
-                self.lock.write(str(proc.pid))
-                self.lock.flush()
+                with _defer_interrupts():
+                    try:
+                        proc = subprocess.Popen(
+                            args, cwd=cwd or self.home, env=env, stdin=subprocess.DEVNULL,
+                            stdout=stdout_arg, stderr=stderr_arg,
+                            start_new_session=True,
+                            pass_fds=(self.lock.fileno(),) if keep_lock else (),
+                        )
+                    except OSError as exc:
+                        raise Failure("required executable or working directory unavailable") from exc
+                    self.lock.truncate(0)
+                    self.lock.write(str(proc.pid))
+                    self.lock.flush()
                 handles = (out_file, err_file) if use_files else None
                 out, err = self.capture(proc, end, file_handles=handles)
             except BatchTimeout:
@@ -729,6 +733,8 @@ class Guard:
                 self.log(f"ALERT: batch timeout (6h) reached; leaving child group {proc.pid} running")
                 raise
             except Hold as exc:
+                if proc is None:
+                    raise
                 if not allow_cancel:
                     self.log(f"ALERT: {exc}; leaving uninterruptible child group {proc.pid} running")
                     raise
@@ -737,6 +743,8 @@ class Guard:
                 self.lock.flush()
                 raise
             except BaseException:
+                if proc is None:
+                    raise
                 if not allow_cancel:
                     self.log(f"ALERT: interrupted; leaving uninterruptible child group {proc.pid} running")
                     raise
@@ -745,10 +753,11 @@ class Guard:
                 self.lock.flush()
                 raise
             finally:
-                if proc.stdout:
-                    proc.stdout.close()
-                if proc.stderr:
-                    proc.stderr.close()
+                if proc is not None:
+                    if proc.stdout:
+                        proc.stdout.close()
+                    if proc.stderr:
+                        proc.stderr.close()
         if not group_alive(proc.pid):
             self.lock.truncate(0)
             self.lock.flush()
@@ -1214,8 +1223,30 @@ class Guard:
             self.log("end wrapper_exit=0")
 
 
-def interrupted(_signum, _frame):
+_DEFER_SIGNALS = False
+_PENDING_SIGNAL = None
+
+
+def interrupted(signum, _frame):
+    global _PENDING_SIGNAL
+    if _DEFER_SIGNALS:
+        _PENDING_SIGNAL = signum
+        return
     raise Hold("interrupted")
+
+
+@contextlib.contextmanager
+def _defer_interrupts():
+    global _DEFER_SIGNALS, _PENDING_SIGNAL
+    prev = _DEFER_SIGNALS
+    _DEFER_SIGNALS = True
+    try:
+        yield
+    finally:
+        _DEFER_SIGNALS = prev
+        if not prev and _PENDING_SIGNAL is not None:
+            _PENDING_SIGNAL = None
+            raise Hold("interrupted")
 
 
 def main():
