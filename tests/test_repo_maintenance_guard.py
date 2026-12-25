@@ -450,6 +450,49 @@ class GuardTest(unittest.TestCase):
         meta["capabilities"]["fts"]["status"] = "unavailable"
         self.assertFalse(self.g.usable(self.repo, "main", HEAD, meta, False))
 
+    def test_graph_write_collapsed_and_incremental_in_progress_force_rebuild(self):
+        self.metadata(self.repo)
+        base_meta = self.g.metadata(self.repo)
+        # Clean metadata without either marker (or explicit None/False) is usable.
+        for clean_extra in ({}, {"graphWriteCollapsed": False, "incrementalInProgress": None}):
+            with self.subTest(clean_extra=clean_extra):
+                self.calls.clear()
+                self.assertTrue(self.g.usable(self.repo, "main", HEAD, {**base_meta, **clean_extra}, False))
+        # Any truthy graphWriteCollapsed or incrementalInProgress rejects CURRENT
+        # before querying cypher and forces index() to invoke analyze for repair.
+        for marker in (
+            {"graphWriteCollapsed": True},
+            {"graphWriteCollapsed": {"expected": 500, "persisted": 10}},
+            {"incrementalInProgress": True},
+            {"incrementalInProgress": {"attemptId": "a1", "phase": "fts"}},
+        ):
+            with self.subTest(marker=marker):
+                self.metadata(self.repo)
+                meta = {**self.g.metadata(self.repo), **marker}
+                (self.repo / ".gitnexus/meta.json").write_text(json.dumps(meta))
+                self.calls.clear()
+                self.assertFalse(self.g.usable(self.repo, "main", HEAD, meta, False))
+                self.assertFalse(any("cypher" in c for c in self.calls))
+                # If analyze leaves the marker in place, index() invokes analyze AND refuses success.
+                with self.assertRaisesRegex(guard.Failure, "index or coverage not verified"):
+                    self.g.index(self.repo)
+                self.assertTrue(any("analyze" in c for c in self.calls))
+                # If analyze clears the marker, index() succeeds.
+                self.calls.clear()
+
+                def repair_run(args, **kw):
+                    out = self.fake(args, **kw)
+                    if "analyze" in args:
+                        self.metadata(self.repo)
+                    return out
+
+                self.g.run = repair_run
+                try:
+                    self.g.index(self.repo)
+                finally:
+                    self.g.run = self.fake
+                self.assertTrue(any("analyze" in c for c in self.calls))
+
     def test_skipped_worktree_and_assume_unchanged_files_block_updates(self):
         for flag in ("S", "h"):
             def hidden(args, *, flag=flag, **kw):

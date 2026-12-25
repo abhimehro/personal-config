@@ -972,6 +972,8 @@ class Guard:
         if (meta.get("lastCommit") != head or meta.get("branch") != branch
                 or meta.get("runnerIdentity", {}).get("cliVersion") != RC
                 or meta.get("indexCoverage", {}).get("dirtyPaths") != []
+                or meta.get("graphWriteCollapsed")
+                or meta.get("incrementalInProgress")
                 or caps.get("graph", {}).get("status") != "available"
                 or caps.get("fts", {}).get("status") != "available"
                 or not stats.get("files") or not stats.get("nodes")
