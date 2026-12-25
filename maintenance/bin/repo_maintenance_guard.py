@@ -51,7 +51,7 @@ WRAPPER_BINS = {"env", "nice", "nohup", "timeout", "time", "exec", "npx"}
 NODE_BINS = {"node", "bun", "deno"}
 CLEANER_BINS = {"mo", "mole", "cleanmymac", "cmm", "CleanMyMac_5_CLI"}
 INFO_FLAGS = {"-h", "--help", "-V", "--version"}
-ENV_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
+ENV_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"}
 TIMEOUT_VALUE_FLAGS = {"-s", "--signal", "-k", "--kill-after"}
 EXEC_VALUE_FLAGS = {"-a"}
 TIME_VALUE_FLAGS = {"-f", "-o"}
@@ -154,6 +154,16 @@ def _extract_env_split_arg(tokens, idx):
     return False, None, idx
 
 
+def _env_short_takes_next(tok):
+    """Return True if a short-option bundle ends with a value-taking env flag."""
+    if not tok.startswith("-") or tok.startswith("--") or len(tok) <= 1:
+        return False
+    for pos, ch in enumerate(tok[1:], start=1):
+        if ch in {"u", "P", "C"}:
+            return pos == len(tok) - 1
+    return False
+
+
 def competitor_category(command):
     """Match direct competing executable + subcommand, never raw argv text."""
     try:
@@ -188,7 +198,7 @@ def competitor_category(command):
                         tokens = tokens[:idx] + expanded + tokens[next_idx:]
                         expansions += 1
                         continue
-                    if tok in ENV_VALUE_FLAGS and idx + 1 < len(tokens):
+                    if (tok in ENV_VALUE_FLAGS or _env_short_takes_next(tok)) and idx + 1 < len(tokens):
                         idx += 2
                         continue
                     if tok.startswith("-") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tok):
