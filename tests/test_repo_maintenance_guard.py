@@ -615,6 +615,68 @@ class GuardTest(unittest.TestCase):
             with self.assertRaises(guard.Failure):
                 self.g.index(self.repo)
 
+    def test_graph_probe_supports_spaces_unicode_and_safe_cypher_escaping(self):
+        # 1. Spaces and Unicode path accepted with safe Cypher literal encoding.
+        unicode_rel = "My Sources/café.py"
+        unicode_file = self.repo / unicode_rel
+        unicode_file.parent.mkdir(parents=True, exist_ok=True)
+        unicode_file.write_text("x = 1\n")
+        self.metadata(self.repo)
+        meta_u = {**self.g.metadata(self.repo), "fileHashes": {unicode_rel: "h"}}
+
+        def cypher_echo(args, **kw):
+            if "cypher" in args:
+                self.calls.append(args)
+                return json.dumps({
+                    "row_count": 1,
+                    "markdown": f"| f.filePath |\n| --- |\n| {current_rel} |",
+                    "staleness": {"measuredAgainst": "HEAD", "status": "current", "branch": "main", "lastCommit": HEAD},
+                })
+            return self.fake(args, **kw)
+
+        current_rel = unicode_rel
+        self.g.run = cypher_echo
+        self.calls.clear()
+        self.assertTrue(self.g.usable(self.repo, "main", HEAD, meta_u, False))
+        self.assertIn("WHERE f.filePath = 'My Sources/café.py'", self.calls[0][2])
+
+        # 2. Single quote and backslash are escaped (backslash first, then single quote).
+        quoted_rel = "My Sources/o'hare\\v1.py"
+        quoted_file = self.repo / quoted_rel
+        quoted_file.write_text("x = 2\n")
+        meta_q = {**meta_u, "fileHashes": {quoted_rel: "h"}}
+        current_rel = quoted_rel
+        self.calls.clear()
+        self.assertTrue(self.g.usable(self.repo, "main", HEAD, meta_q, False))
+        self.assertIn("WHERE f.filePath = 'My Sources/o\\'hare\\\\v1.py'", self.calls[0][2])
+
+        # 3. Pipe character matches GitNexus's escaped markdown table cell (\|).
+        pipe_rel = "My Sources/a|b.py"
+        pipe_file = self.repo / pipe_rel
+        pipe_file.write_text("x = 3\n")
+        meta_p = {**meta_u, "fileHashes": {pipe_rel: "h"}}
+        current_rel = "My Sources/a\\|b.py"
+        self.calls.clear()
+        self.assertTrue(self.g.usable(self.repo, "main", HEAD, meta_p, False))
+        self.assertIn("WHERE f.filePath = 'My Sources/a|b.py'", self.calls[0][2])
+
+        # 4. Unsafe/traversal/control-char paths and out-of-repo symlinks are rejected.
+        outside = self.home / "outside.py"
+        outside.write_text("secret = 1\n")
+        link = self.repo / "escape_link.py"
+        link.symlink_to(outside)
+        unsafe_hashes = {
+            "/etc/passwd": "h",
+            "../outside.py": "h",
+            "a//b.py": "h",
+            "bad\nname.py": "h",
+            "bad\x00name.py": "h",
+            "escape_link.py": "h",
+        }
+        meta_bad = {**meta_u, "fileHashes": unsafe_hashes}
+        with self.assertRaisesRegex(guard.Failure, "no verifiable local file"):
+            self.g.usable(self.repo, "main", HEAD, meta_bad, False)
+
     def test_named_mirror_never_falls_back_to_main_checkout(self):
         repo = self.mirror()
         with self.assertRaises(guard.Failure):

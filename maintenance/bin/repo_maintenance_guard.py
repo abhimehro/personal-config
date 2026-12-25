@@ -520,6 +520,27 @@ def read_json(path):
         raise Failure("unreadable JSON file") from exc
 
 
+def _safe_probe_path(repo, name):
+    """Return True if name is a safe, regular relative file path inside repo."""
+    if not isinstance(name, str) or not name or name.startswith("/") or name.endswith("/"):
+        return False
+    if any(ord(ch) < 32 or ch in "\x7f\u0085\u2028\u2029" for ch in name):
+        return False
+    parts = name.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return False
+    candidate = repo / name
+    try:
+        return candidate.is_file() and candidate.resolve().is_relative_to(repo)
+    except OSError:
+        return False
+
+
+def _cypher_string_literal(value):
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'"
+
+
 class Guard:
     def __init__(self, home):
         self.home = home.resolve()
@@ -990,22 +1011,24 @@ class Guard:
                     or caps.get("vectorSearch", {}).get("status") not in {"vector-index", "exact-scan"}))):
             return False
         # Challenge the graph with a real, local path, not just a row count.
-        # Restrict characters before building the literal for this read-only query.
-        path = next((name for name in meta.get("fileHashes", {})
-                     if re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", name)
-                     and ".." not in name.split("/") and (repo / name).is_file()
-                     and (repo / name).resolve().is_relative_to(repo)), None)
+        # Validate containment and escape the Cypher literal safely.
+        file_hashes = meta.get("fileHashes")
+        path = next((name for name in (file_hashes if isinstance(file_hashes, dict) else ())
+                     if _safe_probe_path(repo, name)), None)
         if not path:
             raise Failure("no verifiable local file in index receipt")
-        query = f"MATCH (f:File) WHERE f.filePath = '{path}' RETURN f.filePath LIMIT 1"
+        literal = _cypher_string_literal(path)
+        query = f"MATCH (f:File) WHERE f.filePath = {literal} RETURN f.filePath LIMIT 1"
         result = self.run([str(self.cli), "cypher", query, "--repo", "."], cwd=repo, timeout=25)
         try:
             data = json.loads(result)
         except ValueError as exc:
             raise Failure("invalid graph query response") from exc
         stale = data.get("staleness", {})
+        markdown = data.get("markdown", "")
+        path_matched = path in markdown or path.replace("|", "\\|") in markdown
         return (not data.get("error") and not data.get("partial") and not data.get("truncated")
-                and data.get("row_count") == 1 and path in data.get("markdown", "")
+                and data.get("row_count") == 1 and path_matched
                 and stale.get("measuredAgainst") == "HEAD"
                 and stale.get("status") == "current" and stale.get("branch") == branch
                 and stale.get("lastCommit") == head)
