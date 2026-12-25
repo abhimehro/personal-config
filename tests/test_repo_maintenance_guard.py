@@ -1,8 +1,10 @@
 """Guard regression tests. No network, personal checkout, or real analyzer."""
 
+import contextlib
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,18 @@ guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 HEAD = "a" * 40
 TIP = "b" * 40
+
+
+def _is_case_insensitive_fs(root):
+    probe_dir = Path(tempfile.mkdtemp(prefix="case-probe-", dir=root))
+    lower = probe_dir / "probe.tmp"
+    upper = probe_dir / "PROBE.TMP"
+    try:
+        lower.write_text("probe\n")
+        return upper.exists() and os.path.samefile(lower, upper)
+    finally:
+        lower.unlink(missing_ok=True)
+        probe_dir.rmdir()
 
 
 class GuardTest(unittest.TestCase):
@@ -238,16 +252,20 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(git_out("-C", str(m1), "rev-parse", "HEAD"), c1)
         self.assertEqual((m1 / "a.ign").read_text(), "keep\n")
 
-        # 2. APFS case-insensitive ignored collision (Local.env vs local.env)
-        def case_setup(w, m):
-            (w / "local.env").write_text("tracked\n")
-            git_call("-C", str(w), "add", "-f", "local.env")
-            (m / "Local.env").write_text("keep_upper\n")
-        m2, c1, _ = make_bare_and_mirror("case", ign_setup=case_setup)
-        with self.assertRaises(guard.Failure):
-            run_real_update(m2)
-        self.assertEqual(git_out("-C", str(m2), "rev-parse", "HEAD"), c1)
-        self.assertEqual((m2 / "Local.env").read_text(), "keep_upper\n")
+        # 2. Case-insensitive ignored collision (Local.env vs local.env)
+        with self.subTest("case_insensitive_ignored_collision"):
+            if not _is_case_insensitive_fs(self.home):
+                self.skipTest("fixture filesystem is case-sensitive")
+
+            def case_setup(w, m):
+                (w / "local.env").write_text("tracked\n")
+                git_call("-C", str(w), "add", "-f", "local.env")
+                (m / "Local.env").write_text("keep_upper\n")
+            m2, c1, _ = make_bare_and_mirror("case", ign_setup=case_setup)
+            with self.assertRaises(guard.Failure):
+                run_real_update(m2)
+            self.assertEqual(git_out("-C", str(m2), "rev-parse", "HEAD"), c1)
+            self.assertEqual((m2 / "Local.env").read_text(), "keep_upper\n")
 
         # 3. D/F collision: ignored foo/secret.txt vs tracked file foo
         def df1_setup(w, m):
@@ -316,6 +334,44 @@ class GuardTest(unittest.TestCase):
             g6.update(m5, "main")
         self.assertEqual(git_out("-C", str(m5), "rev-parse", "main"), c1)
         self.assertEqual(git_out("-C", str(m5), "rev-parse", "feature"), c2)
+
+    def test_case_collision_subcase_skips_on_case_sensitive_fs(self):
+        # Probe runs cleanly on the real fixture filesystem and cleans up after itself.
+        self.assertIsInstance(_is_case_insensitive_fs(self.home), bool)
+        self.assertEqual(list(self.home.glob("case-probe-*")), [])
+
+        # Probe returns False when uppercase sibling does not exist (case-sensitive FS).
+        orig_exists = Path.exists
+
+        def fake_exists(path_obj, *args, **kwargs):
+            if path_obj.name == "PROBE.TMP":
+                return False
+            return orig_exists(path_obj, *args, **kwargs)
+
+        with patch.object(Path, "exists", new=fake_exists):
+            self.assertFalse(_is_case_insensitive_fs(self.home))
+        self.assertEqual(list(self.home.glob("case-probe-*")), [])
+
+        # Exercise the subcase #2 skip path end-to-end; subcases 1, 3, 4, 5, 6 still run.
+        orig_update = guard.Guard.update
+        updated_mirrors = []
+
+        def spy_update(guard_self, repo, *args, **kwargs):
+            updated_mirrors.append(repo.name)
+            return orig_update(guard_self, repo, *args, **kwargs)
+
+        with patch.dict(globals(), {"_is_case_insensitive_fs": lambda _root: False}), \
+                patch.object(guard.Guard, "update", new=spy_update):
+            case_test = GuardTest("test_real_git_merge_ignored_collisions_and_branch_switch")
+            result = unittest.TestResult()
+            case_test.run(result)
+        self.assertTrue(result.wasSuccessful(), f"errors={result.errors} failures={result.failures}")
+        self.assertEqual(len(result.skipped), 1)
+        self.assertIn("case-sensitive", result.skipped[0][1])
+        self.assertEqual(
+            updated_mirrors,
+            ["mirror-exact", "mirror-df1", "mirror-df2", "mirror-switch", "mirror-switch"],
+        )
 
     def test_repair_stranded_gitnexusrc_safety_checks(self):
         mirror = self.mirror()
@@ -582,31 +638,67 @@ class GuardTest(unittest.TestCase):
         # Mid-flight deadline expiration leaves proc.pid in writer.lock, skips stop_group,
         # and uses unlinked temp files so a writing child does NOT die from SIGPIPE.
         marker = self.home / "child-survived"
+        release = self.home / "release-child"
         writer_code = (
             "import pathlib, time; "
-            f"p = pathlib.Path({str(marker)!r}); "
-            "print('line1', flush=True); time.sleep(0.25); "
-            "print('line2', flush=True); p.write_text('ok')"
+            f"m = pathlib.Path({str(marker)!r}); "
+            f"r = pathlib.Path({str(release)!r}); "
+            "print('line1', flush=True); "
+            "deadline = time.monotonic() + 5\n"
+            "while not r.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.02)\n"
+            "print('line2', flush=True); m.write_text('ok')"
         )
         g2 = guard.Guard(self.home)
         g2.log = self.events.append
         g2.deadline = time.monotonic() + 10
         g2.last_check = time.monotonic() - 5
         proc_pid_seen = []
+
         def expire_monitor(group=0):
             if group:
                 proc_pid_seen.append(group)
                 raise guard.BatchTimeout("batch timeout (6h) reached")
+
         g2.monitor = expire_monitor
-        with g2.locked(), patch.object(guard, "stop_group") as stop_mock:
-            with self.assertRaises(guard.BatchTimeout):
-                g2.run([sys.executable, "-IB", "-c", writer_code], timeout=5, file_output=True)
-            stop_mock.assert_not_called()
-        self.assertTrue(proc_pid_seen)
-        self.assertEqual(lock_file.read_text().strip(), str(proc_pid_seen[0]))
-        self.assertTrue(guard.wait_group_gone(type("P", (), {"pid": proc_pid_seen[0]})(), time.monotonic() + 3))
-        self.assertTrue(marker.is_file(), "child died before finishing writes (SIGPIPE?)")
-        lock_file.write_text("")
+        real_popen = guard.subprocess.Popen
+        spawned = []
+
+        def capture_popen(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            spawned.append(proc)
+            return proc
+
+        try:
+            with g2.locked(), patch.object(guard, "stop_group") as stop_mock, \
+                    patch.object(guard.subprocess, "Popen", side_effect=capture_popen):
+                with self.assertRaises(guard.BatchTimeout):
+                    g2.run([sys.executable, "-IB", "-c", writer_code], timeout=5, file_output=True)
+                stop_mock.assert_not_called()
+            self.assertEqual(len(spawned), 1)
+            child = spawned[0]
+            self.assertEqual(proc_pid_seen, [child.pid])
+            self.assertIsNone(child.poll())
+            self.assertTrue(guard.group_alive(child.pid))
+            self.assertEqual(lock_file.read_text().strip(), str(child.pid))
+            release.write_text("go")
+            self.assertEqual(child.wait(timeout=5), 0)
+            self.assertTrue(guard.wait_group_gone(child, time.monotonic() + 1))
+            self.assertTrue(marker.is_file(), "child died before finishing writes (SIGPIPE?)")
+        finally:
+            for proc in spawned:
+                if proc.poll() is None:
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        with contextlib.suppress(ProcessLookupError, PermissionError):
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        proc.wait(timeout=2)
+                else:
+                    proc.wait(timeout=2)
+            lock_file.write_text("")
 
         # When guard.deadline expires at or before command end inside capture(),
         # BatchTimeout must take precedence over Hold("command deadline reached")
