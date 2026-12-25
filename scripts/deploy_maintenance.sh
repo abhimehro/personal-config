@@ -84,17 +84,37 @@ for rel in "${FILES[@]}"; do
 	src_file="$SRC/$rel"
 	dest_file="$DEST/$rel"
 
+	want_exec=0
+	[[ $rel == *.sh || $rel == *.py ]] && want_exec=1
+	content_match=0
+	mode_match=0
 	if [[ -f $dest_file ]] && cmp -s "$src_file" "$dest_file"; then
+		content_match=1
+	fi
+	if [[ -f $dest_file ]]; then
+		if [[ $want_exec -eq 1 && -x $dest_file ]] || [[ $want_exec -eq 0 && ! -x $dest_file ]]; then
+			mode_match=1
+		fi
+	fi
+	if [[ $content_match -eq 1 && $mode_match -eq 1 ]]; then
 		continue
 	fi
 
 	drift=$((drift + 1))
 	if [[ $MODE == check ]]; then
-		warn "drift: $rel"
+		if [[ $content_match -eq 1 ]]; then
+			warn "drift (mode): $rel"
+		else
+			warn "drift: $rel"
+		fi
 		continue
 	fi
 	if [[ $MODE == dry-run ]]; then
-		log "would update: $rel"
+		if [[ $content_match -eq 1 ]]; then
+			log "would update (mode): $rel"
+		else
+			log "would update: $rel"
+		fi
 		continue
 	fi
 

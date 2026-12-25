@@ -529,9 +529,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.full.plist" <<E
 </plist>
 EOF
 
-# GitNexus Auto Sync (Daily at 12:30 PM; wrapper skips delayed wake launches.
-# The 2:00 PM and 4:00 PM slots are same-day retries that only run when the
-# wrapper's per-day ledger shows no completed cycle yet.)
+# GitNexus Auto Sync (Daily at 12:30 PM; retries at 2:00 PM and 4:00 PM.
+# Guard enforces 12:30-12:34, 14:00-14:04, and 16:00-16:04 local start windows
+# and skips when the per-day ledger shows a completed cycle today.)
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -686,8 +686,8 @@ echo "  • Google Drive Backup (Light): Daily at 3:15 AM (Tue-Sun)"
 echo "  • Google Drive Backup (Full): Monday at 4:00 AM"
 echo "  • Weekly Maintenance: Mondays at 9:00 AM"
 echo "  • Monthly Maintenance: 1st of month at 6:00 AM"
-echo "  • GitNexus Auto Sync: Daily at 12:30 PM (background, one cycle, wake-time guarded)"
-echo "  • Trunk Guarded Upgrade: Mondays at 11:00 AM (pinact pin enforced)"
+echo "  • GitNexus Auto Sync: Daily at 12:30 PM (retries 2:00 PM, 4:00 PM; 5-min start windows)"
+echo "  • Trunk Upgrade Preview: Mondays at 11:00 AM (preview-only --dry-run)"
 echo ""
 echo "To test a script manually:"
 echo "  bash $INSTALL_DIR/bin/brew_maintenance.sh"

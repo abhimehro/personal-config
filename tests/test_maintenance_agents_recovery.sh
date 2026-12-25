@@ -189,6 +189,31 @@ else
 	fail "deploy_maintenance.sh failed to deploy executable repo_maintenance_guard.py"
 fi
 
+# Mode-only drift: byte-identical repo_maintenance_guard.py stuck at 0644 must be detected & repaired
+chmod 644 "$DEPLOY_DEST/bin/repo_maintenance_guard.py"
+mode_check_rc=0
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_mode_check.out" 2>&1 || mode_check_rc=$?
+if [[ $mode_check_rc -eq 1 ]]; then
+	pass "deploy_maintenance.sh --check detects 0644 mode drift on byte-identical .py"
+else
+	fail "expected exit 1 on 0644 mode drift, got $mode_check_rc"
+fi
+assert_grep "deploy_maintenance.sh --check labels mode drift" "drift \(mode\): bin/repo_maintenance_guard\.py" "$TEST_DIR/deploy_mode_check.out"
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --dry-run >"$TEST_DIR/deploy_mode_dry.out" 2>&1
+assert_grep "deploy_maintenance.sh --dry-run reports mode update" "would update \(mode\): bin/repo_maintenance_guard\.py" "$TEST_DIR/deploy_mode_dry.out"
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" >"$TEST_DIR/deploy_mode_fix.out" 2>&1
+if [[ -x "$DEPLOY_DEST/bin/repo_maintenance_guard.py" ]]; then
+	pass "deploy_maintenance.sh repairs 0644 -> 0755 on byte-identical .py"
+else
+	fail "deploy_maintenance.sh left repo_maintenance_guard.py non-executable"
+fi
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_mode_ok.out" 2>&1
+pass "deploy_maintenance.sh --check passes after mode repair"
+
 ENABLE_COUNT="$(grep -c '^launchctl enable gui/' "$LCTL_CALLS" || true)"
 BOOTSTRAP_COUNT="$(grep -c '^launchctl bootstrap gui/' "$LCTL_CALLS" || true)"
 if [[ $ENABLE_COUNT -eq 11 && $BOOTSTRAP_COUNT -eq 11 ]]; then

@@ -41,19 +41,92 @@ MIRRORS = {
 }
 VECTORS = {"personal-config", "ctrld-sync", "email-security-pipeline", "Seatek_Analysis"}
 # Never log argv, graph results, remote URLs, SSH output or arbitrary tool errors.
+SCHEDULED_WINDOWS = ((12, 30, 12, 34), (14, 0, 14, 4), (16, 0, 16, 4))
 SHELL_BINS = {"sh", "bash", "zsh", "fish", "dash", "ksh"}
 READONLY_BINS = {
     "grep", "rg", "egrep", "fgrep", "ag", "sed", "awk", "cat", "head", "tail",
     "less", "more", "echo", "printf", "ps", "pgrep", "pkill", "man", "which",
 }
-WRAPPER_BINS = {"env", "nice", "nohup", "timeout", "time", "exec"}
+WRAPPER_BINS = {"env", "nice", "nohup", "timeout", "time", "exec", "npx"}
 NODE_BINS = {"node", "bun", "deno"}
 CLEANER_BINS = {"mo", "mole", "cleanmymac", "cmm", "CleanMyMac_5_CLI"}
 INFO_FLAGS = {"-h", "--help", "-V", "--version"}
+ENV_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
+TIMEOUT_VALUE_FLAGS = {"-s", "--signal", "-k", "--kill-after"}
+EXEC_VALUE_FLAGS = {"-a"}
+TIME_VALUE_FLAGS = {"-f", "-o"}
+NPX_VALUE_FLAGS = {"-p", "--package", "-c", "--call", "--node-options", "--cache", "--userconfig"}
+NODE_VALUE_FLAGS = {
+    "-r", "--require", "--import", "--loader", "--experimental-loader",
+    "--max-old-space-size", "-C", "--conditions", "--env-file",
+}
+NODE_EVAL_FLAGS = {"-e", "--eval", "-p", "--print"}
+GITNEXUS_VALUE_FLAGS = {"--repo", "-r"}
+TRUNK_VALUE_FLAGS = {"--config", "-c"}
+PNPM_VALUE_FLAGS = {"--dir", "-C", "--store-dir", "--filter", "-F"}
+SWIFT_VALUE_FLAGS = {"--package-path"}
 BUSY_FILES = (
     "index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
     "rebase-apply", "rebase-merge", "sequencer",
 )
+
+
+def _skip_flags(args, value_flags, *, stop_at_dd=True):
+    """Return positional tokens (and whether info flags appeared before `--`)."""
+    positional = []
+    info_seen = False
+    after_dd = False
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if stop_at_dd and not after_dd and tok == "--":
+            after_dd = True
+            i += 1
+            continue
+        if not after_dd and tok.startswith("-"):
+            if tok in INFO_FLAGS:
+                info_seen = True
+            if tok in value_flags and i + 1 < len(args):
+                i += 2
+                continue
+            i += 1
+            continue
+        positional.append(tok)
+        i += 1
+    return positional, info_seen
+
+
+def _first_script_index(args, value_flags):
+    """Return index of the script token after value-taking node flags."""
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok in NODE_EVAL_FLAGS or any(tok.startswith(f + "=") for f in NODE_EVAL_FLAGS):
+            return None
+        if tok == "--":
+            return i + 1 if i + 1 < len(args) else None
+        if tok in value_flags and i + 1 < len(args):
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return i
+    return None
+
+
+def _match_gitnexus_args(args):
+    positional, info_seen = _skip_flags(args, GITNEXUS_VALUE_FLAGS)
+    if info_seen or not positional:
+        return None
+    sub = positional[0]
+    if sub in {"analyze", "watch"}:
+        return "gitnexus"
+    if sub == "auto-sync" and any(a in {"start", "restart"} for a in positional[1:]):
+        return "gitnexus"
+    if sub == "embeddings" and any(a == "sync" for a in positional[1:]):
+        return "gitnexus"
+    return None
 
 
 def competitor_category(command):
@@ -67,14 +140,112 @@ def competitor_category(command):
         base = Path(tokens[idx]).name
         if base in WRAPPER_BINS:
             idx += 1
-            while idx < len(tokens) and (
-                tokens[idx].startswith("-")
-                or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[idx])
-                or (base == "nice" and tokens[idx].lstrip("+-").isdecimal())
-                or (base == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", tokens[idx]))
-            ):
+            if base == "env":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok in {"-S", "--split-string"} and idx + 1 < len(tokens):
+                        expanded = shlex.split(tokens[idx + 1]) if tokens[idx + 1] else []
+                        tokens = tokens[:idx] + expanded + tokens[idx + 2 :]
+                        break
+                    if tok.startswith(("--split-string=", "-S=")):
+                        rhs = tok.split("=", 1)[1]
+                        expanded = shlex.split(rhs) if rhs else []
+                        tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
+                        break
+                    if tok in ENV_VALUE_FLAGS and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tok):
+                        idx += 1
+                        continue
+                    break
+                continue
+            if base == "nice":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok == "-n" and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-") or tok.lstrip("+-").isdecimal():
+                        idx += 1
+                        continue
+                    break
+                continue
+            if base == "timeout":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok in TIMEOUT_VALUE_FLAGS and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-") or re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", tok):
+                        idx += 1
+                        continue
+                    break
+                continue
+            if base == "exec":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok in EXEC_VALUE_FLAGS and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-"):
+                        idx += 1
+                        continue
+                    break
+                continue
+            if base == "time":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok in TIME_VALUE_FLAGS and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-"):
+                        idx += 1
+                        continue
+                    break
+                continue
+            if base == "npx":
+                while idx < len(tokens):
+                    tok = tokens[idx]
+                    if tok == "--":
+                        idx += 1
+                        break
+                    if tok in NPX_VALUE_FLAGS and idx + 1 < len(tokens):
+                        idx += 2
+                        continue
+                    if tok.startswith("-"):
+                        idx += 1
+                        continue
+                    break
+                continue
+            # nohup
+            while idx < len(tokens) and tokens[idx].startswith("-"):
                 idx += 1
+                if tokens[idx - 1] == "--":
+                    break
             continue
+        if base in {"pnpm", "pnpm.cjs"}:
+            pos, info_seen = _skip_flags(tokens[idx + 1 :], PNPM_VALUE_FLAGS)
+            if not info_seen and pos and pos[0] in {"exec", "dlx"}:
+                sub_idx = tokens.index(pos[0], idx + 1)
+                tokens = tokens[sub_idx + 1 :]
+                idx = 0
+                continue
         break
     if idx >= len(tokens):
         return None
@@ -83,46 +254,48 @@ def competitor_category(command):
     args = argv[1:]
     if exe in SHELL_BINS or exe in READONLY_BINS:
         return None
-    if any(a in INFO_FLAGS for a in args):
-        return None
-    sub = next((a for a in args if not a.startswith("-")), None)
     if exe == "gitnexus":
-        if sub in {"analyze", "watch"}:
-            return "gitnexus"
-        if sub == "auto-sync" and any(a in {"start", "restart"} for a in args[args.index(sub) + 1 :]):
-            return "gitnexus"
-        if sub == "embeddings" and any(a == "sync" for a in args[args.index(sub) + 1 :]):
-            return "gitnexus"
-        return None
+        return _match_gitnexus_args(args)
     if exe in NODE_BINS:
-        script_idx = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+        script_idx = _first_script_index(args, NODE_VALUE_FLAGS)
         if script_idx is None:
             return None
         script = args[script_idx]
-        if re.search(r"/analyze-worker\.[jt]s$", script):
+        if re.search(r"(?:^|/)analyze-worker\.(?:[mc]?[jt]s)$", script):
             return "gitnexus"
         if script.endswith(("gitnexus/dist/cli/index.js", ".gitnexus/run.cjs")):
-            rest = args[script_idx + 1 :]
-            nsub = next((a for a in rest if not a.startswith("-")), None)
-            if nsub in {"analyze", "watch"}:
-                return "gitnexus"
-            if nsub == "auto-sync" and any(a in {"start", "restart"} for a in rest[rest.index(nsub) + 1 :]):
-                return "gitnexus"
-            if nsub == "embeddings" and any(a == "sync" for a in rest[rest.index(nsub) + 1 :]):
-                return "gitnexus"
+            return _match_gitnexus_args(args[script_idx + 1 :])
+        if Path(script).name == "pnpm.cjs":
+            return competitor_category(" ".join(shlex.quote(t) for t in args[script_idx:]))
         return None
-    if exe == "trunk" and sub in {"check", "fmt", "upgrade"}:
-        return "trunk"
+    if exe == "trunk":
+        pos, info_seen = _skip_flags(args, TRUNK_VALUE_FLAGS)
+        if not info_seen and pos and pos[0] in {"check", "fmt", "upgrade"}:
+            return "trunk"
+        return None
     if exe == "xcodebuild":
-        return "build"
-    if exe in {"swift", "cargo"} and sub in {"build", "test"}:
-        return "build"
-    if exe in CLEANER_BINS and sub in {"clean", "purge"}:
-        return "cleaner"
-    if exe in {"pnpm", "pnpm.cjs"} and sub == "store":
-        pos = [a for a in args if not a.startswith("-")]
-        if len(pos) >= 2 and pos[1] == "prune":
+        return None if _skip_flags(args, set())[1] else "build"
+    if exe == "swift":
+        pos, info_seen = _skip_flags(args, SWIFT_VALUE_FLAGS)
+        if not info_seen and pos and pos[0] in {"build", "test"}:
+            return "build"
+        return None
+    if exe == "cargo":
+        cargo_args = [a for a in args if not a.startswith("+")]
+        pos, info_seen = _skip_flags(cargo_args, set())
+        if not info_seen and pos and pos[0] in {"build", "test"}:
+            return "build"
+        return None
+    if exe in CLEANER_BINS:
+        pos, info_seen = _skip_flags(args, set())
+        if not info_seen and pos and pos[0] in {"clean", "purge"}:
             return "cleaner"
+        return None
+    if exe in {"pnpm", "pnpm.cjs"}:
+        pos, info_seen = _skip_flags(args, PNPM_VALUE_FLAGS)
+        if not info_seen and len(pos) >= 2 and pos[0] == "store" and pos[1] == "prune":
+            return "cleaner"
+        return None
     return None
 
 
@@ -204,30 +377,66 @@ def competing(group):
     return None
 
 
+def group_alive(pgid):
+    """Return False only when the process group is confirmed gone (or zombie-only)."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # On macOS, killpg(..., 0) can return EPERM while a group with an
+        # exited/zombie leader is tearing down. Require clean ps evidence.
+        try:
+            res = subprocess.run(
+                ["/bin/ps", "-g", str(pgid), "-o", "stat="],
+                timeout=2, capture_output=True, text=True, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return True
+        if res.returncode == 1 and not res.stderr.strip():
+            return False
+        if res.returncode != 0:
+            return True
+        states = [s.strip() for s in res.stdout.splitlines() if s.strip()]
+        return bool(states) and not all(s.startswith("Z") for s in states)
+    return True
+
+
 def wait_group_gone(proc, deadline):
     while True:
-        try:
-            os.killpg(proc.pid, 0)
-        except ProcessLookupError:
+        if not group_alive(proc.pid):
             return True
-        except PermissionError:
-            # On macOS, killpg(..., 0) can return EPERM while a group with an
-            # exited/zombie leader is tearing down. Confirm via ps before passing.
-            try:
-                out = subprocess.check_output(
-                    ["/bin/ps", "-g", str(proc.pid), "-o", "stat="],
-                    timeout=2, text=True, stderr=subprocess.DEVNULL,
-                )
-            except subprocess.CalledProcessError:
-                return True
-            except (OSError, subprocess.SubprocessError):
-                return False
-            states = [s.strip() for s in out.splitlines() if s.strip()]
-            if not states or all(s.startswith("Z") for s in states):
-                return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.05)
+
+
+def _drain_and_wait(proc, deadline):
+    """Bounded drain/discard loop so cancellation never buffers unbounded stdout/stderr."""
+    open_streams = [s for s in (proc.stdout, proc.stderr) if s is not None and not s.closed]
+    with selectors.DefaultSelector() as streams:
+        for stream in open_streams:
+            with contextlib.suppress(ValueError, OSError):
+                streams.register(stream, selectors.EVENT_READ)
+        while time.monotonic() < deadline:
+            if not streams.get_map() and proc.poll() is not None:
+                return True
+            wait = min(0.2, max(0.01, deadline - time.monotonic()))
+            if not streams.get_map():
+                try:
+                    proc.wait(timeout=wait)
+                    return True
+                except subprocess.TimeoutExpired:
+                    continue
+            for key, _ in streams.select(wait):
+                try:
+                    chunk = os.read(key.fd, 65536)
+                except OSError:
+                    streams.unregister(key.fileobj)
+                    continue
+                if not chunk:
+                    streams.unregister(key.fileobj)
+    return proc.poll() is not None
 
 
 def stop_group(proc):
@@ -242,12 +451,21 @@ def stop_group(proc):
             except subprocess.TimeoutExpired as exc:
                 raise Hold("child group exited but process wait timed out") from exc
             return
-        try:
-            proc.communicate(timeout=max(0.05, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            continue
+        except PermissionError as exc:
+            if not group_alive(proc.pid):
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired as wexc:
+                    raise Hold("child group exited but process wait timed out") from wexc
+                return
+            raise Hold("permission denied signalling child group; inspect before retrying") from exc
+        _drain_and_wait(proc, deadline)
         # Leader may exit before a grandchild closes stdio or exits on SIGTERM.
         if wait_group_gone(proc, deadline):
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired as exc:
+                raise Hold("child group exited but process wait timed out") from exc
             return
     # Keep the group marker: later calls fail closed while it is still alive.
     raise Hold("child group still running after cancellation; inspect before retrying")
@@ -358,7 +576,35 @@ class Guard:
             raise Hold("system probes delayed")
         self.last_check = time.monotonic()
 
-    def capture(self, proc, end):
+    def _read_tail(self, stream):
+        if stream is None:
+            return ""
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        if size > 1024**2:
+            stream.seek(size - 1024**2)
+        else:
+            stream.seek(0)
+        return stream.read().decode(errors="replace")
+
+    def capture(self, proc, end, *, file_handles=None):
+        if file_handles is not None:
+            # Disk-backed output avoids SIGPIPE if guard exits on BatchTimeout
+            # or uninterruptible merge hold while the child continues running.
+            while proc.poll() is None:
+                tick = time.monotonic()
+                if tick >= end:
+                    raise Hold("command deadline reached")
+                if tick - self.last_check > 12:
+                    raise Hold("system stopped responding")
+                if tick - self.last_check >= 3:
+                    self.monitor(proc.pid)
+                wait = min(1.0, end - tick)
+                try:
+                    proc.wait(timeout=wait)
+                except subprocess.TimeoutExpired:
+                    continue
+            return tuple(self._read_tail(h) for h in file_handles)
         # Keep bounded tails in RAM. Long-running analyzers can print thousands
         # of progress records; no raw output is copied to disk or launchd logs.
         output = {proc.stdout: bytearray(), proc.stderr: bytearray()}
@@ -393,7 +639,7 @@ class Guard:
                         del tail[:-1024**2]
         return tuple(output[s].decode(errors="replace") for s in (proc.stdout, proc.stderr))
 
-    def run(self, args, cwd=None, timeout=30, *, ok=(0,), merged=False):
+    def run(self, args, cwd=None, timeout=30, *, ok=(0,), merged=False, allow_cancel=True, file_output=False):
         if self.lock is None:
             raise Hold("missing writer lock")
         start = time.monotonic()
@@ -404,39 +650,62 @@ class Guard:
         end = start + timeout
         env = self.env.copy()
         is_analyze = args[:2] == [str(self.cli), "analyze"]
+        use_files = file_output or is_analyze
         if is_analyze:
             # The small reader pool is not a suitable cap for a graph writer.
             env.pop("GITNEXUS_LBUG_BUFFER_POOL_SIZE", None)
-        try:
-            proc = subprocess.Popen(
-                args, cwd=cwd or self.home, env=env, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merged else subprocess.PIPE,
-                start_new_session=True, pass_fds=(self.lock.fileno(),) if is_analyze else (),
-            )
-        except OSError as exc:
-            raise Failure("required executable or working directory unavailable") from exc
-        try:
-            self.lock.truncate(0)
-            self.lock.write(str(proc.pid))
-            self.lock.flush()
-            out, err = self.capture(proc, end)
-        except BatchTimeout:
-            # Documented 6h behavior: alert and exit without killing an active analyzer.
-            # Keep proc.pid in writer.lock so later runs detect and recover safely.
-            self.log(f"ALERT: batch timeout (6h) reached; leaving child group {proc.pid} running")
-            raise
-        except BaseException:
-            stop_group(proc)
-            self.lock.truncate(0)
-            self.lock.flush()
-            raise
-        finally:
-            proc.stdout.close()
-            if proc.stderr:
-                proc.stderr.close()
-        try:
-            os.killpg(proc.pid, 0)
-        except ProcessLookupError:
+        with contextlib.ExitStack() as stack:
+            out_file = None
+            err_file = None
+            if use_files:
+                out_file = stack.enter_context(tempfile.TemporaryFile(mode="w+b"))
+                err_file = None if merged else stack.enter_context(tempfile.TemporaryFile(mode="w+b"))
+                stdout_arg = out_file
+                stderr_arg = subprocess.STDOUT if merged else err_file
+            else:
+                stdout_arg = subprocess.PIPE
+                stderr_arg = subprocess.STDOUT if merged else subprocess.PIPE
+            try:
+                proc = subprocess.Popen(
+                    args, cwd=cwd or self.home, env=env, stdin=subprocess.DEVNULL,
+                    stdout=stdout_arg, stderr=stderr_arg,
+                    start_new_session=True, pass_fds=(self.lock.fileno(),) if is_analyze else (),
+                )
+            except OSError as exc:
+                raise Failure("required executable or working directory unavailable") from exc
+            try:
+                self.lock.truncate(0)
+                self.lock.write(str(proc.pid))
+                self.lock.flush()
+                handles = (out_file, err_file) if use_files else None
+                out, err = self.capture(proc, end, file_handles=handles)
+            except BatchTimeout:
+                # Documented 6h behavior: alert and exit without killing an active child.
+                # Keep proc.pid in writer.lock and unlinked temp files open in child (no SIGPIPE).
+                self.log(f"ALERT: batch timeout (6h) reached; leaving child group {proc.pid} running")
+                raise
+            except Hold as exc:
+                if not allow_cancel:
+                    self.log(f"ALERT: {exc}; leaving uninterruptible child group {proc.pid} running")
+                    raise
+                stop_group(proc)
+                self.lock.truncate(0)
+                self.lock.flush()
+                raise
+            except BaseException:
+                if not allow_cancel:
+                    self.log(f"ALERT: interrupted; leaving uninterruptible child group {proc.pid} running")
+                    raise
+                stop_group(proc)
+                self.lock.truncate(0)
+                self.lock.flush()
+                raise
+            finally:
+                if proc.stdout:
+                    proc.stdout.close()
+                if proc.stderr:
+                    proc.stderr.close()
+        if not group_alive(proc.pid):
             self.lock.truncate(0)
             self.lock.flush()
         else:
@@ -455,11 +724,11 @@ class Guard:
             raise Failure(f"{tool} exit={proc.returncode}")
         return out.strip()
 
-    def git(self, repo, *args, timeout=20):
+    def git(self, repo, *args, timeout=20, allow_cancel=True, file_output=False):
         try:
             return self.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
                              "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
-                            cwd=repo, timeout=timeout)
+                            cwd=repo, timeout=timeout, allow_cancel=allow_cancel, file_output=file_output)
         except Hold:
             raise
         except Failure as exc:
@@ -489,28 +758,42 @@ class Guard:
 
     def repair_stranded_gitnexusrc(self, repo, branch):
         # Only after the watcher reports stopped, move a stranded untracked root
-        # .gitnexusrc into .git/stranded/ if the matching local origin branch tracks it.
+        # .gitnexusrc into .git/stranded/ if it is the sole change and the
+        # matching local origin branch tracks it as a regular file blob.
         if not self.watcher_stopped:
             return
         if (repo.resolve() != repo or not (repo / ".git").is_dir()
                 or (repo / ".git").is_symlink()
                 or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", repo.name)):
             return
+        if any((repo / ".git" / flag).exists() for flag in BUSY_FILES):
+            return
         rc = repo / ".gitnexusrc"
         if rc.is_symlink() or not rc.is_file():
             return
-        expected = f"git@github.com:abhimehro/{repo.name}.git"
-        if (self.git(repo, "symbolic-ref", "--short", "HEAD") != branch
-                or self.git(repo, "remote", "get-url", "origin") != expected):
+        try:
+            if self.git(repo, "rev-parse", "--show-toplevel") != str(repo):
+                return
+            tracked_flags = self.git(repo, "ls-files", "-v", "-z")
+            if any(item.startswith("S ") or item[:1].islower() for item in tracked_flags.split("\0")):
+                return
+            expected = f"git@github.com:abhimehro/{repo.name}.git"
+            if (self.git(repo, "symbolic-ref", "--short", "HEAD") != branch
+                    or self.git(repo, "remote", "get-url", "origin") != expected):
+                return
+            status = self.git(repo, "status", "--porcelain=v1", "--untracked-files=normal",
+                              "--ignore-submodules=none")
+            if status != "?? .gitnexusrc":
+                return
+            tracked = self.git(repo, "ls-tree", f"refs/remotes/origin/{branch}", "--", ".gitnexusrc")
+        except Hold:
+            raise
+        except Failure:
             return
-        status = self.git(repo, "status", "--porcelain=v1", "--untracked-files=normal", "--", ".gitnexusrc")
-        if status != "?? .gitnexusrc":
-            return
-        tracked = self.git(repo, "ls-tree", "--name-only", f"refs/remotes/origin/{branch}", "--", ".gitnexusrc")
-        if tracked != ".gitnexusrc":
+        if not re.fullmatch(r"(?:100644|100755) blob [a-f0-9]{40,64}\t\.gitnexusrc", tracked):
             return
         stranded_root = repo / ".git/stranded"
-        if stranded_root.is_symlink():
+        if stranded_root.is_symlink() or (stranded_root.exists() and not stranded_root.is_dir()):
             raise Failure("unsafe .git/stranded path")
         stranded_root.mkdir(mode=0o700, exist_ok=True)
         dest_dir = Path(tempfile.mkdtemp(prefix="gitnexusrc-", dir=stranded_root))
@@ -536,29 +819,17 @@ class Guard:
         target = self.git(repo, "rev-parse", "--verify", tracking)
         if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", target):
             raise Failure("invalid remote commit")
+        if target != old:
+            self.git(repo, "merge-base", "--is-ancestor", old, target)
         if self.checkout(repo) != (branch, old):
             raise Failure("HEAD moved while fetching")
         if target != old:
-            self.git(repo, "merge-base", "--is-ancestor", old, target)
-            # Refuse to overwrite ignored files (matching merge --no-overwrite-ignore).
-            changed = {p for p in self.git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", old, target).split("\0") if p}
-            ignored = {p for p in self.git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "-z").split("\0") if p}
-            if changed & ignored:
-                raise Failure("fast-forward would overwrite ignored file")
-            # Bind the ref CAS strictly to refs/heads/<branch> so a concurrent
-            # `git switch` can never cause another branch ref to be fast-forwarded.
-            # Note: Git's files backend couples HEAD.lock with referent updates, so
-            # no pure CLI call locks HEAD symref + worktree update simultaneously.
-            self.git(repo, "update-ref", "-m", "gitnexus-auto-sync: fast-forward", ref, target, old)
-            if self.git(repo, "symbolic-ref", "--short", "HEAD") != branch:
-                raise Failure("HEAD switched away during fast-forward; branch ref updated only")
-            try:
-                self.git(repo, "read-tree", "-m", "-u", old, target, timeout=60)
-            except Failure:
-                if self.git(repo, "symbolic-ref", "--short", "HEAD") == branch:
-                    with contextlib.suppress(Failure):
-                        self.git(repo, "update-ref", "-m", "gitnexus-auto-sync: rollback", ref, old, target)
-                raise
+            # Single-command merge avoids split update-ref/read-tree partial state
+            # and honors ignored-file protection (incl. APFS case & D/F collisions).
+            # allow_cancel=False + file_output=True ensure Hold/BatchTimeout propagate
+            # without killing the merge mid-write or sending SIGPIPE.
+            self.git(repo, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore",
+                     "--no-autostash", target, timeout=60, allow_cancel=False, file_output=True)
         if self.checkout(repo) != (branch, target):
             raise Failure("fast-forward not verified")
         return target
@@ -789,10 +1060,34 @@ class Guard:
                      and not p.is_symlink() and (p / ".trunk/trunk.yaml").is_file()]
         self.batch(paths, one)
 
+    def _write_ledger(self, ledger, runs, outcome, detail):
+        runs.append({"time": now().isoformat(timespec="seconds"), "outcome": outcome,
+                     "detail": detail, "log": self.logfile.name if self.logfile else ""})
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile("w", dir=ledger.parent, delete=False) as tmp:
+                tmp_path = tmp.name
+                json.dump(runs, tmp, indent=2)
+                tmp.write("\n")
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, ledger)
+            tmp_path = None
+        finally:
+            if tmp_path:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_path)
+
+    @staticmethod
+    def _in_scheduled_window(current):
+        hm = (current.hour, current.minute)
+        return any((sh, sm) <= hm <= (eh, em) for sh, sm, eh, em in SCHEDULED_WINDOWS)
+
     def sync(self, manual):
         # Keep the existing per-day ledger. launchd supplies the retry slots;
         # never loop waiting for 1Password or leave a watcher behind.
-        day = now().strftime("%Y%m%d")
+        current = now()
+        day = current.strftime("%Y%m%d")
         ledger = self.gn / "watch" / f"auto-sync-runs-{day}.json"
         runs = []
         if not manual:
@@ -806,8 +1101,13 @@ class Guard:
             if any(r.get("outcome") == "cycle-complete" for r in runs):
                 self.log("SKIPPED: a cycle already completed today")
                 return
-            failures = sum(1 for r in runs if r.get("outcome") != "held")
-            if failures >= 3 or len(runs) >= 6:
+            if not self._in_scheduled_window(current):
+                self.log("SKIPPED: outside scheduled start windows (12:30-12:34, 14:00-14:04, 16:00-16:04)")
+                self._write_ledger(ledger, runs, "wake-guard-skip", "outside scheduled start windows")
+                return
+            failures = sum(1 for r in runs if r.get("outcome") not in {"held", "wake-guard-skip"})
+            non_skip = sum(1 for r in runs if r.get("outcome") != "wake-guard-skip")
+            if failures >= 3 or non_skip >= 6:
                 raise Hold("daily retry limit reached")
 
         outcome = "cycle-failed"
@@ -835,22 +1135,7 @@ class Guard:
             raise
         finally:
             if not manual:
-                runs.append({"time": now().isoformat(timespec="seconds"), "outcome": outcome,
-                             "detail": detail, "log": self.logfile.name if self.logfile else ""})
-                tmp_path = None
-                try:
-                    with tempfile.NamedTemporaryFile("w", dir=ledger.parent, delete=False) as tmp:
-                        tmp_path = tmp.name
-                        json.dump(runs, tmp, indent=2)
-                        tmp.write("\n")
-                        tmp.flush()
-                        os.fsync(tmp.fileno())
-                    os.replace(tmp_path, ledger)
-                    tmp_path = None
-                finally:
-                    if tmp_path:
-                        with contextlib.suppress(OSError):
-                            os.unlink(tmp_path)
+                self._write_ledger(ledger, runs, outcome, detail)
 
     def execute(self, args):
         with self.locked():

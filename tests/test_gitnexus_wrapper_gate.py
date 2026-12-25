@@ -181,9 +181,42 @@ class DailyGateTest(unittest.TestCase):
         # Still eligible for retry since 3 transient holds != 3 failures
         self.g.monitor.side_effect = None
         self.ssh_ready = True
-        self.run_case("1605")
+        self.run_case("1604")
         entries = json.loads(self.ledger.read_text())
         self.assertEqual(entries[-1]["outcome"], "cycle-complete")
+
+    def test_wake_window_accepts_scheduled_slots_and_skips_delayed_starts(self):
+        self.ssh_ready = True
+        for slot in ("1230", "1234", "1400", "1404", "1600", "1604"):
+            with self.subTest(allowed=slot):
+                self.ledger.unlink(missing_ok=True)
+                self.calls.clear()
+                self.g.update.reset_mock()
+                self.g.index.reset_mock()
+                self.run_case(slot)
+                self.assertEqual(self.g.update.call_count, 9)
+        for delayed in ("0900", "1229", "1235", "1359", "1405", "1559", "1605", "1800"):
+            with self.subTest(delayed=delayed):
+                self.ledger.unlink(missing_ok=True)
+                self.calls.clear()
+                self.g.monitor.reset_mock()
+                self.g.update.reset_mock()
+                self.run_case(delayed)
+                self.assertEqual(self.calls, [])
+                self.g.monitor.assert_not_called()
+                self.g.update.assert_not_called()
+                entry = json.loads(self.ledger.read_text())[-1]
+                self.assertEqual(entry["outcome"], "wake-guard-skip")
+        # Delayed skips do not consume the 3-failure retry cap
+        self.ledger.write_text(json.dumps([{"outcome": "wake-guard-skip"}] * 6))
+        self.calls.clear()
+        self.run_case("1400")
+        self.assertEqual(self.g.update.call_count, 9)
+        # --manual bypasses the wake window
+        self.calls.clear()
+        self.g.update.reset_mock()
+        self.run_case("1800", manual=True)
+        self.assertEqual(self.g.update.call_count, 9)
 
     def test_mid_probe_hold_is_not_misclassified_as_ssh_unavailable(self):
         def hold_during_ssh(args, **kw):
