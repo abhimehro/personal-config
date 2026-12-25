@@ -99,7 +99,7 @@ for rel in "${FILES[@]}"; do
 	fi
 
 	mkdir -p "$(dirname "$dest_file")"
-	if [[ $rel == *.sh ]]; then
+	if [[ $rel == *.sh || $rel == *.py ]]; then
 		install -m 755 "$src_file" "$dest_file"
 	else
 		install -m 644 "$src_file" "$dest_file"
@@ -130,7 +130,7 @@ if [[ -L $DEST ]]; then
 		src_file="$SRC/$rel"
 		dest_file="$DEST/$rel"
 		mkdir -p "$(dirname "$dest_file")"
-		if [[ $rel == *.sh ]]; then
+		if [[ $rel == *.sh || $rel == *.py ]]; then
 			install -m 755 "$src_file" "$dest_file"
 		else
 			install -m 644 "$src_file" "$dest_file"

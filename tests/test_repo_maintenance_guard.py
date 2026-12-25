@@ -67,7 +67,12 @@ class GuardTest(unittest.TestCase):
             if "FETCH_HEAD" in args or any("origin/main" in s for s in args):
                 return TIP
             return self.head
-        if "fetch" in args or "merge-base" in args or "ls-files" in args:
+        if "fetch" in args or "merge-base" in args or "ls-files" in args or "diff-tree" in args:
+            return ""
+        if "update-ref" in args:
+            self.head = args[-2]
+            return ""
+        if "read-tree" in args:
             return ""
         if "merge" in args:
             self.head = TIP
@@ -132,9 +137,40 @@ class GuardTest(unittest.TestCase):
         self.g.update(self.mirror(), "main")
         fetch = next(c for c in self.calls if "fetch" in c)
         self.assertTrue({"--no-prune", "--no-prune-tags", "--refmap=", "--no-write-fetch-head"} <= set(fetch))
-        merge = next(c for c in self.calls if "merge" in c)
-        self.assertTrue({"--ff-only", "--no-overwrite-ignore", "--no-autostash", TIP} <= set(merge))
+        uref = next(c for c in self.calls if "update-ref" in c)
+        self.assertEqual(uref[-3:], ["refs/heads/main", TIP, HEAD])
+        rt = next(c for c in self.calls if "read-tree" in c)
+        self.assertEqual(rt[-4:], ["-m", "-u", HEAD, TIP])
         self.assertFalse(any(set(c) & {"checkout", "reset", "clean", "push", "--force"} for c in self.calls))
+
+    def test_update_refuses_ignored_overwrite_and_repairs_stranded_gitnexusrc(self):
+        mirror = self.mirror()
+        def collides(args, **kw):
+            if "diff-tree" in args:
+                return "local.env\0"
+            if "--ignored" in args:
+                return "local.env\0"
+            return self.fake(args, **kw)
+        self.g.run = collides
+        with self.assertRaisesRegex(guard.Failure, "ignored"):
+            self.g.update(mirror, "main")
+        self.assertFalse(any("update-ref" in c or "read-tree" in c for c in self.calls))
+
+        # Stranded untracked .gitnexusrc tracked by origin/main moves to .git/stranded/
+        self.calls.clear()
+        self.g.watcher_stopped = True
+        def stranded(args, **kw):
+            if "status" in args and ".gitnexusrc" in args:
+                return "?? .gitnexusrc"
+            if "ls-tree" in args:
+                return ".gitnexusrc"
+            return self.fake(args, **kw)
+        self.g.run = stranded
+        self.g.update(mirror, "main")
+        self.assertFalse((mirror / ".gitnexusrc").exists())
+        moved = list((mirror / ".git/stranded").glob("gitnexusrc-*/.gitnexusrc"))
+        self.assertEqual(len(moved), 1)
+        self.assertEqual(moved[0].read_text(), '{"embeddings":true}')
 
     def test_current_graph_is_queried_and_not_rebuilt(self):
         self.metadata(self.repo)
@@ -171,16 +207,30 @@ class GuardTest(unittest.TestCase):
         self.assertFalse(any("fetch" in c or "merge" in c for c in self.calls))
 
     def test_concurrent_writer_or_sustained_cpu_prevents_admission(self):
-        for command in ("/bin/gitnexus analyze", "node /store/gitnexus/dist/cli/index.js analyze",
-                        "node .gitnexus/run.cjs analyze", "trunk check --all",
-                        "/opt/homebrew/bin/mo clean", "pnpm store prune", "cmm clean dev"):
-            self.assertRegex(command, guard.COMPETITOR)
-        self.assertNotRegex("gitnexus-safe check", guard.COMPETITOR)
+        for command, expected in (
+            ("/bin/gitnexus analyze", "gitnexus"),
+            ("node /store/gitnexus/dist/cli/index.js analyze", "gitnexus"),
+            ("node .gitnexus/run.cjs analyze", "gitnexus"),
+            ("trunk check --all", "trunk"),
+            ("/opt/homebrew/bin/mo clean", "cleaner"),
+            ("pnpm store prune", "cleaner"),
+            ("cmm clean dev", "cleaner"),
+            ("cargo test", "build"),
+            ("gitnexus-safe check", None),
+            ("gitnexus analyze --help", None),
+            ("zsh -c 'echo gitnexus analyze && trunk check'", None),
+            ("rg 'trunk check' .", None),
+        ):
+            self.assertEqual(guard.competitor_category(command), expected, command)
         g = guard.Guard(self.home)
         with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
-                patch.object(guard, "system_read", return_value="42 99.0 worker\n"), \
+                patch.object(guard, "system_read", return_value="10 10 99.0 worker\n"), \
                 patch.object(guard.os, "cpu_count", return_value=1), \
                 self.assertRaisesRegex(guard.Hold, "CPU"):
+            g.monitor()
+        with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
+                patch.object(guard, "system_read", return_value="11 999 0.1 /bin/trunk check\n"), \
+                self.assertRaisesRegex(guard.Hold, "competing trunk process detected"):
             g.monitor()
 
     def test_wrong_version_dirty_or_missing_receipt_cannot_claim_success(self):
@@ -233,13 +283,112 @@ class GuardTest(unittest.TestCase):
         g.log = self.events.append
         with g.locked(), self.assertRaises(guard.Hold):
             g.run([sys.executable, "-IB", "-c", "import time; time.sleep(20)"], timeout=0.15)
+        lock_file = self.home / ".local/state/repo-maintenance/writer.lock"
+        self.assertEqual(lock_file.read_text().strip(), "")
         with self.g.locked():
             pass
+
+    def test_stop_group_waits_for_grandchild_after_leader_exits_on_sigint(self):
+        code = (
+            "import os, signal, subprocess, sys, time; "
+            "subprocess.Popen([sys.executable, '-IB', '-c', "
+            "\"import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(20)\"], "
+            "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
+            "time.sleep(20)"
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-IB", "-c", code],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        time.sleep(0.25)
+        try:
+            guard.stop_group(proc)
+            self.assertTrue(guard.wait_group_gone(proc, time.monotonic() + 1))
+        finally:
+            proc.stdout.close()
+            proc.stderr.close()
+
+    def test_batch_deadline_exits_without_stopping_child(self):
+        g = guard.Guard(self.home)
+        g.log = self.events.append
+        g.deadline = time.monotonic() - 1
+        with g.locked(), patch.object(guard, "stop_group") as stop_mock:
+            with self.assertRaises(guard.BatchTimeout):
+                g.run([sys.executable, "-IB", "-c", "import time; time.sleep(1)"], timeout=5)
+            stop_mock.assert_not_called()
+        lock_file = self.home / ".local/state/repo-maintenance/writer.lock"
+        self.assertEqual(lock_file.read_text().strip(), "")
+
+        # Mid-flight deadline expiration leaves proc.pid in writer.lock and skips stop_group
+        g2 = guard.Guard(self.home)
+        g2.log = self.events.append
+        g2.deadline = time.monotonic() + 10
+        g2.last_check = time.monotonic() - 5
+        proc_pid_seen = []
+        def expire_monitor(group=0):
+            if group:
+                proc_pid_seen.append(group)
+                raise guard.BatchTimeout("batch timeout (6h) reached")
+        g2.monitor = expire_monitor
+        with g2.locked(), patch.object(guard, "stop_group") as stop_mock:
+            with self.assertRaises(guard.BatchTimeout):
+                g2.run([sys.executable, "-IB", "-c", "import time; time.sleep(0.2)"], timeout=5)
+            stop_mock.assert_not_called()
+        self.assertTrue(proc_pid_seen)
+        self.assertEqual(lock_file.read_text().strip(), str(proc_pid_seen[0]))
+        time.sleep(0.3)
+        lock_file.write_text("")
+
+    def test_locked_handles_permission_error_and_path_includes_local_bin(self):
+        g = guard.Guard(self.home)
+        self.assertIn(str(self.home / ".local/bin"), g.env["PATH"].split(":"))
+        lock_dir = self.home / ".local/state/repo-maintenance"
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        (lock_dir / "writer.lock").write_text("4242")
+        with patch.object(guard.os, "killpg", side_effect=PermissionError("not owner")), \
+                self.assertRaisesRegex(guard.Hold, "permission|reused"), \
+                g.locked():
+            pass
+
+    def test_pass_fds_scoped_to_analyze_only(self):
+        g = guard.Guard(self.home)
+        g.monitor = Mock()
+        g.last_check = time.monotonic()
+        with g.locked(), patch.object(guard.subprocess, "Popen") as popen_mock:
+            proc = popen_mock.return_value
+            proc.pid = 99999
+            proc.returncode = 0
+            proc.stdout.close = Mock()
+            proc.stderr.close = Mock()
+            with patch.object(g, "capture", return_value=("", "")), \
+                    patch.object(guard.os, "killpg", side_effect=ProcessLookupError):
+                g.run(["trunk", "upgrade", "--dry-run"], timeout=5)
+                self.assertEqual(popen_mock.call_args.kwargs["pass_fds"], ())
+                g.run([str(g.cli), "analyze", "--index-only"], timeout=5)
+                self.assertEqual(popen_mock.call_args.kwargs["pass_fds"], (g.lock.fileno(),))
 
     def test_resource_guard_fails_closed(self):
         g = guard.Guard(self.home)
         with patch.object(guard, "telemetry", return_value=(2, 0, 20, 0)), self.assertRaises(guard.Hold):
             g.monitor()
+        # In-flight pressure=2 tolerates 2 transient samples and holds on the 3rd
+        with patch.object(guard, "telemetry", return_value=(2, 0, 20, 0)), \
+                patch.object(guard, "competing", return_value=None):
+            g.monitor(group=123)
+            g.monitor(group=123)
+            with self.assertRaises(guard.Hold):
+                g.monitor(group=123)
+        # Recovery to pressure=1 resets counter; pressure=4 holds immediately
+        g2 = guard.Guard(self.home)
+        with patch.object(guard, "competing", return_value=None):
+            with patch.object(guard, "telemetry", return_value=(2, 0, 20, 0)):
+                g2.monitor(group=123)
+            with patch.object(guard, "telemetry", return_value=(1, 0, 20, 0)):
+                g2.monitor(group=123)
+            self.assertEqual(g2.pressure_warn, 0)
+            with patch.object(guard, "telemetry", return_value=(4, 0, 20, 0)), self.assertRaises(guard.Hold):
+                g2.monitor(group=123)
         with patch.object(guard, "telemetry", return_value=(1, 0, 2, 0)), self.assertRaises(guard.Hold):
             g.monitor()
 

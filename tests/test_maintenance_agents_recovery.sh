@@ -174,6 +174,21 @@ else
 	fail "expected $REPO_SCRIPT_COUNT installed scripts, got $INSTALLED_SCRIPT_COUNT"
 fi
 
+if [[ -f "$INST_DIR/bin/repo_maintenance_guard.py" && -x "$INST_DIR/bin/repo_maintenance_guard.py" ]]; then
+	pass "install.sh deployed executable repo_maintenance_guard.py"
+else
+	fail "install.sh did not deploy executable repo_maintenance_guard.py"
+fi
+
+DEPLOY_DEST="$TEST_DIR/deploy_sandbox"
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" >"$TEST_DIR/deploy.out" 2>&1
+if [[ -f "$DEPLOY_DEST/bin/repo_maintenance_guard.py" && -x "$DEPLOY_DEST/bin/repo_maintenance_guard.py" ]]; then
+	pass "deploy_maintenance.sh preserves +x on repo_maintenance_guard.py"
+else
+	fail "deploy_maintenance.sh failed to deploy executable repo_maintenance_guard.py"
+fi
+
 ENABLE_COUNT="$(grep -c '^launchctl enable gui/' "$LCTL_CALLS" || true)"
 BOOTSTRAP_COUNT="$(grep -c '^launchctl bootstrap gui/' "$LCTL_CALLS" || true)"
 if [[ $ENABLE_COUNT -eq 11 && $BOOTSTRAP_COUNT -eq 11 ]]; then

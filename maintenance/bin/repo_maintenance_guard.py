@@ -41,18 +41,89 @@ MIRRORS = {
 }
 VECTORS = {"personal-config", "ctrld-sync", "email-security-pipeline", "Seatek_Analysis"}
 # Never log argv, graph results, remote URLs, SSH output or arbitrary tool errors.
-COMPETITOR = re.compile(
-    r"(?:^|[/\s])(?:gitnexus(?:/dist/cli/index\.js)?|\.gitnexus/run\.cjs)\s+"
-    r"(?:analyze|watch|auto-sync(?:\s+(?:start|restart))?|embeddings\s+sync)\b"
-    r"|/analyze-worker\.[jt]s\b|(?:^|[/\s])trunk\s+(?:check|fmt|upgrade)\b"
-    r"|(?:^|[/\s])(?:xcodebuild|(?:swift|cargo)\s+(?:build|test))\b"
-    r"|(?:^|[/\s])(?:(?:mo|mole|cleanmymac|cmm|CleanMyMac_5_CLI)\s+(?:clean|purge)"
-    r"|pnpm(?:\.cjs)?\s+store\s+prune)\b"
-)
+SHELL_BINS = {"sh", "bash", "zsh", "fish", "dash", "ksh"}
+READONLY_BINS = {
+    "grep", "rg", "egrep", "fgrep", "ag", "sed", "awk", "cat", "head", "tail",
+    "less", "more", "echo", "printf", "ps", "pgrep", "pkill", "man", "which",
+}
+WRAPPER_BINS = {"env", "nice", "nohup", "timeout", "time", "exec"}
+NODE_BINS = {"node", "bun", "deno"}
+CLEANER_BINS = {"mo", "mole", "cleanmymac", "cmm", "CleanMyMac_5_CLI"}
+INFO_FLAGS = {"-h", "--help", "-V", "--version"}
 BUSY_FILES = (
     "index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
     "rebase-apply", "rebase-merge", "sequencer",
 )
+
+
+def competitor_category(command):
+    """Match direct competing executable + subcommand, never raw argv text."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    idx = 0
+    while idx < len(tokens):
+        base = Path(tokens[idx]).name
+        if base in WRAPPER_BINS:
+            idx += 1
+            while idx < len(tokens) and (
+                tokens[idx].startswith("-")
+                or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[idx])
+                or (base == "nice" and tokens[idx].lstrip("+-").isdecimal())
+                or (base == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", tokens[idx]))
+            ):
+                idx += 1
+            continue
+        break
+    if idx >= len(tokens):
+        return None
+    argv = tokens[idx:]
+    exe = Path(argv[0]).name
+    args = argv[1:]
+    if exe in SHELL_BINS or exe in READONLY_BINS:
+        return None
+    if any(a in INFO_FLAGS for a in args):
+        return None
+    sub = next((a for a in args if not a.startswith("-")), None)
+    if exe == "gitnexus":
+        if sub in {"analyze", "watch"}:
+            return "gitnexus"
+        if sub == "auto-sync" and any(a in {"start", "restart"} for a in args[args.index(sub) + 1 :]):
+            return "gitnexus"
+        if sub == "embeddings" and any(a == "sync" for a in args[args.index(sub) + 1 :]):
+            return "gitnexus"
+        return None
+    if exe in NODE_BINS:
+        script_idx = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+        if script_idx is None:
+            return None
+        script = args[script_idx]
+        if re.search(r"/analyze-worker\.[jt]s$", script):
+            return "gitnexus"
+        if script.endswith(("gitnexus/dist/cli/index.js", ".gitnexus/run.cjs")):
+            rest = args[script_idx + 1 :]
+            nsub = next((a for a in rest if not a.startswith("-")), None)
+            if nsub in {"analyze", "watch"}:
+                return "gitnexus"
+            if nsub == "auto-sync" and any(a in {"start", "restart"} for a in rest[rest.index(nsub) + 1 :]):
+                return "gitnexus"
+            if nsub == "embeddings" and any(a == "sync" for a in rest[rest.index(nsub) + 1 :]):
+                return "gitnexus"
+        return None
+    if exe == "trunk" and sub in {"check", "fmt", "upgrade"}:
+        return "trunk"
+    if exe == "xcodebuild":
+        return "build"
+    if exe in {"swift", "cargo"} and sub in {"build", "test"}:
+        return "build"
+    if exe in CLEANER_BINS and sub in {"clean", "purge"}:
+        return "cleaner"
+    if exe in {"pnpm", "pnpm.cjs"} and sub == "store":
+        pos = [a for a in args if not a.startswith("-")]
+        if len(pos) >= 2 and pos[1] == "prune":
+            return "cleaner"
+    return None
 
 
 class Failure(Exception):
@@ -61,6 +132,14 @@ class Failure(Exception):
 
 class Hold(Failure):
     """Stop the whole batch. Never try the next repository under pressure."""
+
+
+class SSHUnavailable(Hold):
+    """1Password agent or GitHub SSH authentication is unavailable."""
+
+
+class BatchTimeout(Hold):
+    """Six-hour batch deadline reached; leave any active child running."""
 
 
 def now():
@@ -96,42 +175,79 @@ def telemetry():
 
 def competing(group):
     # Raw commands bypass flock. Refuse an observed competing writer as well.
-    listing = system_read("/bin/ps", "-axww", "-o", "pgid=,pcpu=,command=")
+    listing = system_read("/bin/ps", "-axww", "-o", "pid=,pgid=,pcpu=,command=")
     cpu = 0.0
     observed = False
+    self_pid = str(os.getpid())
+    self_pgid = str(os.getpgrp())
+    skip_pgids = {self_pgid}
+    if group:
+        skip_pgids.add(str(group))
     for line in listing.splitlines():
-        fields = line.strip().split(None, 2)
-        if len(fields) < 2:
+        fields = line.strip().split(None, 3)
+        if len(fields) < 3:
             continue
+        pid, pgid, pcpu = fields[0], fields[1], fields[2]
         try:
-            cpu += float(fields[1])
+            cpu += float(pcpu)
         except ValueError as exc:
             raise Hold("CPU telemetry unavailable") from exc
         observed = True
-        if len(fields) == 3 and fields[0] != str(group) and COMPETITOR.search(fields[2]):
-            return True
+        if len(fields) == 4 and pid != self_pid and pgid not in skip_pgids:
+            category = competitor_category(fields[3])
+            if category:
+                return f"competing {category} process detected (pgid={pgid})"
     if not observed:
         raise Hold("CPU telemetry unavailable")
     if cpu / (os.cpu_count() or 1) >= 90:
         raise Hold("CPU utilization at or above 90%")
-    return False
+    return None
+
+
+def wait_group_gone(proc, deadline):
+    while True:
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            # On macOS, killpg(..., 0) can return EPERM while a group with an
+            # exited/zombie leader is tearing down. Confirm via ps before passing.
+            try:
+                out = subprocess.check_output(
+                    ["/bin/ps", "-g", str(proc.pid), "-o", "stat="],
+                    timeout=2, text=True, stderr=subprocess.DEVNULL,
+                )
+            except subprocess.CalledProcessError:
+                return True
+            except (OSError, subprocess.SubprocessError):
+                return False
+            states = [s.strip() for s in out.splitlines() if s.strip()]
+            if not states or all(s.startswith("Z") for s in states):
+                return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
 
 
 def stop_group(proc):
     # Signal only the session created by this invocation, never an old PID.
     for sig, grace in ((signal.SIGINT, 8), (signal.SIGTERM, 5)):
+        deadline = time.monotonic() + grace
         try:
             os.killpg(proc.pid, sig)
         except ProcessLookupError:
-            proc.wait(timeout=2)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired as exc:
+                raise Hold("child group exited but process wait timed out") from exc
             return
         try:
-            proc.communicate(timeout=grace)
+            proc.communicate(timeout=max(0.05, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             continue
-        try:
-            os.killpg(proc.pid, 0)
-        except ProcessLookupError:
+        # Leader may exit before a grandchild closes stdio or exits on SIGTERM.
+        if wait_group_gone(proc, deadline):
             return
     # Keep the group marker: later calls fail closed while it is still alive.
     raise Hold("child group still running after cancellation; inspect before retrying")
@@ -158,10 +274,13 @@ class Guard:
         self.logfile = None
         self.swap = None
         self.busy = 0
+        self.pressure_warn = 0
+        self.watcher_stopped = False
         self.last_check = 0.0
-        self.deadline = time.monotonic() + 2 * 3600
+        self.deadline = time.monotonic() + 6 * 3600
         self.env = {
-            "HOME": str(self.home), "PATH": PATH, "LC_ALL": "C", "NO_COLOR": "1",
+            "HOME": str(self.home), "PATH": f"{PATH}:{self.home / '.local/bin'}",
+            "LC_ALL": "C", "NO_COLOR": "1",
             "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0",
             "SSH_AUTH_SOCK": str(self.socket), "GITNEXUS_WORKER_POOL_SIZE": "1",
             "GITNEXUS_PARSE_CHUNK_CONCURRENCY": "1", "GITNEXUS_QUERY_MAX_RSS_MB": "768",
@@ -191,6 +310,9 @@ class Guard:
                     os.killpg(int(marker), 0)
                 except ProcessLookupError:
                     lock.truncate(0)
+                    lock.flush()
+                except PermissionError as exc:
+                    raise Hold("busy or reused process group marker; inspect writer.lock") from exc
                 else:
                     raise Hold("busy: previous child group is still alive")
             self.lock = lock
@@ -209,17 +331,29 @@ class Guard:
     def monitor(self, group=0):
         start = time.monotonic()
         if start >= self.deadline:
-            raise Hold("batch deadline reached")
+            raise BatchTimeout("batch timeout (6h) reached; leaving active work unstopped")
         pressure, load, free, swap = telemetry()
         if self.swap is None:
             self.swap = swap
-        if pressure != 1 or free < (8 if group else 10) or swap - self.swap > 512:
+        if pressure >= 4 or pressure <= 0 or free < (8 if group else 10) or swap - self.swap > 512:
+            raise Hold(f"pressure={pressure} free={free:.1f}GiB swap_delta={swap-self.swap:.0f}MiB")
+        if pressure == 1:
+            self.pressure_warn = 0
+        elif pressure == 2:
+            if not group:
+                self.pressure_warn = 0
+                raise Hold(f"pressure={pressure} free={free:.1f}GiB swap_delta={swap-self.swap:.0f}MiB")
+            self.pressure_warn += 1
+            if self.pressure_warn >= 3:
+                raise Hold(f"pressure={pressure} free={free:.1f}GiB swap_delta={swap-self.swap:.0f}MiB")
+        else:
             raise Hold(f"pressure={pressure} free={free:.1f}GiB swap_delta={swap-self.swap:.0f}MiB")
         self.busy = self.busy + 1 if load > 1.25 else 0
         if self.busy >= 3 or (not group and load > 1):
             raise Hold(f"load per core={load:.2f}")
-        if competing(group):
-            raise Hold("competing analysis, check or build detected")
+        competitor = competing(group)
+        if competitor:
+            raise Hold(competitor)
         if time.monotonic() - start > 4:
             raise Hold("system probes delayed")
         self.last_check = time.monotonic()
@@ -263,20 +397,21 @@ class Guard:
         if self.lock is None:
             raise Hold("missing writer lock")
         start = time.monotonic()
+        if start >= self.deadline:
+            raise BatchTimeout("batch timeout (6h) reached; leaving active work unstopped")
         if start - self.last_check >= 3:
             self.monitor()
-        end = min(start + timeout, self.deadline)
-        if end <= time.monotonic():
-            raise Hold("batch deadline reached")
+        end = start + timeout
         env = self.env.copy()
-        if args[:2] == [str(self.cli), "analyze"]:
+        is_analyze = args[:2] == [str(self.cli), "analyze"]
+        if is_analyze:
             # The small reader pool is not a suitable cap for a graph writer.
             env.pop("GITNEXUS_LBUG_BUFFER_POOL_SIZE", None)
         try:
             proc = subprocess.Popen(
                 args, cwd=cwd or self.home, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merged else subprocess.PIPE,
-                start_new_session=True, pass_fds=(self.lock.fileno(),),
+                start_new_session=True, pass_fds=(self.lock.fileno(),) if is_analyze else (),
             )
         except OSError as exc:
             raise Failure("required executable or working directory unavailable") from exc
@@ -285,8 +420,15 @@ class Guard:
             self.lock.write(str(proc.pid))
             self.lock.flush()
             out, err = self.capture(proc, end)
+        except BatchTimeout:
+            # Documented 6h behavior: alert and exit without killing an active analyzer.
+            # Keep proc.pid in writer.lock so later runs detect and recover safely.
+            self.log(f"ALERT: batch timeout (6h) reached; leaving child group {proc.pid} running")
+            raise
         except BaseException:
             stop_group(proc)
+            self.lock.truncate(0)
+            self.lock.flush()
             raise
         finally:
             proc.stdout.close()
@@ -296,6 +438,7 @@ class Guard:
             os.killpg(proc.pid, 0)
         except ProcessLookupError:
             self.lock.truncate(0)
+            self.lock.flush()
         else:
             raise Hold("child group still running after parent exited")
         if proc.returncode not in ok:
@@ -344,9 +487,40 @@ class Guard:
             raise Failure("no named branch with a commit")
         return branch, head
 
+    def repair_stranded_gitnexusrc(self, repo, branch):
+        # Only after the watcher reports stopped, move a stranded untracked root
+        # .gitnexusrc into .git/stranded/ if the matching local origin branch tracks it.
+        if not self.watcher_stopped:
+            return
+        if (repo.resolve() != repo or not (repo / ".git").is_dir()
+                or (repo / ".git").is_symlink()
+                or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", repo.name)):
+            return
+        rc = repo / ".gitnexusrc"
+        if rc.is_symlink() or not rc.is_file():
+            return
+        expected = f"git@github.com:abhimehro/{repo.name}.git"
+        if (self.git(repo, "symbolic-ref", "--short", "HEAD") != branch
+                or self.git(repo, "remote", "get-url", "origin") != expected):
+            return
+        status = self.git(repo, "status", "--porcelain=v1", "--untracked-files=normal", "--", ".gitnexusrc")
+        if status != "?? .gitnexusrc":
+            return
+        tracked = self.git(repo, "ls-tree", "--name-only", f"refs/remotes/origin/{branch}", "--", ".gitnexusrc")
+        if tracked != ".gitnexusrc":
+            return
+        stranded_root = repo / ".git/stranded"
+        if stranded_root.is_symlink():
+            raise Failure("unsafe .git/stranded path")
+        stranded_root.mkdir(mode=0o700, exist_ok=True)
+        dest_dir = Path(tempfile.mkdtemp(prefix="gitnexusrc-", dir=stranded_root))
+        os.replace(rc, dest_dir / ".gitnexusrc")
+        self.log(f"{repo.name} repaired stranded untracked .gitnexusrc")
+
     def update(self, repo, branch):
         if repo.parent != self.clones or MIRRORS.get(repo.name) != branch:
             raise Failure("not an approved mirror")
+        self.repair_stranded_gitnexusrc(repo, branch)
         actual, old = self.checkout(repo)
         expected = f"git@github.com:abhimehro/{repo.name}.git"
         ref = f"refs/heads/{branch}"
@@ -366,8 +540,25 @@ class Guard:
             raise Failure("HEAD moved while fetching")
         if target != old:
             self.git(repo, "merge-base", "--is-ancestor", old, target)
-            self.git(repo, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore",
-                     "--no-autostash", target, timeout=60)
+            # Refuse to overwrite ignored files (matching merge --no-overwrite-ignore).
+            changed = {p for p in self.git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", old, target).split("\0") if p}
+            ignored = {p for p in self.git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "-z").split("\0") if p}
+            if changed & ignored:
+                raise Failure("fast-forward would overwrite ignored file")
+            # Bind the ref CAS strictly to refs/heads/<branch> so a concurrent
+            # `git switch` can never cause another branch ref to be fast-forwarded.
+            # Note: Git's files backend couples HEAD.lock with referent updates, so
+            # no pure CLI call locks HEAD symref + worktree update simultaneously.
+            self.git(repo, "update-ref", "-m", "gitnexus-auto-sync: fast-forward", ref, target, old)
+            if self.git(repo, "symbolic-ref", "--short", "HEAD") != branch:
+                raise Failure("HEAD switched away during fast-forward; branch ref updated only")
+            try:
+                self.git(repo, "read-tree", "-m", "-u", old, target, timeout=60)
+            except Failure:
+                if self.git(repo, "symbolic-ref", "--short", "HEAD") == branch:
+                    with contextlib.suppress(Failure):
+                        self.git(repo, "update-ref", "-m", "gitnexus-auto-sync: rollback", ref, old, target)
+                raise
         if self.checkout(repo) != (branch, target):
             raise Failure("fast-forward not verified")
         return target
@@ -378,6 +569,7 @@ class Guard:
         state = self.run([str(self.cli), "auto-sync", "status"], timeout=15)
         if not re.search(r"^state=stopped(?:\s|$)", state, re.MULTILINE):
             raise Hold("native watcher already running or state unknown; not stopping it")
+        self.watcher_stopped = True
 
     def authenticate(self):
         raw = os.environ.get("GITNEXUS_SSH_PROBE_TIMEOUT", "60")
@@ -385,14 +577,24 @@ class Guard:
             raise Failure("GITNEXUS_SSH_PROBE_TIMEOUT must be 1-120 seconds")
         # Only ask for a signature if 1Password has identities. Never log the banner.
         if not self.socket.is_socket():
-            raise Hold("1Password agent socket unavailable")
-        self.run(["/usr/bin/ssh-add", "-l"], timeout=5)
+            raise SSHUnavailable("1Password agent socket unavailable")
+        try:
+            self.run(["/usr/bin/ssh-add", "-l"], timeout=5)
+        except Hold:
+            raise
+        except Failure as exc:
+            raise SSHUnavailable("1Password agent has no active identity") from exc
         ssh = ["/usr/bin/ssh", "-S", "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
                "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no",
                "-o", f"IdentityAgent={self.socket}"]
-        result = self.run([*ssh, "-T", "git@github.com"], timeout=int(raw), ok=(0, 1), merged=True)
+        try:
+            result = self.run([*ssh, "-T", "git@github.com"], timeout=int(raw), ok=(0, 1), merged=True)
+        except Hold:
+            raise
+        except Failure as exc:
+            raise SSHUnavailable("GitHub SSH authentication unavailable") from exc
         if "You've successfully authenticated" not in result:
-            raise Hold("GitHub SSH authentication unavailable")
+            raise SSHUnavailable("GitHub SSH authentication unavailable")
         self.env["GIT_SSH_COMMAND"] = shlex.join(ssh)
 
     def projects(self):
@@ -604,7 +806,8 @@ class Guard:
             if any(r.get("outcome") == "cycle-complete" for r in runs):
                 self.log("SKIPPED: a cycle already completed today")
                 return
-            if len(runs) >= 3:
+            failures = sum(1 for r in runs if r.get("outcome") != "held")
+            if failures >= 3 or len(runs) >= 6:
                 raise Hold("daily retry limit reached")
 
         outcome = "cycle-failed"
@@ -613,12 +816,7 @@ class Guard:
             self.monitor()
             projects = self.projects()
             self.verify_rc()
-            try:
-                self.authenticate()
-            except Failure:
-                outcome = "ssh-unavailable-skip"
-                detail = "1Password SSH unavailable"
-                raise
+            self.authenticate()
 
             def refresh(repo):
                 target = self.update(repo, projects[repo.name])
@@ -627,16 +825,32 @@ class Guard:
             self.batch([self.clones / name for name in projects], refresh)
             outcome = "cycle-complete"
             detail = f"{len(projects)} HEADs and graph queries verified"
+        except SSHUnavailable:
+            outcome = "ssh-unavailable-skip"
+            detail = "1Password SSH unavailable"
+            raise
+        except Hold as exc:
+            outcome = "held"
+            detail = str(exc)
+            raise
         finally:
             if not manual:
                 runs.append({"time": now().isoformat(timespec="seconds"), "outcome": outcome,
                              "detail": detail, "log": self.logfile.name if self.logfile else ""})
-                with tempfile.NamedTemporaryFile("w", dir=ledger.parent, delete=False) as tmp:
-                    json.dump(runs, tmp, indent=2)
-                    tmp.write("\n")
-                    tmp.flush()
-                    os.fsync(tmp.fileno())
-                os.replace(tmp.name, ledger)
+                tmp_path = None
+                try:
+                    with tempfile.NamedTemporaryFile("w", dir=ledger.parent, delete=False) as tmp:
+                        tmp_path = tmp.name
+                        json.dump(runs, tmp, indent=2)
+                        tmp.write("\n")
+                        tmp.flush()
+                        os.fsync(tmp.fileno())
+                    os.replace(tmp_path, ledger)
+                    tmp_path = None
+                finally:
+                    if tmp_path:
+                        with contextlib.suppress(OSError):
+                            os.unlink(tmp_path)
 
     def execute(self, args):
         with self.locked():

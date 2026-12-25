@@ -586,9 +586,9 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
 </plist>
 EOF
 
-# Trunk Guarded Upgrade (Weekly, Mondays at 11:00 AM)
-# Runs trunk_upgrade_guarded.sh, which upgrades linters/tools/plugins/runtimes
-# while re-enforcing the pinact 4.1.1 pin documented in .trunk/trunk.yaml.
+# Trunk Upgrade Preview (Weekly, Mondays at 11:00 AM)
+# Runs trunk_upgrade_guarded.sh, which runs preview-only `trunk upgrade --dry-run`
+# checks under repo_maintenance_guard.py's writer.lock without modifying repos.
 # Scheduled after the 9:00 AM weekly maintenance so it does not contend with it.
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.trunk-upgrade.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

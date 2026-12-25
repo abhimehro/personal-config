@@ -170,6 +170,41 @@ class DailyGateTest(unittest.TestCase):
         self.assertEqual(self.ledger.read_text(), "[bad-json")
         self.assertFalse(self.calls)
 
+    def test_preflight_hold_records_held_and_does_not_exhaust_failure_cap(self):
+        self.g.monitor.side_effect = guard.Hold("load per core=1.50")
+        for slot in ("1230", "1400", "1600"):
+            with self.assertRaises(guard.Hold):
+                self.run_case(slot)
+        entries = json.loads(self.ledger.read_text())
+        self.assertEqual([e["outcome"] for e in entries], ["held", "held", "held"])
+        self.assertIn("load per core=1.50", entries[0]["detail"])
+        # Still eligible for retry since 3 transient holds != 3 failures
+        self.g.monitor.side_effect = None
+        self.ssh_ready = True
+        self.run_case("1605")
+        entries = json.loads(self.ledger.read_text())
+        self.assertEqual(entries[-1]["outcome"], "cycle-complete")
+
+    def test_mid_probe_hold_is_not_misclassified_as_ssh_unavailable(self):
+        def hold_during_ssh(args, **kw):
+            if args[0] == "/usr/bin/ssh":
+                raise guard.Hold("competing trunk process detected (pgid=99)")
+            return self.tool(args, **kw)
+        self.g.run = hold_during_ssh
+        with self.assertRaises(guard.Hold):
+            self.run_case("1400")
+        entry = json.loads(self.ledger.read_text())[-1]
+        self.assertEqual(entry["outcome"], "held")
+        self.assertNotIn("ssh", entry["outcome"])
+
+    def test_ledger_temp_file_cleaned_on_replace_error(self):
+        self.ssh_ready = True
+        with patch.object(guard.os, "replace", side_effect=OSError("disk full")), \
+                self.assertRaises(OSError):
+            self.run_case("1230")
+        leftovers = [p for p in self.watch.iterdir() if p.name.startswith("tmp")]
+        self.assertEqual(leftovers, [])
+
 
 if __name__ == "__main__":
     unittest.main()
