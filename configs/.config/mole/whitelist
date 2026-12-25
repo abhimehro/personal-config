@@ -28,6 +28,9 @@
 # AI / IDE / Build / System Caches
 /Users/speedybee/.cache/huggingface*
 /Users/speedybee/.gradle/caches/*
+# Global pnpm binaries (including GitNexus) use live links under this store.
+/Users/speedybee/Library/pnpm/store
+/Users/speedybee/Library/pnpm/store/*
 /Users/speedybee/Library/Caches/pypoetry/virtualenvs*
 /Users/speedybee/Library/Caches/JetBrains*
 /Users/speedybee/Library/Caches/com.jetbrains.toolbox*
