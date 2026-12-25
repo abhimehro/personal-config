@@ -1,3 +1,10 @@
+# #2980 — Keep OrcaCode Review disabled pending owner review
+
+- [x] Confirm workflow removal on main and check historical action resolutions.
+- [ ] Document the owner review and credential follow-up required before reuse.
+- [ ] Guard against restoring the action or key reference, even under a new name.
+- [ ] Verify against the deleted workflows and run the supply-chain and smoke tests.
+
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
