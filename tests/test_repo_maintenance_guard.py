@@ -419,9 +419,22 @@ class GuardTest(unittest.TestCase):
             ("env -C /tmp/repo gitnexus analyze", "gitnexus"),
             ("env -S 'gitnexus analyze'", "gitnexus"),
             ("env -S 'FOO=1 gitnexus analyze'", "gitnexus"),
+            ("env -S '-u FOO BAR=2 gitnexus analyze'", "gitnexus"),
+            ("env --split-string='FOO=1 gitnexus analyze'", "gitnexus"),
+            ("env -S'FOO=1 gitnexus analyze'", "gitnexus"),
             ("env -S'-u FOO gitnexus analyze'", "gitnexus"),
-            ('env -S "unterminated', None),
-            ("env -S 'FOO=1 \"unterminated'", None),
+            ("env -iS 'FOO=1 gitnexus analyze'", "gitnexus"),
+            ("env -iS'FOO=1 gitnexus analyze'", "gitnexus"),
+            ("env -uS gitnexus analyze", "gitnexus"),
+            ("env -uS echo hi", None),
+            ("env -S 'FOO=1 echo hi'", None),
+            ('env -S "unterminated', "env"),
+            ("env -S 'FOO=1 \"unterminated'", "env"),
+            ("env -S'FOO=1 \"unterminated'", "env"),
+            ('env --split-string="unterminated', "env"),
+            ("env -S", "env"),
+            ("env -S '' -S '' -S '' -S '' -S 'echo hi'", "env"),
+            ("/bin/sh -c \"trap 'term=1", None),
             ("gitnexus auto-sync", "gitnexus"),
             ("gitnexus auto-sync status", None),
             ("gitnexus auto-sync stop", None),
@@ -464,6 +477,11 @@ class GuardTest(unittest.TestCase):
         with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
                 patch.object(guard, "system_read", return_value=f"{other_pid} {same_pgid} 0.1 /bin/trunk check\n"), \
                 self.assertRaisesRegex(guard.Hold, "competing trunk process detected"):
+            g.monitor()
+        # Unparseable env -S input must fail conservatively as Hold, never ValueError or pass.
+        with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
+                patch.object(guard, "system_read", return_value="12 888 0.1 env -S 'FOO=1 \"unterminated\n"), \
+                self.assertRaisesRegex(guard.Hold, "competing env process detected"):
             g.monitor()
 
     def test_wrong_version_dirty_or_missing_receipt_cannot_claim_success(self):
@@ -586,23 +604,24 @@ class GuardTest(unittest.TestCase):
         # BatchTimeout must take precedence over Hold("command deadline reached")
         # in both file_handles and PIPE capture loops, without calling stop_group.
         for use_files in (False, True):
-            with self.subTest(capture_file_handles=use_files):
-                g3 = guard.Guard(self.home)
-                g3.log = self.events.append
-                g3.last_check = time.monotonic()
-                g3.deadline = time.monotonic() - 0.1
-                fake_proc = Mock()
-                fake_proc.poll.return_value = None
-                fake_proc.stdout = None
-                fake_proc.stderr = None
-                with patch.object(guard, "stop_group") as stop_mock:
-                    with self.assertRaises(guard.BatchTimeout):
-                        g3.capture(
-                            fake_proc,
-                            time.monotonic() + 10,
-                            file_handles=(Mock(), None) if use_files else None,
-                        )
-                    stop_mock.assert_not_called()
+            for cmd_offset, label in ((10.0, "future_cmd_deadline"), (-0.05, "both_expired")):
+                with self.subTest(capture_file_handles=use_files, case=label):
+                    g3 = guard.Guard(self.home)
+                    g3.log = self.events.append
+                    g3.last_check = time.monotonic()
+                    g3.deadline = time.monotonic() - 0.1
+                    fake_proc = Mock()
+                    fake_proc.poll.return_value = None
+                    fake_proc.stdout = None
+                    fake_proc.stderr = None
+                    with patch.object(guard, "stop_group") as stop_mock:
+                        with self.assertRaises(guard.BatchTimeout):
+                            g3.capture(
+                                fake_proc,
+                                time.monotonic() + cmd_offset,
+                                file_handles=(Mock(), None) if use_files else None,
+                            )
+                        stop_mock.assert_not_called()
 
     def test_group_alive_handles_macos_eperm(self):
         with patch.object(guard.os, "killpg", side_effect=PermissionError("EPERM")):

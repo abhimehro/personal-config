@@ -131,16 +131,37 @@ def _match_gitnexus_args(args):
     return None
 
 
-def _safe_split(text):
-    try:
-        return shlex.split(text)
-    except ValueError:
-        return text.split()
+def _extract_env_split_arg(tokens, idx):
+    """Return (matched, payload_or_none, next_idx) for env -S/--split-string forms."""
+    tok = tokens[idx]
+    if tok in {"-S", "--split-string"}:
+        if idx + 1 < len(tokens):
+            return True, tokens[idx + 1], idx + 2
+        return True, None, idx + 1
+    if tok.startswith("--split-string="):
+        return True, tok.split("=", 1)[1], idx + 1
+    if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+        for pos, ch in enumerate(tok[1:], start=1):
+            if ch in {"u", "P", "C"}:
+                break
+            if ch == "S":
+                rest = tok[pos + 1 :]
+                if rest:
+                    return True, rest, idx + 1
+                if idx + 1 < len(tokens):
+                    return True, tokens[idx + 1], idx + 2
+                return True, None, idx + 1
+    return False, None, idx
 
 
 def competitor_category(command):
     """Match direct competing executable + subcommand, never raw argv text."""
-    tokens = _safe_split(command)
+    try:
+        tokens = shlex.split(command)
+        top_unbalanced = False
+    except ValueError:
+        tokens = command.split()
+        top_unbalanced = True
     idx = 0
     expansions = 0
     while idx < len(tokens):
@@ -153,31 +174,19 @@ def competitor_category(command):
                     if tok == "--":
                         idx += 1
                         break
-                    if tok in {"-S", "--split-string"} and idx + 1 < len(tokens):
-                        if expansions < 4:
-                            expanded = _safe_split(tokens[idx + 1]) if tokens[idx + 1] else []
-                            tokens = tokens[:idx] + expanded + tokens[idx + 2 :]
-                            expansions += 1
-                        else:
-                            idx += 2
-                        continue
-                    if tok.startswith(("--split-string=", "-S=")):
-                        if expansions < 4:
-                            rhs = tok.split("=", 1)[1]
-                            expanded = _safe_split(rhs) if rhs else []
-                            tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
-                            expansions += 1
-                        else:
-                            idx += 1
-                        continue
-                    if tok.startswith("-S") and len(tok) > 2:
-                        if expansions < 4:
-                            rhs = tok[2:]
-                            expanded = _safe_split(rhs) if rhs else []
-                            tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
-                            expansions += 1
-                        else:
-                            idx += 1
+                    matched_s, payload, next_idx = _extract_env_split_arg(tokens, idx)
+                    if matched_s:
+                        # Fail conservatively when -S/--split-string cannot be parsed cleanly
+                        # (unbalanced quotes, missing arg, or expansion depth limit) so
+                        # unparseable env -S input never counts as "no competitor".
+                        if top_unbalanced or payload is None or expansions >= 4:
+                            return "env"
+                        try:
+                            expanded = shlex.split(payload) if payload else []
+                        except ValueError:
+                            return "env"
+                        tokens = tokens[:idx] + expanded + tokens[next_idx:]
+                        expansions += 1
                         continue
                     if tok in ENV_VALUE_FLAGS and idx + 1 < len(tokens):
                         idx += 2
