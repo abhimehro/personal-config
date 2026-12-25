@@ -1075,9 +1075,9 @@ class Guard:
             # Do not start Git or clear a surviving worker's lock after cancellation.
             self.log(f"{repo.name} analysis interrupted; inspect checkout before retry")
             raise
-        except Failure:
+        except Failure as e:
             if self.checkout(repo) != (branch, head):
-                raise Hold("checkout changed during failed analysis")
+                raise Hold("checkout changed during failed analysis") from e
             raise
         if self.checkout(repo) != (branch, head):
             raise Hold("checkout changed during analysis; review, do not discard")
@@ -1123,9 +1123,9 @@ class Guard:
                                   cwd=repo, timeout=180, merged=True)
             except Hold:
                 raise
-            except Failure:
+            except Failure as e:
                 if self.checkout(repo) != before:
-                    raise Hold("checkout changed during failed preview; review manually")
+                    raise Hold("checkout changed during failed preview; review manually") from e
                 raise
             if self.checkout(repo) != before:
                 raise Hold("checkout changed during preview; review manually")
