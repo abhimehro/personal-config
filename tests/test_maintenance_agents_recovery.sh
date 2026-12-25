@@ -188,6 +188,33 @@ if [[ -f "$DEPLOY_DEST/bin/repo_maintenance_guard.py" && -x "$DEPLOY_DEST/bin/re
 else
 	fail "deploy_maintenance.sh failed to deploy executable repo_maintenance_guard.py"
 fi
+if [[ -f "$DEPLOY_DEST/lib/state.sh" && ! -x "$DEPLOY_DEST/lib/state.sh" ]]; then
+	pass "deploy_maintenance.sh preserves tracked 100644 on lib/state.sh"
+else
+	fail "deploy_maintenance.sh made tracked 100644 lib/state.sh executable"
+fi
+
+# Mode-only drift in the other direction: tracked 100644 must repair 0755 -> 0644.
+chmod 755 "$DEPLOY_DEST/lib/state.sh"
+mode_check_rc=0
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_lib_mode_check.out" 2>&1 || mode_check_rc=$?
+if [[ $mode_check_rc -eq 1 ]]; then
+	pass "deploy_maintenance.sh --check detects 0755 mode drift on tracked 100644 .sh"
+else
+	fail "expected exit 1 on tracked 100644 mode drift, got $mode_check_rc"
+fi
+assert_grep "deploy_maintenance.sh --check labels tracked 100644 mode drift" "drift \(mode\): lib/state\.sh" "$TEST_DIR/deploy_lib_mode_check.out"
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --dry-run >"$TEST_DIR/deploy_lib_mode_dry.out" 2>&1
+assert_grep "deploy_maintenance.sh --dry-run reports tracked 100644 mode update" "would update \(mode\): lib/state\.sh" "$TEST_DIR/deploy_lib_mode_dry.out"
+env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" >"$TEST_DIR/deploy_lib_mode_fix.out" 2>&1
+if [[ ! -x "$DEPLOY_DEST/lib/state.sh" ]]; then
+	pass "deploy_maintenance.sh repairs 0755 -> 0644 on tracked lib/state.sh"
+else
+	fail "deploy_maintenance.sh left tracked 100644 lib/state.sh executable"
+fi
 
 # Mode-only drift: byte-identical repo_maintenance_guard.py stuck at 0644 must be detected & repaired
 chmod 644 "$DEPLOY_DEST/bin/repo_maintenance_guard.py"
@@ -214,14 +241,19 @@ env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
 	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_mode_ok.out" 2>&1
 pass "deploy_maintenance.sh --check passes after mode repair"
 
-# Symlink migration: $DEST -> $SRC with a 0644 .py file must migrate cleanly
-# to a real directory with 0755 without touching $SRC.
+# Symlink migration: indexed 100755 and 100644 files must retain their modes
+# without touching the source files.
 SYM_SRC_REPO="$TEST_DIR/symlink_src_repo"
-mkdir -p "$SYM_SRC_REPO/maintenance/bin"
+mkdir -p "$SYM_SRC_REPO/maintenance/bin" "$SYM_SRC_REPO/maintenance/lib"
 cp "$REPO_ROOT/maintenance/bin/repo_maintenance_guard.py" "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py"
-chmod 644 "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py"
-printf '# sample\n' >"$SYM_SRC_REPO/maintenance/README.md"
+chmod 755 "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py"
+cp "$REPO_ROOT/maintenance/lib/state.sh" "$SYM_SRC_REPO/maintenance/lib/state.sh"
+chmod 644 "$SYM_SRC_REPO/maintenance/lib/state.sh"
+printf "# sample\n" >"$SYM_SRC_REPO/maintenance/README.md"
 chmod 644 "$SYM_SRC_REPO/maintenance/README.md"
+git -C "$SYM_SRC_REPO" init -q
+git -C "$SYM_SRC_REPO" add \
+	maintenance/bin/repo_maintenance_guard.py maintenance/lib/state.sh maintenance/README.md
 SYM_DEST="$TEST_DIR/symlink_dest"
 ln -s "$SYM_SRC_REPO/maintenance" "$SYM_DEST"
 env MAINTENANCE_INSTALL_DIR="$SYM_DEST" REPO_ROOT="$SYM_SRC_REPO" \
@@ -235,14 +267,19 @@ else
 	fail "deploy_maintenance.sh left $SYM_DEST as a symlink or non-directory"
 fi
 if [[ -x "$SYM_DEST/bin/repo_maintenance_guard.py" ]]; then
-	pass "deploy_maintenance.sh set 0755 on migrated repo_maintenance_guard.py"
+	pass "deploy_maintenance.sh preserved tracked 100755 on migrated repo_maintenance_guard.py"
 else
-	fail "migrated repo_maintenance_guard.py is not executable"
+	fail "migrated repo_maintenance_guard.py lost its tracked executable mode"
 fi
-if [[ ! -x "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py" ]]; then
-	pass "deploy_maintenance.sh left source 0644 file untouched during symlink migration"
+if [[ -f "$SYM_DEST/lib/state.sh" && ! -x "$SYM_DEST/lib/state.sh" ]]; then
+	pass "deploy_maintenance.sh preserved tracked 100644 during symlink migration"
 else
-	fail "deploy_maintenance.sh modified source file mode during symlink migration"
+	fail "migrated lib/state.sh did not preserve tracked 100644"
+fi
+if [[ -x "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py" && ! -x "$SYM_SRC_REPO/maintenance/lib/state.sh" ]]; then
+	pass "deploy_maintenance.sh left source modes untouched during symlink migration"
+else
+	fail "deploy_maintenance.sh modified source file modes during symlink migration"
 fi
 env MAINTENANCE_INSTALL_DIR="$SYM_DEST" REPO_ROOT="$SYM_SRC_REPO" \
 	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_sym_check.out" 2>&1

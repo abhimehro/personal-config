@@ -70,6 +70,44 @@ if [[ ${#FILES[@]} -eq 0 ]]; then
 	error "No files found to deploy under $SRC"
 	exit 2
 fi
+# The git index is authoritative for deployed permissions. Bash 3.2 has no
+# associative arrays, so keep parallel arrays for the tracked-mode lookup.
+if ! git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	error "Repo root is not a git worktree: $REPO_ROOT"
+	exit 2
+fi
+MODE_PATHS=()
+MODE_VALUES=()
+while read -r mode _ _ path; do
+	MODE_PATHS+=("${path#maintenance/}")
+	MODE_VALUES+=("$mode")
+done < <(git -C "$REPO_ROOT" ls-files --stage -- maintenance)
+
+want_mode=
+mode_for() {
+	local rel=$1 i
+	for ((i = 0; i < ${#MODE_PATHS[@]}; i++)); do
+		if [[ ${MODE_PATHS[$i]} == "$rel" ]]; then
+			case ${MODE_VALUES[$i]} in
+			100644) want_mode=644 ;;
+			100755) want_mode=755 ;;
+			*)
+				error "Unsupported git mode ${MODE_VALUES[$i]} for maintenance/$rel"
+				return 2
+				;;
+			esac
+			return 0
+		fi
+	done
+	error "No git index entry for maintenance/$rel"
+	return 2
+}
+
+if [[ "$(uname -s)" == "Darwin" ]]; then
+	file_mode() { stat -f "%Lp" "$1"; }
+else
+	file_mode() { stat -c "%a" "$1"; }
+fi
 
 # The symlink case is the whole reason this script exists, so call it out.
 if [[ -L $DEST ]]; then
@@ -91,11 +129,8 @@ if [[ -L $DEST ]]; then
 		src_file="$SRC/$rel"
 		dest_file="$tmp_dest/$rel"
 		mkdir -p "$(dirname "$dest_file")"
-		if [[ $rel == *.sh || $rel == *.py ]]; then
-			install -m 755 "$src_file" "$dest_file"
-		else
-			install -m 644 "$src_file" "$dest_file"
-		fi
+		mode_for "$rel"
+		install -m "$want_mode" "$src_file" "$dest_file"
 	done
 	rm -f "$DEST"
 	mv "$tmp_dest" "$DEST"
@@ -111,15 +146,15 @@ for rel in "${FILES[@]}"; do
 	src_file="$SRC/$rel"
 	dest_file="$DEST/$rel"
 
-	want_exec=0
-	[[ $rel == *.sh || $rel == *.py ]] && want_exec=1
+	mode_for "$rel"
 	content_match=0
 	mode_match=0
 	if [[ -f $dest_file ]] && cmp -s "$src_file" "$dest_file"; then
 		content_match=1
 	fi
 	if [[ -f $dest_file ]]; then
-		if [[ $want_exec -eq 1 && -x $dest_file ]] || [[ $want_exec -eq 0 && ! -x $dest_file ]]; then
+		actual_mode=$(file_mode "$dest_file")
+		if [[ $actual_mode == "$want_mode" ]]; then
 			mode_match=1
 		fi
 	fi
@@ -146,11 +181,7 @@ for rel in "${FILES[@]}"; do
 	fi
 
 	mkdir -p "$(dirname "$dest_file")"
-	if [[ $rel == *.sh || $rel == *.py ]]; then
-		install -m 755 "$src_file" "$dest_file"
-	else
-		install -m 644 "$src_file" "$dest_file"
-	fi
+	install -m "$want_mode" "$src_file" "$dest_file"
 	changed=$((changed + 1))
 done
 
