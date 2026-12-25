@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -161,32 +162,54 @@ class GuardTest(unittest.TestCase):
                         g.update(mirror, "main")
 
     def test_real_git_merge_ignored_collisions_and_branch_switch(self):
+        fixture_env = {
+            **os.environ,
+            "HOME": str(self.home),
+            "XDG_CONFIG_HOME": str(self.home / ".config"),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+        }
+        git_base = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false"]
+
+        def git_call(*args, cwd=None, silence_stderr=False):
+            subprocess.check_call(
+                [*git_base, *args],
+                cwd=cwd,
+                env=fixture_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL if silence_stderr else None,
+            )
+
+        def git_out(*args, cwd=None):
+            return subprocess.check_output(
+                [*git_base, *args],
+                cwd=cwd,
+                env=fixture_env,
+                text=True,
+            ).strip()
+
         def make_bare_and_mirror(name, *, ign_setup):
             origin = self.home / f"origin-{name}.git"
             work = self.home / f"work-{name}"
             mirror = self.home / f"mirror-{name}"
-            git_env = ["git", "-c", "core.hooksPath=/dev/null"]
-            subprocess.check_call([*git_env, "init", "--bare", "-b", "main", str(origin)], stdout=subprocess.DEVNULL)
-            subprocess.check_call([*git_env, "clone", str(origin), str(work)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            for cmd in (
-                ["config", "user.email", "t@example.invalid"],
-                ["config", "user.name", "Test"],
-            ):
-                subprocess.check_call(["git", "-C", str(work), *cmd])
+            git_call("init", "--bare", "-b", "main", str(origin))
+            git_call("clone", str(origin), str(work), silence_stderr=True)
+            git_call("-C", str(work), "config", "user.email", "t@example.invalid")
+            git_call("-C", str(work), "config", "user.name", "Test")
             (work / ".gitignore").write_text("*.ign\nLocal.env\nlocal.env\nfoo/\nfoo\n")
             (work / "base.txt").write_text("base\n")
-            subprocess.check_call(["git", "-C", str(work), "add", ".gitignore", "base.txt"])
-            subprocess.check_call([*git_env, "-C", str(work), "commit", "-m", "c1"], stdout=subprocess.DEVNULL)
-            c1 = subprocess.check_output(["git", "-C", str(work), "rev-parse", "HEAD"], text=True).strip()
-            subprocess.check_call(["git", "-C", str(work), "push", "-u", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.check_call([*git_env, "clone", str(origin), str(mirror)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.check_call(["git", "-C", str(mirror), "remote", "set-url", "origin", f"git@github.com:abhimehro/{mirror.name}.git"])
+            git_call("-C", str(work), "add", ".gitignore", "base.txt")
+            git_call("-C", str(work), "commit", "-m", "c1")
+            c1 = git_out("-C", str(work), "rev-parse", "HEAD")
+            git_call("-C", str(work), "push", "-u", "origin", "main", silence_stderr=True)
+            git_call("clone", str(origin), str(mirror), silence_stderr=True)
+            git_call("-C", str(mirror), "remote", "set-url", "origin", f"git@github.com:abhimehro/{mirror.name}.git")
             ign_setup(work, mirror)
-            subprocess.check_call([*git_env, "-C", str(work), "commit", "-m", "c2"], stdout=subprocess.DEVNULL)
-            c2 = subprocess.check_output(["git", "-C", str(work), "rev-parse", "HEAD"], text=True).strip()
-            subprocess.check_call(["git", "-C", str(work), "push", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            git_call("-C", str(work), "commit", "-m", "c2")
+            c2 = git_out("-C", str(work), "rev-parse", "HEAD")
+            git_call("-C", str(work), "push", "origin", "main", silence_stderr=True)
             # Pre-populate tracking ref without network fetch via local fetch
-            subprocess.check_call(["git", "-C", str(mirror), "fetch", str(origin), "refs/heads/main:refs/remotes/origin/main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            git_call("-C", str(mirror), "fetch", str(origin), "refs/heads/main:refs/remotes/origin/main", silence_stderr=True)
             return mirror, c1, c2
 
         def run_real_update(mirror):
@@ -207,55 +230,55 @@ class GuardTest(unittest.TestCase):
         # 1. Exact ignored collision
         def exact_setup(w, m):
             (w / "a.ign").write_text("tracked\n")
-            subprocess.check_call(["git", "-C", str(w), "add", "-f", "a.ign"])
+            git_call("-C", str(w), "add", "-f", "a.ign")
             (m / "a.ign").write_text("keep\n")
         m1, c1, _ = make_bare_and_mirror("exact", ign_setup=exact_setup)
         with self.assertRaises(guard.Failure):
             run_real_update(m1)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m1), "rev-parse", "HEAD"], text=True).strip(), c1)
+        self.assertEqual(git_out("-C", str(m1), "rev-parse", "HEAD"), c1)
         self.assertEqual((m1 / "a.ign").read_text(), "keep\n")
 
         # 2. APFS case-insensitive ignored collision (Local.env vs local.env)
         def case_setup(w, m):
             (w / "local.env").write_text("tracked\n")
-            subprocess.check_call(["git", "-C", str(w), "add", "-f", "local.env"])
+            git_call("-C", str(w), "add", "-f", "local.env")
             (m / "Local.env").write_text("keep_upper\n")
         m2, c1, _ = make_bare_and_mirror("case", ign_setup=case_setup)
         with self.assertRaises(guard.Failure):
             run_real_update(m2)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m2), "rev-parse", "HEAD"], text=True).strip(), c1)
+        self.assertEqual(git_out("-C", str(m2), "rev-parse", "HEAD"), c1)
         self.assertEqual((m2 / "Local.env").read_text(), "keep_upper\n")
 
         # 3. D/F collision: ignored foo/secret.txt vs tracked file foo
         def df1_setup(w, m):
             (w / "foo").write_text("tracked_file\n")
-            subprocess.check_call(["git", "-C", str(w), "add", "-f", "foo"])
+            git_call("-C", str(w), "add", "-f", "foo")
             (m / "foo").mkdir()
             (m / "foo/secret.txt").write_text("keep_secret\n")
         m3, c1, _ = make_bare_and_mirror("df1", ign_setup=df1_setup)
         with self.assertRaises(guard.Failure):
             run_real_update(m3)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m3), "rev-parse", "HEAD"], text=True).strip(), c1)
+        self.assertEqual(git_out("-C", str(m3), "rev-parse", "HEAD"), c1)
         self.assertEqual((m3 / "foo/secret.txt").read_text(), "keep_secret\n")
 
         # 4. D/F collision: ignored file foo vs tracked foo/bar.txt
         def df2_setup(w, m):
             (w / "foo").mkdir()
             (w / "foo/bar.txt").write_text("tracked_nested\n")
-            subprocess.check_call(["git", "-C", str(w), "add", "-f", "foo/bar.txt"])
+            git_call("-C", str(w), "add", "-f", "foo/bar.txt")
             (m / "foo").write_text("keep_file\n")
         m4, c1, _ = make_bare_and_mirror("df2", ign_setup=df2_setup)
         with self.assertRaises(guard.Failure):
             run_real_update(m4)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m4), "rev-parse", "HEAD"], text=True).strip(), c1)
+        self.assertEqual(git_out("-C", str(m4), "rev-parse", "HEAD"), c1)
         self.assertEqual((m4 / "foo").read_text(), "keep_file\n")
 
         # 5. Concurrent branch switch during fetch is rejected before merge
         def clean_setup(w, _m):
             (w / "base.txt").write_text("c2\n")
-            subprocess.check_call(["git", "-C", str(w), "add", "base.txt"])
+            git_call("-C", str(w), "add", "base.txt")
         m5, c1, c2 = make_bare_and_mirror("switch", ign_setup=clean_setup)
-        subprocess.check_call(["git", "-C", str(m5), "branch", "feature", c1])
+        git_call("-C", str(m5), "branch", "feature", c1)
         g5 = guard.Guard(self.home)
         g5.clones = self.home
         g5.log = self.events.append
@@ -264,18 +287,18 @@ class GuardTest(unittest.TestCase):
         orig_run5 = g5.run
         def switch_on_fetch(args, cwd=None, **kw):
             if "fetch" in args:
-                subprocess.check_call(["git", "-C", str(cwd), "switch", "-q", "feature"])
+                git_call("-C", str(cwd), "switch", "-q", "feature")
                 return ""
             return orig_run5(args, cwd=cwd, **kw)
         g5.run = switch_on_fetch
         with g5.locked(), patch.dict(guard.MIRRORS, {m5.name: "main"}), self.assertRaisesRegex(guard.Failure, "HEAD moved"):
             g5.update(m5, "main")
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m5), "rev-parse", "main"], text=True).strip(), c1)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m5), "rev-parse", "feature"], text=True).strip(), c1)
+        self.assertEqual(git_out("-C", str(m5), "rev-parse", "main"), c1)
+        self.assertEqual(git_out("-C", str(m5), "rev-parse", "feature"), c1)
 
         # 6. Switch between pre-merge checkout() and merge is detected post-merge
         # (documents single-command `git merge` boundary — no split update-ref/read-tree)
-        subprocess.check_call(["git", "-C", str(m5), "switch", "-q", "main"])
+        git_call("-C", str(m5), "switch", "-q", "main")
         g6 = guard.Guard(self.home)
         g6.clones = self.home
         g6.log = self.events.append
@@ -286,13 +309,13 @@ class GuardTest(unittest.TestCase):
             if "fetch" in args:
                 return ""
             if "merge" in args:
-                subprocess.check_call(["git", "-C", str(cwd), "switch", "-q", "feature"])
+                git_call("-C", str(cwd), "switch", "-q", "feature")
             return orig_run6(args, cwd=cwd, **kw)
         g6.run = switch_before_merge
         with g6.locked(), patch.dict(guard.MIRRORS, {m5.name: "main"}), self.assertRaisesRegex(guard.Failure, "not verified"):
             g6.update(m5, "main")
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m5), "rev-parse", "main"], text=True).strip(), c1)
-        self.assertEqual(subprocess.check_output(["git", "-C", str(m5), "rev-parse", "feature"], text=True).strip(), c2)
+        self.assertEqual(git_out("-C", str(m5), "rev-parse", "main"), c1)
+        self.assertEqual(git_out("-C", str(m5), "rev-parse", "feature"), c2)
 
     def test_repair_stranded_gitnexusrc_safety_checks(self):
         mirror = self.mirror()
@@ -395,6 +418,13 @@ class GuardTest(unittest.TestCase):
             ("env -u FOO gitnexus analyze", "gitnexus"),
             ("env -C /tmp/repo gitnexus analyze", "gitnexus"),
             ("env -S 'gitnexus analyze'", "gitnexus"),
+            ("env -S 'FOO=1 gitnexus analyze'", "gitnexus"),
+            ("env -S'-u FOO gitnexus analyze'", "gitnexus"),
+            ('env -S "unterminated', None),
+            ("env -S 'FOO=1 \"unterminated'", None),
+            ("gitnexus auto-sync", "gitnexus"),
+            ("gitnexus auto-sync status", None),
+            ("gitnexus auto-sync stop", None),
             ("timeout -s TERM 10m gitnexus analyze", "gitnexus"),
             ("exec -a foo gitnexus analyze", "gitnexus"),
             ("time -f %e trunk check", "trunk"),
@@ -426,6 +456,13 @@ class GuardTest(unittest.TestCase):
             g.monitor()
         with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
                 patch.object(guard, "system_read", return_value="11 999 0.1 /bin/trunk check\n"), \
+                self.assertRaisesRegex(guard.Hold, "competing trunk process detected"):
+            g.monitor()
+        # A competing process sharing os.getpgrp() (with pid != os.getpid()) must still be detected.
+        other_pid = os.getpid() + 1
+        same_pgid = os.getpgrp()
+        with patch.object(guard, "telemetry", return_value=(1, 0.1, 20, 0)), \
+                patch.object(guard, "system_read", return_value=f"{other_pid} {same_pgid} 0.1 /bin/trunk check\n"), \
                 self.assertRaisesRegex(guard.Hold, "competing trunk process detected"):
             g.monitor()
 
@@ -544,6 +581,28 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(guard.wait_group_gone(type("P", (), {"pid": proc_pid_seen[0]})(), time.monotonic() + 3))
         self.assertTrue(marker.is_file(), "child died before finishing writes (SIGPIPE?)")
         lock_file.write_text("")
+
+        # When guard.deadline expires at or before command end inside capture(),
+        # BatchTimeout must take precedence over Hold("command deadline reached")
+        # in both file_handles and PIPE capture loops, without calling stop_group.
+        for use_files in (False, True):
+            with self.subTest(capture_file_handles=use_files):
+                g3 = guard.Guard(self.home)
+                g3.log = self.events.append
+                g3.last_check = time.monotonic()
+                g3.deadline = time.monotonic() - 0.1
+                fake_proc = Mock()
+                fake_proc.poll.return_value = None
+                fake_proc.stdout = None
+                fake_proc.stderr = None
+                with patch.object(guard, "stop_group") as stop_mock:
+                    with self.assertRaises(guard.BatchTimeout):
+                        g3.capture(
+                            fake_proc,
+                            time.monotonic() + 10,
+                            file_handles=(Mock(), None) if use_files else None,
+                        )
+                    stop_mock.assert_not_called()
 
     def test_group_alive_handles_macos_eperm(self):
         with patch.object(guard.os, "killpg", side_effect=PermissionError("EPERM")):

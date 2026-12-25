@@ -3,5 +3,12 @@
 # branches, stage changes or commit what's already in someone else's index.
 set -euo pipefail
 export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-here="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+src="${BASH_SOURCE[0]}"
+while [[ -L $src ]]; do
+	dir="$(cd -P -- "$(dirname -- "$src")" && pwd)"
+	target="$(readlink "$src")"
+	[[ $target != /* ]] && target="$dir/$target"
+	src="$target"
+done
+here="$(cd -P -- "$(dirname -- "$src")" && pwd)"
 exec python3 -IB "$here/repo_maintenance_guard.py" trunk "$@"

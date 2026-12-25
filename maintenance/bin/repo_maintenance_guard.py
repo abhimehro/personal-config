@@ -122,20 +122,27 @@ def _match_gitnexus_args(args):
     sub = positional[0]
     if sub in {"analyze", "watch"}:
         return "gitnexus"
-    if sub == "auto-sync" and any(a in {"start", "restart"} for a in positional[1:]):
-        return "gitnexus"
+    if sub == "auto-sync":
+        action = positional[1] if len(positional) > 1 else "start"
+        if action in {"start", "restart"}:
+            return "gitnexus"
     if sub == "embeddings" and any(a == "sync" for a in positional[1:]):
         return "gitnexus"
     return None
 
 
+def _safe_split(text):
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return text.split()
+
+
 def competitor_category(command):
     """Match direct competing executable + subcommand, never raw argv text."""
-    try:
-        tokens = shlex.split(command)
-    except ValueError:
-        tokens = command.split()
+    tokens = _safe_split(command)
     idx = 0
+    expansions = 0
     while idx < len(tokens):
         base = Path(tokens[idx]).name
         if base in WRAPPER_BINS:
@@ -147,14 +154,31 @@ def competitor_category(command):
                         idx += 1
                         break
                     if tok in {"-S", "--split-string"} and idx + 1 < len(tokens):
-                        expanded = shlex.split(tokens[idx + 1]) if tokens[idx + 1] else []
-                        tokens = tokens[:idx] + expanded + tokens[idx + 2 :]
-                        break
+                        if expansions < 4:
+                            expanded = _safe_split(tokens[idx + 1]) if tokens[idx + 1] else []
+                            tokens = tokens[:idx] + expanded + tokens[idx + 2 :]
+                            expansions += 1
+                        else:
+                            idx += 2
+                        continue
                     if tok.startswith(("--split-string=", "-S=")):
-                        rhs = tok.split("=", 1)[1]
-                        expanded = shlex.split(rhs) if rhs else []
-                        tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
-                        break
+                        if expansions < 4:
+                            rhs = tok.split("=", 1)[1]
+                            expanded = _safe_split(rhs) if rhs else []
+                            tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
+                            expansions += 1
+                        else:
+                            idx += 1
+                        continue
+                    if tok.startswith("-S") and len(tok) > 2:
+                        if expansions < 4:
+                            rhs = tok[2:]
+                            expanded = _safe_split(rhs) if rhs else []
+                            tokens = tokens[:idx] + expanded + tokens[idx + 1 :]
+                            expansions += 1
+                        else:
+                            idx += 1
+                        continue
                     if tok in ENV_VALUE_FLAGS and idx + 1 < len(tokens):
                         idx += 2
                         continue
@@ -352,10 +376,7 @@ def competing(group):
     cpu = 0.0
     observed = False
     self_pid = str(os.getpid())
-    self_pgid = str(os.getpgrp())
-    skip_pgids = {self_pgid}
-    if group:
-        skip_pgids.add(str(group))
+    skip_pgid = str(group) if group else None
     for line in listing.splitlines():
         fields = line.strip().split(None, 3)
         if len(fields) < 3:
@@ -366,7 +387,7 @@ def competing(group):
         except ValueError as exc:
             raise Hold("CPU telemetry unavailable") from exc
         observed = True
-        if len(fields) == 4 and pid != self_pid and pgid not in skip_pgids:
+        if len(fields) == 4 and pid != self_pid and pgid != skip_pgid:
             category = competitor_category(fields[3])
             if category:
                 return f"competing {category} process detected (pgid={pgid})"
@@ -593,13 +614,15 @@ class Guard:
             # or uninterruptible merge hold while the child continues running.
             while proc.poll() is None:
                 tick = time.monotonic()
+                if tick >= self.deadline:
+                    raise BatchTimeout("batch timeout (6h) reached; leaving active work unstopped")
                 if tick >= end:
                     raise Hold("command deadline reached")
                 if tick - self.last_check > 12:
                     raise Hold("system stopped responding")
                 if tick - self.last_check >= 3:
                     self.monitor(proc.pid)
-                wait = min(1.0, end - tick)
+                wait = min(1.0, end - tick, self.deadline - tick)
                 try:
                     proc.wait(timeout=wait)
                 except subprocess.TimeoutExpired:
@@ -614,13 +637,15 @@ class Guard:
                     streams.register(stream, selectors.EVENT_READ)
             while streams.get_map() or proc.poll() is None:
                 tick = time.monotonic()
+                if tick >= self.deadline:
+                    raise BatchTimeout("batch timeout (6h) reached; leaving active work unstopped")
                 if tick >= end:
                     raise Hold("command deadline reached")
                 if tick - self.last_check > 12:
                     raise Hold("system stopped responding")
                 if tick - self.last_check >= 3:
                     self.monitor(proc.pid)
-                wait = min(1.0, end - tick)
+                wait = min(1.0, end - tick, self.deadline - tick)
                 if not streams.get_map():
                     try:
                         proc.wait(timeout=wait)

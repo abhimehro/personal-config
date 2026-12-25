@@ -214,6 +214,40 @@ env MAINTENANCE_INSTALL_DIR="$DEPLOY_DEST" REPO_ROOT="$REPO_ROOT" \
 	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_mode_ok.out" 2>&1
 pass "deploy_maintenance.sh --check passes after mode repair"
 
+# Symlink migration: $DEST -> $SRC with a 0644 .py file must migrate cleanly
+# to a real directory with 0755 without touching $SRC.
+SYM_SRC_REPO="$TEST_DIR/symlink_src_repo"
+mkdir -p "$SYM_SRC_REPO/maintenance/bin"
+cp "$REPO_ROOT/maintenance/bin/repo_maintenance_guard.py" "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py"
+chmod 644 "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py"
+printf '# sample\n' >"$SYM_SRC_REPO/maintenance/README.md"
+chmod 644 "$SYM_SRC_REPO/maintenance/README.md"
+SYM_DEST="$TEST_DIR/symlink_dest"
+ln -s "$SYM_SRC_REPO/maintenance" "$SYM_DEST"
+env MAINTENANCE_INSTALL_DIR="$SYM_DEST" REPO_ROOT="$SYM_SRC_REPO" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --dry-run >"$TEST_DIR/deploy_sym_dry.out" 2>&1
+assert_grep "deploy_maintenance.sh --dry-run reports symlink replacement" "would replace symlink" "$TEST_DIR/deploy_sym_dry.out"
+env MAINTENANCE_INSTALL_DIR="$SYM_DEST" REPO_ROOT="$SYM_SRC_REPO" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" >"$TEST_DIR/deploy_sym.out" 2>&1
+if [[ ! -L $SYM_DEST && -d $SYM_DEST ]]; then
+	pass "deploy_maintenance.sh replaced symlink with real directory"
+else
+	fail "deploy_maintenance.sh left $SYM_DEST as a symlink or non-directory"
+fi
+if [[ -x "$SYM_DEST/bin/repo_maintenance_guard.py" ]]; then
+	pass "deploy_maintenance.sh set 0755 on migrated repo_maintenance_guard.py"
+else
+	fail "migrated repo_maintenance_guard.py is not executable"
+fi
+if [[ ! -x "$SYM_SRC_REPO/maintenance/bin/repo_maintenance_guard.py" ]]; then
+	pass "deploy_maintenance.sh left source 0644 file untouched during symlink migration"
+else
+	fail "deploy_maintenance.sh modified source file mode during symlink migration"
+fi
+env MAINTENANCE_INSTALL_DIR="$SYM_DEST" REPO_ROOT="$SYM_SRC_REPO" \
+	bash "$REPO_ROOT/scripts/deploy_maintenance.sh" --check >"$TEST_DIR/deploy_sym_check.out" 2>&1
+pass "deploy_maintenance.sh --check passes after symlink migration"
+
 ENABLE_COUNT="$(grep -c '^launchctl enable gui/' "$LCTL_CALLS" || true)"
 BOOTSTRAP_COUNT="$(grep -c '^launchctl bootstrap gui/' "$LCTL_CALLS" || true)"
 if [[ $ENABLE_COUNT -eq 11 && $BOOTSTRAP_COUNT -eq 11 ]]; then

@@ -23,6 +23,9 @@ set -Eeuo pipefail
 REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
 SRC="$REPO_ROOT/maintenance"
 DEST="${MAINTENANCE_INSTALL_DIR:-$HOME/Library/Maintenance}"
+while [[ $DEST != "/" && $DEST == */ ]]; do
+	DEST="${DEST%/}"
+done
 
 log() { printf '[INFO] %s\n' "$*"; }
 success() { printf '[OK] %s\n' "$*"; }
@@ -76,6 +79,30 @@ if [[ -L $DEST ]]; then
 		error "Drift: $DEST must be a real directory, not a symlink"
 		exit 1
 	fi
+	if [[ $MODE == dry-run ]]; then
+		log "would replace symlink $DEST with a real directory (${#FILES[@]} file(s))"
+		exit 0
+	fi
+	dest_parent="$(dirname "$DEST")"
+	dest_base="$(basename "$DEST")"
+	tmp_dest="$(mktemp -d "${dest_parent}/${dest_base}.tmp.XXXXXX")"
+	trap '[[ -n ${tmp_dest:-} && -d ${tmp_dest:-} ]] && rm -rf "$tmp_dest"' EXIT
+	for rel in "${FILES[@]}"; do
+		src_file="$SRC/$rel"
+		dest_file="$tmp_dest/$rel"
+		mkdir -p "$(dirname "$dest_file")"
+		if [[ $rel == *.sh || $rel == *.py ]]; then
+			install -m 755 "$src_file" "$dest_file"
+		else
+			install -m 644 "$src_file" "$dest_file"
+		fi
+	done
+	rm -f "$DEST"
+	mv "$tmp_dest" "$DEST"
+	tmp_dest=""
+	trap - EXIT
+	success "Replaced symlink with a real directory at $DEST (${#FILES[@]} file(s))"
+	exit 0
 fi
 
 drift=0
@@ -139,24 +166,6 @@ fi
 if [[ $MODE == dry-run ]]; then
 	log "$drift file(s) would change"
 	exit 0
-fi
-
-# Replace the symlink only after the copy succeeded, so a failure leaves the
-# previous working tree in place.
-if [[ -L $DEST ]]; then
-	rm -f "$DEST"
-	mkdir -p "$DEST"
-	for rel in "${FILES[@]}"; do
-		src_file="$SRC/$rel"
-		dest_file="$DEST/$rel"
-		mkdir -p "$(dirname "$dest_file")"
-		if [[ $rel == *.sh || $rel == *.py ]]; then
-			install -m 755 "$src_file" "$dest_file"
-		else
-			install -m 644 "$src_file" "$dest_file"
-		fi
-	done
-	success "Replaced symlink with a real directory at $DEST"
 fi
 
 success "Deployed $changed file(s) to $DEST"
