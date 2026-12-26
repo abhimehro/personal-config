@@ -1,5 +1,12 @@
 # Lessons Learned
 
+## Portable cleanup probes (#846)
+
+Test cleanup with a `find` fixture that rejects GNU-only actions. Distinguish
+an empty, successful search from a traversal error before removing a tree:
+the same unsupported flag can suppress stale-tree cleanup or make a valid
+installation appear to lack metadata.
+
 ## Live cleanup fixtures (#846)
 
 Install command mocks before the first preview or live run. Check that the

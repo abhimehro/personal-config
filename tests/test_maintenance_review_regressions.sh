@@ -77,6 +77,11 @@ MOCK
 cat >"$mock/find" <<'MOCK'
 #!/bin/bash
 [[ $1 == /tmp ]] && exit 0
+[[ $1 == "$CASK_FIXTURE/unreadable/.metadata" ]] && exit 1
+# Simulate macOS find on GNU/Linux too.
+for arg in "$@"; do
+	[[ $arg == -quit ]] && exit 1
+done
 exec /usr/bin/find "$@"
 MOCK
 chmod +x "$mock/"*
@@ -95,6 +100,12 @@ TMPDIR="$TEST_DIR" bash "$fixture/bin/execute_cleanup.sh" --yes >"$TEST_DIR/live
 grep -Fq 'old-temp.fixture' "$HOME/Library/Logs/maintenance/execute_cleanup.log" || fail 'live did not use configured TMPDIR'
 [[ ! -e $old_temp ]] || fail 'live fixture did not remove the same candidate'
 
+# An unsuccessful scan with no output must not authorize deletion.
+if destructive_tree_is_stale "$TEST_DIR/missing" 30 2>"$TEST_DIR/scan.audit"; then
+	fail 'failed scan was mistaken for a stale tree'
+fi
+grep -Fq 'Incomplete scan under' "$TEST_DIR/scan.audit" || fail 'scan error was not audited'
+
 # Both roots are old enough and large enough, but only one has no recent child.
 for scenario in active stale; do
 	project="$TEST_PROJECTS/$scenario"
@@ -112,6 +123,9 @@ bash "$fixture/bin/node_maintenance.sh" --dry-run >"$TEST_DIR/node.log" 2>&1
 grep -Fq 'stale/node_modules' "$TEST_DIR/node.log" || fail 'stale node_modules missing from preview'
 if grep -Fq 'active/node_modules' "$TEST_DIR/node.log"; then
 	fail 'active node_modules selected despite recent nested activity'
+fi
+if grep -Fq 'Incomplete scan under' "$TEST_DIR/node.log"; then
+	fail 'recent files were misreported as a failed scan'
 fi
 
 # Redirect the system-temp root to a fixture so a nested TMPDIR cannot make
@@ -142,10 +156,14 @@ fi
 # Confirm Brew continues after its two audited Caskroom removal failures.
 export BREW_CALLS="$TEST_DIR/brew.calls"
 mkdir -p "$CASK_FIXTURE/has-metadata/.metadata/version/date/Casks" "$CASK_FIXTURE/has-metadata/old.upgrading" "$CASK_FIXTURE/leftover"
+mkdir -p "$CASK_FIXTURE/unreadable/.metadata"
 touch "$CASK_FIXTURE/has-metadata/.metadata/version/date/Casks/entry.json"
 cat >"$mock/rm" <<'MOCK'
 #!/bin/bash
 for arg in "$@"; do
+	if [[ $arg == "$CASK_FIXTURE/unreadable" ]]; then
+		touch "$CASK_FIXTURE/removal-attempt"
+	fi
 	if [[ $arg == "$CASK_FIXTURE/"* ]]; then
 		exit 1
 	fi
@@ -157,5 +175,7 @@ bash "$fixture/bin/brew_maintenance.sh" >"$TEST_DIR/brew.log" 2>&1
 grep -Fxq autoremove "$BREW_CALLS" || fail 'Caskroom failure stopped Homebrew autoremove'
 grep -Fq 'Could not remove upgrade staging directory' "$TEST_DIR/brew.log" || fail 'upgrade staging failure not logged'
 grep -Fq 'Could not remove Caskroom leftover' "$TEST_DIR/brew.log" || fail 'Caskroom failure not logged'
+grep -Fq 'Could not scan Caskroom metadata for unreadable' "$TEST_DIR/brew.log" || fail 'metadata scan failure not logged'
+[[ ! -e $CASK_FIXTURE/removal-attempt ]] || fail 'attempted removal after a failed Caskroom metadata scan'
 
 printf '%s\n' 'PASS: escaped deletion failures, config parity, active dependency retention, and resilient Homebrew cleanup'

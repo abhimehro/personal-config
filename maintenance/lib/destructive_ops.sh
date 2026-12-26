@@ -170,10 +170,18 @@ destructive_find_delete() {
 	fi
 }
 
-# Removal requires a successful scan with no recent descendants. A failed
-# traversal (permissions, I/O, etc.) is not evidence that a tree is stale.
-destructive_tree_is_stale() {
-	local recent
-	recent=$(find "$1" -mindepth 1 -mtime "-$2" -print -quit 2>/dev/null) || return 1
-	[[ -z $recent ]]
-}
+# Only a successful scan with no matches permits removal. Invert the root's
+# age test so descendants at the cutoff are protected too.
+destructive_tree_is_stale() (
+	set -o pipefail
+	# Stop reading at the first match without a GNU-only find action.
+	if find "$1" -mindepth 1 ! -mtime "+$2" -print0 2>/dev/null | while IFS= read -r -d '' _; do
+		exit 1
+	done; then
+		return 0
+	# A match may cause SIGPIPE in find. Warn only if no match was read.
+	elif ((PIPESTATUS[1] == 0)); then
+		destructive_audit 'Incomplete scan under' "$1"
+	fi
+	return 1
+)
