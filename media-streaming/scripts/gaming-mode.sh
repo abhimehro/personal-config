@@ -77,7 +77,22 @@ stop_stack() {
 	log "Media stack suspended. Run gaming-mode off to restore."
 }
 
+check_restore_plists() {
+	# Legacy setup linked directly to what are now unrendered templates.
+	# Check the entire stack before clearing the marker or starting any job.
+	local a
+	for a in "${AGENTS[@]}"; do
+		if [[ -L $(plist_for "$a") ]]; then
+			log "Cannot restore $a from a linked plist. From the checkout root, run:" >&2
+			log "  media-streaming/scripts/sync-launchagents.sh --media-only --preserve-suspension" >&2
+			log "Then retry gaming-mode off." >&2
+			return 1
+		fi
+	done
+}
+
 start_stack() {
+	check_restore_plists || return 1
 	if [[ -d $SUSPENSION_DIR ]] && ! rmdir "$SUSPENSION_DIR"; then
 		log "Cannot clear Gaming Mode suspension" >&2
 		return 1

@@ -419,7 +419,9 @@ class LaunchAgentTests(unittest.TestCase):
     def installed_plist(self, template: Path) -> Path:
         return self.home / "Library/LaunchAgents" / template.name
 
-    def gaming_mode(self, *args: str) -> None:
+    def gaming_mode(
+        self, *args: str, expected_rc: int = 0
+    ) -> subprocess.CompletedProcess:
         result = subprocess.run(
             ["bash", str(ROOT / "media-streaming/scripts/gaming-mode.sh"), *args],
             capture_output=True,
@@ -427,7 +429,8 @@ class LaunchAgentTests(unittest.TestCase):
             text=True,
             check=False,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, expected_rc, result.stderr)
+        return result
 
     def test_sync_dry_run_and_redeployment_from_symlinked_command(self) -> None:
         self.prepare_sync(MEDIA_TEMPLATE, loaded=MEDIA_LABEL)
@@ -512,6 +515,39 @@ class LaunchAgentTests(unittest.TestCase):
                 self.render(self.repo / template).stdout,
             )
         self.sync("--prune")  # Subsequent login sync has no migration flag.
+        self.assertFalse(self.actions.exists())
+
+    def test_restore_refuses_legacy_link_until_migrated(self) -> None:
+        server = MEDIA_TEMPLATE.with_name("com.speedybee.media.server.plist")
+        self.prepare_sync(server)
+        installed = self.installed_plist(server)
+        installed.parent.mkdir(parents=True)
+        installed.symlink_to(self.repo / server)
+
+        result = self.gaming_mode("off", expected_rc=1)
+        self.assertIn("--media-only --preserve-suspension", result.stderr)
+        self.assertFalse(self.actions.exists())
+        self.assertTrue(installed.is_symlink())
+
+        self.sync("--media-only", "--preserve-suspension")
+        self.assertFalse(installed.is_symlink())
+        self.assertEqual(installed.read_bytes(), self.render(self.repo / server).stdout)
+        self.assertFalse(self.actions.exists())
+        self.gaming_mode("off")
+        self.assertEqual(
+            self.actions.read_text().strip(), f"bootstrap gui/{os.getuid()} {installed}"
+        )
+        self.assertFalse((self.home / SUSPENSION_DIR).exists())
+
+    def test_toggle_preflights_all_links_before_clearing_suspension(self) -> None:
+        server = MEDIA_TEMPLATE.with_name("com.speedybee.media.server.plist")
+        self.prepare_sync(server)
+        self.gaming_mode("on")
+        self.sync("--media-only")
+        # The server would start before the renamer in restore order.
+        self.installed_plist(MEDIA_TEMPLATE).symlink_to(self.repo / MEDIA_TEMPLATE)
+        self.gaming_mode(expected_rc=1)
+        self.assertTrue((self.home / SUSPENSION_DIR).is_dir())
         self.assertFalse(self.actions.exists())
 
     def test_migration_rejects_conflicting_options(self) -> None:

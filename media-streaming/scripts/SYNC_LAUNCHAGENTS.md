@@ -28,6 +28,11 @@ media-streaming/scripts/sync-launchagents.sh --media-only --preserve-suspension
 
 This records the suspension and refreshes the plists without starting unloaded
 Gaming Mode jobs. Later syncs respect the marker until `gaming-mode off`.
+Both `gaming-mode off` and the restore toggle refuse to start **any** job
+while a media plist is still a symlink, including a broken link. The command
+above replaces legacy links with rendered files. After it succeeds, run
+`gaming-mode off` when you want to resume.
+
 Use `--dry-run` to preview without recording anything. Do not use the migration
 flag to retry a failed install: normal sync retries missing jobs automatically.
 The flag cannot be combined with `--force` or `--status`.
