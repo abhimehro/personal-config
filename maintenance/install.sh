@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/Library/Maintenance}"
 LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 LAUNCHAGENTS_DIR="${LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"
@@ -24,8 +24,26 @@ cleanup_render_dir() {
 trap cleanup_render_dir EXIT
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 for template in "$SCRIPT_DIR"/launchd/com.abhimehrotra.maint.*.plist; do
+	if [[ ! -f $template || -L $template ]]; then
+		echo "Invalid maintenance template: ${template##*/}" >&2
+		exit 1
+	fi
 	python3 "$REPO_ROOT/scripts/render_launchagent.py" "$template" \
 		--maintenance-dir "$INSTALL_DIR" --maintenance-logs "$LOG_DIR" >"$render_dir/${template##*/}"
+done
+
+# A partial checkout must not silently retire a working scheduled job.
+required_jobs=(
+	brew gitnexus-autosync googledrivebackup.full googledrivebackup.light
+	healthcheck monthly screencapture-nag-remover servicemonitor systemcleanup
+	trunk-upgrade weekly
+)
+for job in "${required_jobs[@]}"; do
+	plist="com.abhimehrotra.maint.$job.plist"
+	if [[ ! -s "$render_dir/$plist" ]]; then
+		echo "Missing required maintenance template: $plist" >&2
+		exit 1
+	fi
 done
 
 # Create directories
