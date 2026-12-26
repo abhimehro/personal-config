@@ -92,6 +92,24 @@ first-time install; it does not replace an existing plist.
 )
 ```
 
+If bootstrap failed because the GUI domain was unavailable, the rendered
+file is already installed. Log in to the desktop and retry only the load,
+not the first-time install:
+
+```bash
+(
+  set -e
+  label="com.abhimehrotra.protondrive-backup"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  [[ -f $plist && ! -L $plist ]] || exit 1
+  plutil -lint "$plist"
+  if ! launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootstrap "$domain" "$plist"
+  fi
+)
+```
+
 ## Quick Links
 
 ### Screen Capture Setup

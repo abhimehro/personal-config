@@ -53,13 +53,12 @@ Before trusting this fully, verify:
 
 ## 🚀 How to Apply Changes
 
-Since `rename-media.sh` runs as a daemon, you **must** restart it to pick up the
-new logic:
+After leaving Gaming Mode, restart the renamer from `media-streaming/`.
+The installer renders and validates the plist before stopping the old job.
+It also replaces legacy symlinks to the template with a rendered file.
 
 ```bash
-# Unload and Reload the Renamer Service
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.speedybee.media.renamer.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.speedybee.media.renamer.plist
+./scripts/sync-launchagents.sh --force com.speedybee.media.renamer
 
 # Optional: Run the sync manually to test (it might pause if lock exists)
 ./scripts/sync-alldebrid.sh

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import plistlib
 import shutil
@@ -356,6 +357,41 @@ class LaunchAgentTests(unittest.TestCase):
                 self.sync(scope)
                 self.assertEqual(manifest.read_text(), inventory)
 
+    def test_relative_sync_ignores_exported_cdpath(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        result = subprocess.run(
+            ["bash", SYNC, "--media-only", "--dry-run"],
+            cwd=self.repo,
+            env={**self.env, "CDPATH": "."},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(MEDIA_LABEL, result.stdout)
+        self.assertFalse(self.home.exists())
+
+    def test_setup_retry_does_not_override_disabled_agents(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE)
+        # A disabled job rejects bootstrap, but a legacy load -w would succeed.
+        self.mock(
+            "launchctl",
+            '#!/bin/sh\ncase "$1" in\n'
+            "  print) exit 1;;\n"
+            "  list) exit 0;;\n"
+            'esac\nprintf "%s\\n" "$1" >> "$ACTIONS_LOG"\n'
+            '[ "$1" != bootstrap ] || [ "$DISABLED" = no ]\n',
+        )
+        self.env["DISABLED"] = "yes"
+        self.sync("--media-only", expected_rc=1)
+        self.assertEqual(self.actions.read_text().splitlines().count("bootstrap"), 2)
+        self.env["DISABLED"] = "no"
+        self.sync("--media-only")
+        calls = self.actions.read_text().splitlines()
+        self.assertNotIn("enable", calls)
+        self.assertNotIn("load", calls)
+        self.assertEqual(calls.count("bootstrap"), 3)
+
     def test_secops_attempts_later_phases_on_failure(self) -> None:
         labels = [f"com.speedybee.secops.phase{i}" for i in range(1, 4)]
         # Leave phase 1 missing. The two independent jobs must still install.
@@ -382,8 +418,12 @@ class LaunchAgentTests(unittest.TestCase):
         installed = self.installed_plist(SYNC_TEMPLATE)
         installed.parent.mkdir(parents=True)
         installed.write_text("old login plist\n")
+        manifest = self.home / SUSPENSION_DIR.parent / "manifest.tsv"
+        checksum = hashlib.sha256(installed.read_bytes()).hexdigest()
+        entry = f"{SYNC_LABEL}\t{checksum}\t{installed}\tskip-login"
 
         self.sync("--prune")
+        self.assertIn(entry, manifest.read_text().splitlines())
         self.assertEqual(installed.read_text(), "old login plist\n")
         self.assertNotIn(SYNC_LABEL, self.actions.read_text())
         self.assertTrue(self.installed_plist(MEDIA_TEMPLATE).is_file())
@@ -391,6 +431,7 @@ class LaunchAgentTests(unittest.TestCase):
 
         (self.repo / SYNC_TEMPLATE).unlink()
         self.sync("--prune")
+        self.assertIn(entry, manifest.read_text().splitlines())
         self.assertTrue(installed.exists())
         self.assertNotIn(SYNC_LABEL, self.actions.read_text())
 

@@ -43,7 +43,7 @@ while [[ -L $script ]]; do
 	*) script="$(dirname "$script")/$link" ;;
 	esac
 done
-REPO_ROOT="$(cd "${REPO_ROOT:-$(dirname "$script")/../..}" && pwd -P)"
+REPO_ROOT="$(CDPATH='' cd "${REPO_ROOT:-$(dirname "$script")/../..}" && pwd -P)"
 readonly REPO_ROOT
 readonly DEST_DIR="$HOME/Library/LaunchAgents"
 readonly LOG_DIR="$HOME/Library/Logs"
@@ -228,24 +228,16 @@ unload_label() {
 bootstrap_label() {
 	local label="$1" plist="$2"
 	if launchctl bootstrap "$DOMAIN" "$plist" 2>/dev/null; then
-		launchctl enable "$DOMAIN/$label" 2>/dev/null || true
 		return 0
 	fi
 
-	# If launchd reports the label as already loaded after bootout, do not use
-	# legacy `load -w`; that can leave the old job definition active. Remove it,
-	# wait briefly, then retry bootstrap from the copied plist.
+	# Retry a stale label once. Neither an install nor a retry should undo
+	# the operator's persistent disable override via enable or load -w.
 	warn "bootstrap failed for $label, removing stale label and retrying"
 	launchctl bootout "$DOMAIN/$label" 2>/dev/null || true
 	launchctl remove "$label" 2>/dev/null || true
 	sleep 1
-	if launchctl bootstrap "$DOMAIN" "$plist" 2>/dev/null; then
-		launchctl enable "$DOMAIN/$label" 2>/dev/null || true
-		return 0
-	fi
-
-	warn "bootstrap retry failed for $label; retrying with legacy load -w"
-	launchctl load -w "$plist" 2>/dev/null
+	launchctl bootstrap "$DOMAIN" "$plist"
 }
 
 # ── Status mode ────────────────────────────────────────────────────────────
@@ -434,6 +426,12 @@ done
 
 # ── Prune orphan plists in destination ─────────────────────────────────────
 if [[ $PRUNE == "true" ]]; then
+	# Inventory the login job we left running, even if its template is gone.
+	login_plist="$DEST_DIR/$SYNC_LABEL.plist"
+	if [[ -f $login_plist ]]; then
+		login_sum="$(sum_file "$login_plist")"
+		printf '%s\t%s\t%s\tskip-login\n' "$SYNC_LABEL" "$login_sum" "$login_plist" >>"$tmp_manifest"
+	fi
 	info "Pruning orphan ${LABEL_PREFIX_FILTER}*.plist entries in $DEST_DIR"
 	while IFS= read -r -d '' dst; do
 		fname="$(basename "$dst")"

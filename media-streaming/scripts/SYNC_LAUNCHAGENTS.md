@@ -63,7 +63,8 @@ The script is symlinked at `~/.local/bin/sync-launchagents` so it's on `$PATH`.
 It resolves the checkout through that symlink. After moving the checkout,
 update the symlink and run the sync manually once. `--media-only` restricts the
 sync to `media-streaming/launchd/` and cannot be combined with `--prune`.
-Because the login job itself uses `--prune`, prune runs leave its plist alone.
+Because the login job itself uses `--prune`, prune runs leave its plist alone
+and record the installed checksum as `skip-login` in the full inventory.
 To update it after changing the template, run
 `sync-launchagents com.speedybee.sync-launchagents` manually without `--prune`.
 
@@ -76,8 +77,8 @@ To update it after changing the template, run
    - `launchctl bootout gui/$UID/<label>` then wait for the label to clear.
    - Copy the rendered plist to the destination (mode 644).
    - `launchctl bootstrap gui/$UID <plist>`. If it fails, remove the stale
-     label and retry before falling back to `launchctl load -w`.
-   - `launchctl enable gui/$UID/<label>`.
+     label and retry once. Report a second failure without changing the
+     operator's persistent disable override, even with `--force`.
 4. A full sync writes `~/.local/state/sync-launchagents/manifest.tsv` for
    diff tracking. Single-label and `--media-only` installs leave that inventory
    unchanged.
@@ -136,7 +137,7 @@ set appears as a candidate.
 
 | Symptom                                                          | Likely cause                         | Fix                                                                           |
 | ---------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
-| `bootstrap failed for <label>`                                   | Old process still holding the label  | Script auto-retries with `load -w`. Verify with `sync-launchagents --status`. |
+| `bootstrap failed for <label>`                                   | Stale or explicitly disabled label   | Check `launchctl print-disabled "gui/$(id -u)"` and the job's logs.            |
 | `lint failed`                                                    | Malformed XML                        | `plutil -lint <plist>` to see the line, fix in repo, re-run.                  |
 | Destination is still a symlink after sync                        | First-run conversion was interrupted | Re-run with `--force`.                                                        |
 | Stale `com.speedybee.foo.plist` in dest after removing from repo | Orphan not auto-pruned               | `sync-launchagents --prune`.                                                  |
