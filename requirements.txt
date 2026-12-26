@@ -12,6 +12,7 @@ charset-normalizer==3.5.3
 idna==3.22
 jsonschema-specifications==2025.9.1
 referencing==0.37.0
-rpds-py==2026.9.1
+# Last release with Python 3.10 wheels for the local test and lifecycle tools.
+rpds-py==0.30.0
 typing-extensions==4.16.0
 urllib3==2.8.0

@@ -75,8 +75,16 @@ each job only installs the tools it needs. Ubuntu packages installed with
 `apt` still track the distribution repositories.
 
 The GitHub Actions test job verifies the Linux x86-64 Python 3.12 wheels
-against the hashes in `requirements-ci-tests.txt`. When changing
-`requirements.txt`, update the corresponding wheel pins and hashes together.
+against the hashes in `requirements-ci-tests.txt`. The quality jobs use the
+`lint` and `radon` locks. Scheduled jobs use Python 3.13 and install only the
+`yaml`, `schema`, and `http` groups they need from `requirements-ci-*.txt`.
+These platform-specific hashes do not apply to the multi-architecture Docker build.
+
+When updating `requirements.txt`, check Python 3.10 compatibility and refresh
+both the test and scheduled locks. Download the matching Linux wheels with
+`pip download --only-binary=:all:` on each target interpreter, compare
+`pip hash` output with the PyPI release digests, and run
+`python -m unittest tests.test_dependency_pins` before committing.
 
 ## Volume Mounts
 

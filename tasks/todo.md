@@ -11,6 +11,11 @@
 - [x] Require wheels for Docker Python installs and verify availability on amd64
       and arm64.
 - [x] Compare the shared requirements and CI wheel lock before CI installs.
+- [x] Sync main's npm security updates and handoff test while keeping one lockfile.
+- [x] Preserve Python 3.10 installs and verify the Docker and CI wheel sets.
+- [x] Hash-lock the quality, security-gate, and scheduled automation installs.
+- [x] Verify workflow triggers, hash enforcement, supply-chain checks and lint.
+- [ ] Resolve the dependency scanner's hash lock without pinning a vulnerable wheel.
 - [ ] Upgrade Safety once it supports `filelock>=4`; select and pin a patched
       Filelock release after checking current advisories.
 

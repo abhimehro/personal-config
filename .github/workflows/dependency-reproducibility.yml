@@ -30,7 +30,7 @@ jobs:
         run: |
           docker build --check .
           docker build --check -f .cursor/Dockerfile .
-          test "$(IMAGE_TAG= docker compose config --images | sort -u)" = personal-config:dev
+          test "$(IMAGE_TAG='' docker compose config --images | sort -u)" = personal-config:dev
           test "$(IMAGE_TAG=ci docker compose config --images | sort -u)" = personal-config:ci
 
       - name: Build and smoke-test the runtime image
