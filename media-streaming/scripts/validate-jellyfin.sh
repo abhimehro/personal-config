@@ -138,9 +138,14 @@ fi
 
 # 4) Optional authenticated Items count
 if [[ -n $API_KEY ]]; then
-	items_json="$(curl -fsS --connect-timeout 5 --max-time 15 --proto '=http,https' --max-redirs 0 \
-		-H "Authorization: MediaBrowser Token=$API_KEY" \
-		"$BASE_URL/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Limit=5" 2>/dev/null || true)"
+	# SECURITY: Read the header from stdin, not argv. Reject header injection.
+	if [[ $API_KEY == *[[:cntrl:]]* ]]; then
+		bad "Invalid Jellyfin API key"
+		exit 1
+	fi
+	items_json="$(printf 'Authorization: MediaBrowser Token=%s\n' "$API_KEY" |
+		curl --disable -fsS --connect-timeout 5 --max-time 15 --proto '=http,https' --max-redirs 0 \
+			-H @- "$BASE_URL/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Limit=5" 2>/dev/null || true)"
 	if [[ -n $items_json ]] && echo "$items_json" | grep -q '"Items"'; then
 		ok "Authenticated Items query returned payload"
 		if command -v python3 >/dev/null 2>&1; then

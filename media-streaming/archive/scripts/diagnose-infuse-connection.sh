@@ -153,21 +153,14 @@ fi
 echo ""
 echo "== Checking WebDAV server =="
 
-CREDS_FILE="$HOME/.config/media-server/credentials"
-MEDIA_WEBDAV_USER="infuse"
-MEDIA_WEBDAV_PASS=""
-
-if [[ -f $CREDS_FILE ]]; then
-	# shellcheck disable=SC1090
-	source "$CREDS_FILE"
-fi
+NETRC="$HOME/.config/media-server/webdav.netrc"
 
 if lsof -nP -i:8088 2>/dev/null | grep -q rclone; then
 	success "WebDAV server is running on port 8088"
 	echo "  Process: $(lsof -nP -i:8088 | grep rclone | head -1)"
 
 	# Test local connection
-	if curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://localhost:8088/ &>/dev/null; then
+	if [[ -f $NETRC && ! -L $NETRC ]] && curl --disable -fsS --netrc-file "$NETRC" http://localhost:8088/ &>/dev/null; then
 		success "Local WebDAV connection: Working"
 	else
 		warn "Local WebDAV connection: Failed"
@@ -178,8 +171,6 @@ else
 	echo "To start the server:"
 	echo "  ./scripts/start-media-server-fast.sh"
 	echo ""
-	echo "Or manually:"
-	echo "  rclone serve webdav media: --addr 0.0.0.0:8088 --user $MEDIA_WEBDAV_USER --pass \"$MEDIA_WEBDAV_PASS\" --read-only"
 fi
 
 # Network information
@@ -191,8 +182,7 @@ echo ""
 echo "Infuse Configuration:"
 echo "  Protocol: WebDAV"
 echo "  Address: http://$LOCAL_IP:8088"
-echo "  Username: $MEDIA_WEBDAV_USER"
-echo "  Password: ${MEDIA_WEBDAV_PASS:-<set in ~/.config/media-server/credentials>}"
+echo "  Credentials: use 1Password"
 echo "  Path: /"
 
 # Summary

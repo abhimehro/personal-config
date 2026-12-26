@@ -153,10 +153,10 @@ Use `final-media-server.sh --external` only as an interactive diagnostic helper.
 From another device (phone on cellular, NOT your WiFi):
 
 ```bash
-curl -u "infuse:${MEDIA_WEBDAV_PASS}" "http://82.23.253.53:8088/"
+curl --disable -sS -o /dev/null -w '%{http_code}\n' http://82.23.253.53:8088/
 ```
 
-Or open in a browser: `http://82.23.253.53:8088/`
+Expect HTTP 401 for a reachable, protected server. Do not send login details over public HTTP.
 
 ---
 

@@ -38,15 +38,9 @@ Use this recovery process when:
 ### Step 1: Restore rclone Configuration
 
 ```bash
-# Ensure config directory exists
-mkdir -p ~/.config/rclone
-
-# Restore from 1Password
-op document get "Rclone Config Backup" --vault Personal \
-  --output ~/.config/rclone/rclone.conf
-
-# Set proper permissions
-chmod 600 ~/.config/rclone/rclone.conf
+# Restore only to a new file. Do not overwrite an existing config.
+(umask 0077; mkdir -p ~/.config/rclone && set -C &&
+  op document get "Rclone Config Backup" --vault Personal > ~/.config/rclone/rclone.conf)
 
 # Verify remotes are accessible
 rclone listremotes
@@ -58,19 +52,12 @@ rclone listremotes
 ### Step 2: Optional fallback - restore WebDAV credentials file
 
 ```bash
-# Create credentials directory
-mkdir -p ~/.config/media-server
+(umask 0077; mkdir -p ~/.config/media-server && set -C &&
+  op document get "Media Server WebDAV Credentials" --vault Personal > ~/.config/media-server/credentials)
 
-# Restore from 1Password
-op document get "Media Server WebDAV Credentials" --vault Personal \
-  --output ~/.config/media-server/credentials
-
-# Set proper permissions
-chmod 600 ~/.config/media-server/credentials
-
-# Verify credentials were restored
-cat ~/.config/media-server/credentials
-# Should show: MEDIA_WEBDAV_USER and MEDIA_WEBDAV_PASS
+# Check the keys without printing their values
+grep -q '^MEDIA_WEBDAV_USER=' ~/.config/media-server/credentials &&
+  grep -q '^MEDIA_WEBDAV_PASS=' ~/.config/media-server/credentials
 ```
 
 ---
@@ -100,9 +87,8 @@ launchctl kickstart -k gui/$(id -u)/com.speedybee.media.server
 # Verify server is running on the stable internal port
 lsof -nP -iTCP:8080 -sTCP:LISTEN | grep rclone
 
-# Test local connection
-curl -u infuse:$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2) \
-     http://localhost:8080/
+# Test local connection with the private netrc described in README.md
+curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/
 ```
 
 ---
@@ -137,15 +123,13 @@ Protocol: WebDAV Address: http://82.23.253.53:8088 Username: infuse Password:
 
 ## ⚡ Quick Recovery (One Command)
 
-For experienced users, here's a complete one-liner:
+For a fresh installation only. If either file exists, stop and check it before retrying.
 
 ```bash
-mkdir -p ~/.config/{rclone,media-server} && \
-op document get "Rclone Config Backup" --vault Personal --output ~/.config/rclone/rclone.conf && \
-chmod 600 ~/.config/rclone/rclone.conf && \
-op document get "Media Server WebDAV Credentials" --vault Personal --output ~/.config/media-server/credentials && \
-chmod 600 ~/.config/media-server/credentials && \
-~/dev/personal-config/media-streaming/scripts/start-media-server-fast.sh
+(umask 0077; mkdir -p ~/.config/{rclone,media-server} && set -C &&
+  op document get "Rclone Config Backup" --vault Personal > ~/.config/rclone/rclone.conf &&
+  op document get "Media Server WebDAV Credentials" --vault Personal > ~/.config/media-server/credentials) &&
+  launchctl kickstart -k "gui/$(id -u)/com.speedybee.media.server"
 ```
 
 ---
@@ -163,7 +147,7 @@ ls -la ~/.config/rclone/rclone.conf
 # If missing, restore from 1Password (see Step 1)
 
 # Verify config is valid
-rclone config show
+rclone config redacted
 ```
 
 ---
@@ -174,6 +158,7 @@ rclone config show
 
 ```bash
 # Reconnect Google Drive
+umask 0077
 rclone config reconnect gdrive:
 
 # Reconnect OneDrive
@@ -216,9 +201,9 @@ eval $(op signin)
 # List all documents to verify names
 op document list --vault Personal | grep -i media
 
-# Retrieve with exact title
-op document get "Rclone Config Backup" --vault Personal
-op document get "Media Server WebDAV Credentials" --vault Personal
+# Check retrieval without printing the contents. To restore, use Steps 1–2.
+op document get "Rclone Config Backup" --vault Personal >/dev/null
+op document get "Media Server WebDAV Credentials" --vault Personal >/dev/null
 ```
 
 ---

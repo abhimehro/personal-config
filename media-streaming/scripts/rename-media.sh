@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+SCRIPT_DIR=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")
 STAGING_DIR="$HOME/CloudMedia/staging"
 PROCESSED_DIR="$HOME/CloudMedia/processed"
 FAILED_DIR="$HOME/CloudMedia/failed"
@@ -75,7 +76,17 @@ detect_type() {
 check_remote_duplicate() {
 	local r="$1"
 	local n="$2"
-	rclone lsf "$r" --files-only 2>/dev/null | grep -Fxq "$n"
+	local files
+	files=$(rclone lsjson "$r" --files-only --no-modtime --no-mimetype |
+		python3 "$SCRIPT_DIR/media_inputs.py" files) || return 2
+	grep -Fxq -- "$n" <<<"$files"
+}
+check_upload_remote() {
+	local remotes
+	if ! remotes=$(rclone listremotes) || ! grep -Fxq -- "$CLOUD_REMOTE:" <<<"$remotes"; then
+		log "Upload remote unavailable; leaving media untouched"
+		return 1
+	fi
 }
 has_base_name_match() {
 	local dir="$1"
@@ -97,44 +108,22 @@ write_sidecar() {
 	local created_at proposal_id
 	created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	proposal_id="$(printf %s "$original_path|$created_at" | shasum | awk '{print substr($1,1,12)}')"
-	cat >"$sidecar_path" <<EOF
-{
-  "proposal_id": "$proposal_id",
-  "original_path": "$original_path",
-  "original_name": "${original_path##*/}",
-  "proposed_path": "$proposed_path",
-  "proposed_name": "${proposed_path##*/}",
-  "media_type": "$media_type",
-  "target_remote": "$target_remote",
-  "filebot_db": "$db",
-  "filebot_format": "$fmt",
-  "created_at": "$created_at",
-  "status": "pending",
-  "duplicate_remote_match": $duplicate_flag,
-  "notes": []
-}
-EOF
+	python3 - "$sidecar_path" "$original_path" "$proposed_path" "$media_type" "$target_remote" "$db" "$fmt" "$duplicate_flag" "$created_at" "$proposal_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path, original, proposed, kind, remote, db, fmt, duplicate, created, ident = sys.argv[1:]
+data = dict(proposal_id=ident, original_path=original, original_name=Path(original).name,
+            proposed_path=proposed, proposed_name=Path(proposed).name, media_type=kind,
+            target_remote=remote, filebot_db=db, filebot_format=fmt, created_at=created,
+            status="pending", duplicate_remote_match=duplicate == "true", notes=[])
+with Path(path).open("x", encoding="utf-8") as output:
+    json.dump(data, output, indent=2)
+PY
 }
 list_pending() {
-	python3 - <<'PY'
-import json
-from pathlib import Path
-sidecars = sorted((Path.home()/"CloudMedia"/"upload_stage").rglob("*.proposal.json"))
-if not sidecars:
-    print("No pending proposals.")
-    raise SystemExit(0)
-for s in sidecars:
-    d = json.loads(s.read_text())
-    print("----------------------------------------")
-    print("proposal_id:  ", d.get("proposal_id"))
-    print("created_at:   ", d.get("created_at"))
-    print("original:     ", d.get("original_name"))
-    print("proposed:     ", d.get("proposed_name"))
-    print("media_type:   ", d.get("media_type"))
-    print("target_remote:", d.get("target_remote"))
-    print("duplicate:    ", "yes" if d.get("duplicate_remote_match") else "no")
-    print("sidecar:      ", s)
-PY
+	python3 "$SCRIPT_DIR/media_inputs.py" list-proposals "$REVIEW_DIR" "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"
 }
 approve_candidate() {
 	local sidecar="$1"
@@ -144,15 +133,11 @@ approve_candidate() {
 	}
 	local proposed_path target_remote dup proposed_name sidecar_name failed_target
 	local parsed
-	parsed="$(
-		python3 - "$sidecar" <<'PY'
-import json, sys
-from pathlib import Path
-d = json.loads(Path(sys.argv[1]).read_text())
-print(d["proposed_path"] + "|" + d["target_remote"] + "|" + ("true" if d.get("duplicate_remote_match") else "false"))
-PY
-	)"
-	IFS="|" read -r proposed_path target_remote dup <<<"$parsed"
+	if ! parsed=$(python3 "$SCRIPT_DIR/media_inputs.py" proposal "$sidecar" "$REVIEW_DIR" "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"); then
+		log "Invalid upload proposal; leaving it untouched"
+		return 1
+	fi
+	IFS=$'\t' read -r proposed_path target_remote dup <<<"$parsed"
 	proposed_name="${proposed_path##*/}"
 	sidecar_name="${sidecar##*/}"
 	[[ -f $proposed_path ]] || {
@@ -164,6 +149,7 @@ PY
 		notify "Duplicate Pending" "Manual review needed for $proposed_name"
 		return 2
 	fi
+	check_upload_remote || return 1
 	# Check file size before upload to prevent system stress
 	local file_size_mb
 	file_size_mb=$(stat -f "%z" "$proposed_path" 2>/dev/null | awk '{print $1/1024/1024}') || file_size_mb=0
@@ -209,12 +195,14 @@ approve_ready() {
 		log "No matching proposal for target: $target"
 		return 1
 	fi
-	local found=0
-	while IFS= read -r sidecar; do
+	local found=0 failed=0
+	while IFS= read -r -d "" sidecar; do
 		found=1
-		approve_candidate "$sidecar" || true
-	done < <(find "$REVIEW_DIR" -type f -name "*.proposal.json" | sort)
+		# A duplicate is intentionally held for manual review (status 2).
+		approve_candidate "$sidecar" || [[ $? == 2 ]] || failed=1
+	done < <(find "$REVIEW_DIR" -type f -name "*.proposal.json" -print0)
 	if [[ $found -eq 0 ]]; then log "No pending proposals to approve."; fi
+	return "$failed"
 }
 process_file() {
 	local file="$1" filename media_type db fmt dest_subfolder temp_output renamed_file final_dir final_path target_remote duplicate sidecar
@@ -225,6 +213,9 @@ process_file() {
 	if ! is_video_file "$file"; then
 		log "Skipping non-video file: $filename"
 		return 0
+	fi
+	if [[ $AUTO_UPLOAD -eq 1 ]]; then
+		check_upload_remote || return 1
 	fi
 	media_type="$(detect_type "$filename")"
 	if [[ $media_type == "tv" ]]; then
@@ -239,8 +230,8 @@ process_file() {
 	temp_output="$(mktemp -d "$REVIEW_DIR/.incoming.XXXXXX")"
 	log "Running FileBot using $db -> $dest_subfolder"
 	if filebot -rename "$file" --db "$db" --format "$fmt" --output "$temp_output" --action move -non-strict --log fine >>"$LOG_FILE" 2>&1; then
-		renamed_file="$(find "$temp_output" -type f | head -1)"
-		if [[ -z $renamed_file || ! -f $renamed_file ]]; then
+		# Read a complete filename even if FileBot returned a newline.
+		if ! IFS= read -r -d "" renamed_file < <(find "$temp_output" -type f -print0 -quit); then
 			log "FileBot reported success but no output file was found."
 			rmdir "$temp_output" 2>/dev/null || true
 			return 1
@@ -249,6 +240,10 @@ process_file() {
 		mkdir -p "$final_dir"
 
 		final_name="${renamed_file##*/}"
+		if ! python3 "$SCRIPT_DIR/media_inputs.py" name "$final_name"; then
+			log "Unsafe FileBot output; keeping it in the temporary folder"
+			return 1
+		fi
 		base_name="${final_name%.*}"
 		ext="${final_name##*.}"
 		counter=1
@@ -279,6 +274,9 @@ process_file() {
 		if check_remote_duplicate "$target_remote" "${final_path##*/}"; then
 			duplicate=true
 			log "Duplicate found in remote: ${final_path##*/}"
+		elif [[ $? != 1 ]]; then
+			duplicate=true
+			log "Could not verify the remote listing; holding for review"
 		fi
 
 		# Review queue is used ONLY for two exception cases:

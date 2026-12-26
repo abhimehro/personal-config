@@ -166,8 +166,12 @@ stage_rclone_config() {
 
 	if [[ -f $template ]]; then
 		log_info "Seeding rclone config from template (remember to inject secrets via 1Password)..."
-		cp "$template" "$rclone_cfg"
-		chmod 600 "$rclone_cfg"
+		# SECURITY: Create privately and never overwrite a concurrently created config.
+		(
+			umask 0077
+			set -C
+			cat "$template" >"$rclone_cfg"
+		)
 		log_warn "Edit or replace $rclone_cfg with 'op inject' before starting media services."
 	else
 		log_warn "No rclone template found; create $rclone_cfg manually."

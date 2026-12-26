@@ -95,8 +95,8 @@ Perfect Infuse-compatible folder structure
 # Full diagnostic start
 ~/final-media-server.sh
 
-# Manual start
-rclone serve webdav media: --addr "0.0.0.0:8080" --user infuse --pass "$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2)" --read-only
+# Manual start with 1Password (see RECOVERY_GUIDE.md)
+~/dev/personal-config/media-streaming/scripts/final-media-server.sh
 ```
 
 ### **Server Status Check:**
@@ -108,8 +108,8 @@ lsof -nP -iTCP:8080 -sTCP:LISTEN
 # View logs
 tail -f ~/media-server.log
 
-# Test connectivity
-curl -u infuse:"$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2)" http://localhost:8080/
+# Test connectivity with the private netrc described in README.md
+curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/
 ```
 
 ### **Stopping Services:**

@@ -23,6 +23,7 @@ import secrets
 import shutil
 import string
 import subprocess  # nosec B404 — used only for fixed launchctl argv (no shell)
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -167,6 +168,24 @@ def public_info() -> dict:
     return payload
 
 
+def write_private_file(path: Path, contents: str) -> None:
+    """Never write secrets through an existing inode or symlink."""
+    previous_mask = os.umask(0o077)
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as staged:
+            temporary = Path(staged.name)
+            try:
+                staged.write(contents)
+                staged.close()
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+    finally:
+        os.umask(previous_mask)
+
+
 def load_or_create_creds() -> tuple[str, str]:
     if CREDS.exists():
         user = passwd = ""  # nosec B105 — empty until credential file lines are parsed
@@ -181,7 +200,8 @@ def load_or_create_creds() -> tuple[str, str]:
     user = "speedybee"
     passwd = "".join(secrets.choice(alphabet) for _ in range(28))
     CREDS.parent.mkdir(parents=True, exist_ok=True)
-    CREDS.write_text(
+    write_private_file(
+        CREDS,
         "\n".join(
             [
                 "# LOCAL ONLY — do not commit. Rotate into 1Password item MediaServer.",
@@ -190,9 +210,8 @@ def load_or_create_creds() -> tuple[str, str]:
                 f"JELLYFIN_PASSWORD={passwd}",
                 "",
             ]
-        )
+        ),
     )
-    CREDS.chmod(0o600)
     return user, passwd
 
 
@@ -294,8 +313,7 @@ def ensure_admin(user: str, passwd: str) -> str:
     if code != 200 or not isinstance(auth, dict) or "AccessToken" not in auth:
         raise RuntimeError(f"Auth failed: {code} {auth}")
     token = str(auth["AccessToken"])
-    (JF_DIR / "local-api-key.txt").write_text(token + "\n")
-    (JF_DIR / "local-api-key.txt").chmod(0o600)
+    write_private_file(JF_DIR / "local-api-key.txt", token + "\n")
     return token
 
 
