@@ -1,5 +1,20 @@
 # Lessons Learned
 
+## Lesson: Validate dependency installs, not just version declarations
+
+**Pattern:** Docker build checks missed the new virtualenv install and copy
+because they did not execute Dockerfile instructions. CI version pins still
+allowed pip to select source distributions or accept an unexpected wheel.
+
+**Rule:** Pair `docker build --check` with a runtime build and smoke test.
+For pip installs in CI and Docker, require wheels. Verify artifact hashes when
+installing from a test lockfile, and check its versions against the shared
+requirements before installation. Test the real install command in a clean
+environment and confirm that a missing hash is rejected. Test shared pins on
+the minimum supported Python as well: a wheel that installs on CI's 3.12
+runner may no longer support local 3.10 environments. Constraints alone don't
+enforce hashes, including in workflows that only run on a schedule.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
