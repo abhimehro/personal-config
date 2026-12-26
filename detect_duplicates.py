@@ -1,9 +1,8 @@
-import json
 import re
 import sys
 from collections import defaultdict
 
-from gh_token_env import run_gh
+from parse_inventory import run_gh
 from pr_reference import PRReference
 
 
