@@ -28,6 +28,9 @@
 # AI / IDE / Build / System Caches
 /Users/speedybee/.cache/huggingface*
 /Users/speedybee/.gradle/caches/*
+# Global pnpm binaries (including GitNexus) use live links under this store.
+/Users/speedybee/Library/pnpm/store
+/Users/speedybee/Library/pnpm/store/*
 /Users/speedybee/Library/Caches/pypoetry/virtualenvs*
 /Users/speedybee/Library/Caches/JetBrains*
 /Users/speedybee/Library/Caches/com.jetbrains.toolbox*
@@ -38,6 +41,13 @@
 /Users/speedybee/Library/Caches/com.apple.spotlight*
 /Users/speedybee/Library/Caches/com.apple.Spotlight*
 /Users/speedybee/Library/Caches/CloudKit*
+
+# LaunchAgent entry points, shared libraries, and configs are deployed runtime
+# assets, not caches (observed 2026-12-12: Mole deleted 24 scripts from bin/).
+/Users/speedybee/Library/Maintenance
+/Users/speedybee/Library/Maintenance/*
+/Users/speedybee/Library/Maintenance/bin
+/Users/speedybee/Library/Maintenance/bin/*
 
 # User Logs
 # Mole sweeps every child of ~/Library/Logs with no age filter, so partial

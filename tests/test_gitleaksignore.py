@@ -30,6 +30,11 @@ REVIEWED_FINDINGS = (
         ".cursor/skills/cua-driver/MACOS.md",
         (478,),
     ),
+    (
+        "23411aedeb1ca23dd682b8033f04baa300dc90fb",
+        "maintenance/bin/repo_maintenance_guard.py",
+        (156,),
+    ),
 )
 REVIEWED_FINGERPRINTS = {
     f"{commit}:{path}:{RULE}:{line}"
