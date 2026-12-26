@@ -26,31 +26,28 @@ fi
 # Repository-aware paths
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-MNT_ROOT="$REPO_ROOT/maintenance"
+MNT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Logging and locks
 LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 mkdir -p "$LOG_DIR"
 
-# Legacy config support
-CONFIG_DIR="${HOME}/.config/maintenance"
-CONFIG_FILE="${CONFIG_DIR}/config.env"
-# shellcheck disable=SC1090
-[[ -f $CONFIG_FILE ]] && source "$CONFIG_FILE"
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/config.sh" || return 1
+# Load the legacy config first so the installation config still takes precedence.
+CONFIG_DIR="$HOME/.config/maintenance"
+CONFIG_FILE="$CONFIG_DIR/config.env"
+maintenance_load_config "$CONFIG_FILE" || return 1
 
-# Load environment configuration
 load_env() {
-	local env="$MNT_ROOT/conf/config.env"
-	if [[ -f $env ]]; then
-		set -a
-		# shellcheck source=/dev/null
-		. "$env"
+	set -a
+	maintenance_load_config "$MNT_ROOT/conf/config.env" || {
 		set +a
-	fi
+		return 1
+	}
+	set +a
 }
-
-# Early env load
-load_env
+load_env || return 1
 
 # =============================================================================
 # MODERN TOOLING WRAPPERS
@@ -160,9 +157,11 @@ with_lock() {
 
 	# Try to create lock directory atomically
 	if mkdir "$lock_dir" 2>/dev/null; then
-		# Ensure cleanup on exit; intentional early expansion to capture current $lock_dir value
-		# shellcheck disable=SC2064
-		trap "rm -rf '$lock_dir' 2>/dev/null || true" EXIT INT TERM
+		# Defer expansion until EXIT; never interpolate the path into trap code.
+		_MAINTENANCE_LOCK_DIR="$lock_dir"
+		trap 'rmdir -- "$_MAINTENANCE_LOCK_DIR" 2>/dev/null || true' EXIT
+		trap 'exit 130' INT
+		trap 'exit 143' TERM
 		log_debug "Lock acquired: $lock_dir"
 	else
 		log_warn "Another instance is running (lock: $lock_dir); exiting."

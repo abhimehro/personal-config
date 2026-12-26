@@ -1,6 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
+destructive_parse_preview_args "$@"
+destructive_normalize_dry_run
+
+clean_dev_caches() {
+	local derived_data="$HOME/Library/Developer/Xcode/DerivedData"
+	local extensions="$HOME/.vscode/extensions"
+	if command -v go >/dev/null 2>&1; then
+		if destructive_is_dry_run; then
+			destructive_dry_run_log "Would run go clean -modcache"
+		elif go clean -modcache 2>/dev/null; then
+			echo "   Go module cache cleaned"
+		else
+			echo "   Go module cache cleanup failed" >&2
+		fi
+	fi
+	if [[ -d $derived_data ]]; then
+		destructive_rm_rf "$derived_data"/* || true
+	fi
+	if [[ -d $extensions ]]; then
+		destructive_find_delete "$extensions" -type f -name '*.log' >/dev/null
+	fi
+}
+
+if destructive_is_dry_run; then
+	destructive_dry_run_log "Skipping package updates during preview"
+	clean_dev_caches
+	exit 0
+fi
+
 echo "⚙️ Starting Dev Environment Maintenance..."
 echo "========================================"
 
@@ -64,23 +96,7 @@ fi
 echo ""
 echo "🔧 Cleaning development caches..."
 
-# Go module cache
-if command -v go &>/dev/null; then
-	go clean -modcache 2>/dev/null || true
-	echo "   Go module cache cleaned"
-fi
-
-# Xcode derived data
-if [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]; then
-	rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/* 2>/dev/null || true
-	echo "   Xcode derived data cleaned"
-fi
-
-# VS Code extension logs
-if [ -d "$HOME/.vscode/extensions" ]; then
-	find "$HOME/.vscode/extensions" -name "*.log" -delete 2>/dev/null || true
-	echo "   VS Code extension logs cleaned"
-fi
+clean_dev_caches
 
 echo ""
 echo "🔍 Development environment health check..."

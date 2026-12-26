@@ -104,9 +104,9 @@ FD_LOG="$TEST_DIR/fd.log"
 
 echo "=== Testing quick_cleanup.sh DRY_RUN no-mutate contract ==="
 
-if PATH="$MOCK_BIN:$PATH" HOME="$HOME_DIR" DRY_RUN=1 WALLPER_CACHE_KEEP_COUNT="$WALLPER_KEEP" \
+if PATH="$MOCK_BIN:$PATH" HOME="$HOME_DIR" DRY_RUN=0 WALLPER_CACHE_KEEP_COUNT="$WALLPER_KEEP" \
 	FD_LOG="$FD_LOG" \
-	bash "$SCRIPT" >"$TEST_DIR/run.log" 2>&1; then
+	bash "$SCRIPT" --dry-run >"$TEST_DIR/run.log" 2>&1; then
 	pass "DRY_RUN exited 0"
 else
 	fail "DRY_RUN exited non-zero"
@@ -146,7 +146,10 @@ else
 	fail "DRY_RUN deleted Siri TTS models (count=$SIRI_COUNT)"
 fi
 
-LOG="$HOME_DIR/Library/Logs/maintenance/quick_cleanup.log"
+if [[ -e "$HOME_DIR/Library/Logs/maintenance/quick_cleanup.log" ]]; then
+	fail "preview created a persistent log"
+fi
+LOG="$TEST_DIR/run.log"
 for needle in \
 	'\[DRY RUN\] Would reap' \
 	'\[DRY RUN\] Would trim Wallper' \

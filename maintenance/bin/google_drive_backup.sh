@@ -3,10 +3,6 @@ set -euo pipefail
 # Ensure HOME is set in launchd environment (which lacks login shell context)
 export HOME=${HOME:-/Users/speedybee}
 
-# launchd runs without a login shell; create the log dir so output is not lost.
-LOG_DIR="$HOME/Library/Logs/maintenance"
-mkdir -p "$LOG_DIR" 2>/dev/null || true
-
 # Google Drive Backup Script
 # Supports --light (daily) and --full (weekly) modes.
 # Light: Backs up critical configs and documents.
@@ -27,11 +23,10 @@ fi
 DEST_DEFAULT="${GOOGLE_DRIVE_BACKUP_DEST:-$GDRIVE_ROOT_DEFAULT/My Drive/HomeBackup}"
 
 # Load config
-CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
-if [[ -f $CONFIG_FILE ]]; then
-	# shellcheck disable=SC1090
-	source "$CONFIG_FILE" 2>/dev/null || true
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/config.sh
+source "$SCRIPT_DIR/../lib/config.sh" || exit 1
+maintenance_load_config "$SCRIPT_DIR/../conf/config.env" || exit 1
 
 # Determine Excludes File
 if [[ -n ${MAINTENANCE_HOME-} ]]; then
@@ -63,6 +58,7 @@ EOF
 }
 
 DRY_RUN=1
+EXPLICIT_PREVIEW=0
 DELETE=1
 MODE="light"
 DEST="$DEST_DEFAULT"
@@ -75,7 +71,7 @@ while [[ $# -gt 0 ]]; do
 		shift
 		;;
 	--dry-run)
-		DRY_RUN=1
+		EXPLICIT_PREVIEW=1
 		shift
 		;;
 	--light)
@@ -109,6 +105,11 @@ while [[ $# -gt 0 ]]; do
 		;;
 	esac
 done
+
+# Preview must win regardless of flag order, especially for mirror deletions.
+if ((EXPLICIT_PREVIEW)); then
+	DRY_RUN=1
+fi
 
 # Check Schedule Conflicts for Light Mode
 DAY_OF_WEEK=$(date +%u) # 1=Mon, 6=Sat, 7=Sun
@@ -203,7 +204,7 @@ else
 fi
 
 if [[ $DELETE -eq 1 ]]; then
-	RSYNC+=(--delete-after)
+	RSYNC+=(--delete-after --itemize-changes)
 fi
 
 if [[ $DRY_RUN -eq 1 ]]; then
