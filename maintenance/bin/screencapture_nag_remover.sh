@@ -1,18 +1,25 @@
 #!/bin/bash
+set -euo pipefail
 
 SELF='screencapture-nag-remover'
+# --add increments this before the scan resets it. Post-increment from 0 aborts under errexit.
+c=0
 # launchd runs without a login shell; create the log dir so output is not lost.
-LOG_DIR="$HOME/Library/Logs/maintenance"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 FQPN=$(realpath "$0")
-PLIST="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
+PLIST="${SCREENCAPTURE_APPROVALS_PLIST:-$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist}"
 AGENT_PLIST="$HOME/Library/LaunchAgents/$SELF.plist"
 MDM_PROFILE="$HOME/Downloads/macOS_15.1_DisableScreenCaptureAlerts.mobileconfig"
 TCC_DB='/Library/Application Support/com.apple.TCC/TCC.db'
 FUTURE=$(/bin/date -j -v+100y +"%Y-%m-%d %H:%M:%S +0000")
 INTERVAL=86400 #run every 24h
 
-IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion)
+MAJ=0
+MIN=0
+IFS='.' read -r MAJ MIN _ < <(/usr/bin/sw_vers --productVersion 2>/dev/null) || true
+MAJ="${MAJ:-0}"
+MIN="${MIN:-0}"
 if ((MAJ < 15)); then
 	echo >&2 "this tool requires macOS 15 (Sequoia)"
 	exit
@@ -32,8 +39,13 @@ _open_device_management() {
 }
 
 _bundleid_to_name() {
-	local APP_NAME
-	APP_NAME=$(/usr/bin/mdfind kMDItemCFBundleIdentifier == "$1" 2>/dev/null)
+	if [[ ${1:-} == file://* ]]; then
+		echo ""
+		return 0
+	fi
+	local APP_NAME safe_id
+	safe_id="${1//\'/\\\'}"
+	APP_NAME=$(/usr/bin/mdfind "kMDItemCFBundleIdentifier == '$safe_id'" 2>/dev/null | head -n 1 || true)
 	echo "${APP_NAME##*/}"
 }
 
@@ -49,14 +61,15 @@ _create_plist() {
 }
 
 _bounce_daemons() {
-	/usr/bin/killall -HUP replayd
-	/usr/bin/killall -u "$USER" cfprefsd
+	# Neither daemon has to be running. A miss must not undo a successful write.
+	/usr/bin/killall -HUP replayd || true
+	/usr/bin/killall -u "${USER:-}" cfprefsd || true
 }
 
 _nagblock() {
 	local APP_NAME
 	if _os_is_151_or_higher; then
-		if [[ -z $1 ]]; then
+		if [[ -z ${1:-} ]]; then
 			echo >&2 "supply the bundle ID of the app"
 			return 1
 		fi
@@ -65,9 +78,9 @@ _nagblock() {
 		/usr/bin/defaults write "$PLIST" "$1" -dict \
 			kScreenCaptureApprovalLastAlerted -date "$FUTURE" \
 			kScreenCaptureApprovalLastUsed -date "$FUTURE"
-		((c++))
+		c=$((c + 1))
 	else
-		if [[ -z $1 ]]; then
+		if [[ -z ${1:-} ]]; then
 			echo >&2 "supply complete pathname to the binary inside the app bundle"
 			return 1
 		fi
@@ -84,7 +97,7 @@ _nagblock() {
 		done
 		echo "disabling nag for ${APP_NAME:-$1}"
 		/usr/bin/defaults write "$PLIST" "$1" -date "$FUTURE"
-		((c++))
+		c=$((c + 1))
 		return 0
 	fi
 }
@@ -151,15 +164,26 @@ EOF
 }
 
 _uninstall_launchagent() {
-	/bin/launchctl bootout gui/$UID "$AGENT_PLIST" 2>/dev/null
-	/bin/rm 2>/dev/null "$AGENT_PLIST"
+	local error status
+	# Target the loaded service by label, even if its plist is already gone.
+	error=$(/bin/launchctl bootout "gui/$UID/$SELF.agent" 2>&1) || {
+		status=$?
+		# ESRCH means there was no loaded service to remove.
+		if ((status != 3)); then
+			printf '%s\n' "$error" >&2
+			return "$status"
+		fi
+	}
+	/bin/rm -f -- "$AGENT_PLIST" || return $?
 	echo "uninstalled $SELF LaunchAgent"
 }
 
 _install_launchagent() {
-	_uninstall_launchagent &>/dev/null
-	read -r FDA_TEST < <(
-		/usr/bin/sqlite3 "$TCC_DB" <<-EOS
+	_uninstall_launchagent >/dev/null
+	local FDA_TEST
+	# A query error, empty result, or malformed output cannot grant access.
+	FDA_TEST=$(
+		/usr/bin/sqlite3 "$TCC_DB" 2>/dev/null <<-EOS
 			SELECT COUNT(client)
 			FROM access
 			WHERE
@@ -167,8 +191,8 @@ _install_launchagent() {
 				service = 'kTCCServiceSystemPolicyAllFiles' AND
 				auth_value = 2
 		EOS
-	)
-	if ((FDA_TEST == 0)); then
+	) || FDA_TEST=""
+	if [[ ! $FDA_TEST =~ ^[0-9]+$ || ! $FDA_TEST =~ [1-9] ]]; then
 		/bin/cat <<-EOF >&2
 			┌──────────────────────────────────────────────────────────────────────────────────────┐
 			│  For the LaunchAgent to work properly, you must grant Full Disk Access to /bin/bash  │
@@ -209,7 +233,7 @@ _install_launchagent() {
 		</dict>
 		</plist>
 	EOF
-	/bin/chmod 644 "$PLIST"
+	/bin/chmod 644 "$AGENT_PLIST"
 	if /bin/launchctl bootstrap gui/$UID "$AGENT_PLIST"; then
 		echo "installed $SELF LaunchAgent"
 	fi
@@ -223,7 +247,7 @@ _manual_add_desc() {
 	fi
 }
 
-case $1 in
+case ${1:-} in
 -h | --help)
 	/bin/cat <<-EOF
 
@@ -290,19 +314,20 @@ case $1 in
 	;;
 esac
 
-[[ -e $PLIST ]] || _create_plist
-if ! /usr/bin/touch "$PLIST" 2>/dev/null; then
-	if [[ -n $__CFBundleIdentifier ]]; then
+if { [[ ! -e $PLIST ]] && ! _create_plist; } || ! /usr/bin/touch "$PLIST" 2>/dev/null; then
+	if [[ -n ${__CFBundleIdentifier:-} ]]; then
 		TERMINAL_NAME=$(_bundleid_to_name "$__CFBundleIdentifier")
 	fi
-	echo >&2 "Full Disk Access permissions are missing${TERMINAL_NAME:+ for $TERMINAL_NAME}"
-	_fda_settings
+	echo >&2 "Full Disk Access permissions are missing${TERMINAL_NAME:+ for $TERMINAL_NAME} (run manually from a terminal with Full Disk Access, use a signed wrapper app, or—if granting /bin/bash Full Disk Access for launchd—note this exposes FDA to other /bin/bash LaunchAgents)"
+	if [[ (-t 0 || -t 1) && ${AUTOMATED_RUN:-0} != "1" ]]; then
+		_fda_settings
+	fi
 	exit 1
 fi
 
-case $1 in
+case ${1:-} in
 -a | --add)
-	_nagblock "$2"
+	_nagblock "${2:-}"
 	_bounce_daemons
 	exit
 	;;
@@ -313,9 +338,10 @@ case $1 in
 esac
 
 c=0
-while read -r APP_PATH; do
+while IFS= read -r APP_PATH; do
 	[[ -n $APP_PATH ]] || continue
-	_nagblock "$APP_PATH"
+	# One app that cannot be written must not skip the rest of the scan.
+	_nagblock "$APP_PATH" || true
 done < <(_enum_apps)
 
 #bounce daemons if any changes were made so the new settings take effect

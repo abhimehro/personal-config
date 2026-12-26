@@ -64,15 +64,17 @@ class LaunchAgentHardeningTests(unittest.TestCase):
             launchctl = mock_bin / "launchctl"
             launchctl.write_text(
                 "#!/bin/sh\n"
-                "if [ \"$1\" = load ]; then printf '%s\\n' \"$2\" >>\"$LOAD_LOG\"; fi\n",
+                "if [ \"$1\" = bootstrap ]; then\n"
+                "    printf '%s\\n' \"$3\" >>\"$BOOTSTRAP_LOG\"\n"
+                "fi\n",
                 encoding="utf-8",
             )
             launchctl.chmod(0o755)
-            load_log = temp / "load.log"
+            bootstrap_log = temp / "bootstrap.log"
             env = {
                 "HOME": str(home),
                 "PATH": f"{mock_bin}{os.pathsep}{os.defpath}",
-                "LOAD_LOG": str(load_log),
+                "BOOTSTRAP_LOG": str(bootstrap_log),
             }
             subprocess.run(
                 ["bash", str(installer)],
@@ -87,7 +89,7 @@ class LaunchAgentHardeningTests(unittest.TestCase):
             generated = list((home / "Library/LaunchAgents").glob("*.plist"))
             self.assertCountEqual([path.name for path in generated], expected_names)
             self.assertCountEqual(
-                load_log.read_text(encoding="utf-8").splitlines(),
+                bootstrap_log.read_text(encoding="utf-8").splitlines(),
                 list(map(str, generated)),
             )
             for path in generated:

@@ -430,7 +430,7 @@ Agent-specific rules:
   `docs/pr-lifecycle-pipeline-run-retro-2026-08-20.md`. Cron session reports
   belong on the shared `pr-lifecycle-docs-YYYYMMDD` lineage (Stage 1 lands it);
   do not open a third overlapping `tasks/*` docs PR. Agent handoffs for Abhi use
-  Mem or PR Desk (see Agent-to-Abhi Handoff); Notion stays the bots' workspace.
+  Capacities or PR Desk (see Agent-to-Abhi Handoff); Notion stays the bots' workspace.
 - Always run `gh stack rebase --no-trunk` immediately before
   `gh stack submit`/`merge`; `gh stack init` with multiple branch names creates
   them off trunk in parallel, not chained, until the first rebase.
@@ -706,7 +706,7 @@ symlink destinations are never followed. To target one hash directory:
 - Ordinary human-authored PRs stay untouched by the three-stage pipeline. Stage
   3 files a one-question packet on the repo's 'PR lifecycle: needs human
   decision' GitHub issue when sticky security, HUMAN, or real platform judgment
-  is irreducible. Status and authorization still flow through PR Desk; Mem
+  is irreducible. Status and authorization still flow through PR Desk; Capacities
   Agent-to-Abhi Handoff is for essential Abhi-facing notes only (not Stage 3
   packets). Jules/Bolt/Palette file-overlap clusters are Stage 1
   canonical-pick, not human handoffs.
@@ -933,18 +933,17 @@ relationships, 298 execution flows).
 
 ## Agent-to-Abhi Handoff
 
-Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
+Notion is for bots; Abhi's inbox is Capacities and PR Desk, with one Stage 3 exception.
 
 - **Notion** is the agents-only workspace: the bots' shared memory,
   documentation hub, and bot-to-bot communication space. Keep agent
   coordination and non-packet workflow artifacts there; do not route Abhi-facing
   notes or authorization requests through Notion.
-- **Mem — Agent-to-Abhi Handoff**
-  (<https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded>) is only for
+- **Capacities — Agent-to-Abhi Handoff** is only for
   essential notes and requests that must reach Abhi personally—genuinely
   important updates and authorization requests. Exception: Stage 3
   human-decision packets go to each repo's 'PR lifecycle: needs human decision'
-  GitHub issue, not Mem.
+  GitHub issue, not Capacities.
 - **Grok Bot PR Desk** (`docs/grok-bot/`): specialist bots send status and
   approval requests to PR Desk, which is Abhi's single point of contact. Only a
   production outage or security incident that cannot wait may go to Abhi directly;
@@ -954,19 +953,17 @@ Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
 
 Use Notion as the durable shared memory and workspace across agents. Before
 starting any task that depends on Abhi's personal or project context, read the
-Agent Operating Guide (version 0.0.6) and the Agent Workflow Registry it links:
+Agent Operating Guide (version 0.0.11) and the Agent Workflow Registry it links:
 <https://app.notion.com/p/4107419416de81eeb956c2e482cd093b>
 
 - Search Notion before answering questions that depend on personal or project
   context.
 
-- Mem is Abhi's primary personal notebook; agents create notes he needs to
-  review there via the Mem MCP. Notion is dedicated exclusively to agent use.
-  Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection or PR
-  Desk (see Agent-to-Abhi Handoff), not Notion. Stage 3 human-decision packets
-  go to each repo's 'PR lifecycle: needs human decision' GitHub issue; other
-  workflow artifacts continue to land in their Notion destinations. Do not
-  redirect those Stage 3 packets to Mem.
+- Capacities is Abhi's primary personal notebook; agents create notes he needs to
+  review in the dedicated Capacities `Agent-to-Abhi Handoff` space via the Capacities MCP (isolated from his personal `Notes 🐝` space). Notion is dedicated exclusively to agent use.
+  Stage 3 human-decision packets go to each repo's 'PR lifecycle: needs human
+  decision' GitHub issue; other workflow artifacts continue to land in their
+  Notion destinations. Do not redirect those handoffs to Capacities.
 
 - Keep code, READMEs, and repository plans in the repository. Save durable
   decisions, preferences, and project state to Notion.

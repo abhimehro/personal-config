@@ -1,4 +1,6 @@
-# GitHub #845 — Symlink and launchd hardening
+# Task log
+
+## GitHub #845 — Symlink and launchd hardening
 
 T3+S — Treat the repo and destination parent directories as trusted; validate
 link ownership and target state before use, and verify exact-path creation.
@@ -24,9 +26,11 @@ link ownership and target state before use, and verify exact-path creation.
   test that the bulk run continues.
 - [x] Report the actual recovery location on a Darwin container-move race and
   reject a Zsh edit in the displaced source before activating a relink.
+- [x] Merge main into #2896 without rewriting history. Retain the strict-mode
+  sync fixture and verify all 11 generated plists reach `launchctl bootstrap`.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
-# #842 — GitHub Actions supply-chain hardening
+## #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
 - [x] Verify release downloads before extraction and remove installer cache restores.
@@ -36,7 +40,7 @@ link ownership and target state before use, and verify exact-path creation.
 - [x] Cover workflow-script changes and fail early on non-executable recap pins.
 - [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
 
-# Issue #848 — AdGuard list validation and attribution
+## Issue #848 — AdGuard list validation and attribution
 
 T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
 used to generate rules without changing the output formats or vendored snapshots.
@@ -119,7 +123,7 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Merge `main` without rewriting #2898 and verify AO's exact command forms
   through the hook in interactive, local-only, and opt-in sweep contexts.
 
-# GPA-7 — Destructive automation approval boundaries (2026-12-01)
+## GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 
@@ -148,7 +152,7 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Wire `editor_cleanup.sh` through `destructive_ops.sh`; docs accuracy
 - [ ] Push Copilot/Sinatra dry-run bundle; CI + Sinatra green; `/trunk merge` on new head
 
-# ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
+## ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
 T2 — Keep the media directory-listing module importable by the Python used in
 Linux automation while preserving its rendered HTML.
@@ -159,7 +163,7 @@ Linux automation while preserving its rendered HTML.
 - [x] Run focused and repository verification gates
 - [x] Run GitNexus change analysis and prepare a linked PR
 
-# Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
+## Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
 
 T5 — Stage 2/3 must not think heal-forward is still Trunk-queued, and must not
 disable Stage 1 to “hand off” to Stage 2.
@@ -172,7 +176,7 @@ disable Stage 1 to “hand off” to Stage 2.
 - [ ] Push `pr-lifecycle-docs-20260918`; do **not** `/trunk merge` #2222
 - [ ] HITL paste still unproved until `HITL_PASTE_DONE`
 
-# Heal-forward cascade (2026-09-18)
+## Heal-forward cascade (2026-09-18)
 
 T2 — Stage 2/3 heal leftover Stage 1 work instead of hard-stopping.
 

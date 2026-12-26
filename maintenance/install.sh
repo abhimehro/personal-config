@@ -6,9 +6,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="$HOME/Library/Maintenance"
-LOG_DIR="$HOME/Library/Logs/maintenance"
-LAUNCHAGENTS_DIR="$HOME/Library/LaunchAgents"
+INSTALL_DIR="${INSTALL_DIR:-$HOME/Library/Maintenance}"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
+LAUNCHAGENTS_DIR="${LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"
+LAUNCHD_PATH="$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 echo "🔧 Installing maintenance scripts..."
 
@@ -103,7 +104,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.brew.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>HOMEBREW_NO_ENV_HINTS</key>
@@ -156,7 +157,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.healthcheck.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -207,7 +208,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.systemcleanup.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -258,7 +259,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.weekly.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -312,7 +313,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.monthly.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -366,7 +367,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.servicemonitor.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -417,9 +418,11 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.screencapture-nag-remover.plist" 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
+        <key>AUTOMATED_RUN</key>
+        <string>1</string>
     </dict>
 
     <key>ProgramArguments</key>
@@ -463,7 +466,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.light.plist" <<
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -518,7 +521,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.googledrivebackup.full.plist" <<E
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
         <key>AUTOMATED_RUN</key>
@@ -564,9 +567,9 @@ $launchd_background
 </plist>
 EOF
 
-# GitNexus Auto Sync (Daily at 12:30 PM; wrapper skips delayed wake launches.
-# The 2:00 PM and 4:00 PM slots are same-day retries that only run when the
-# wrapper's per-day ledger shows no completed cycle yet.)
+# GitNexus Auto Sync (Daily at 12:30 PM; retries at 2:00 PM and 4:00 PM.
+# Guard enforces 12:30-12:34, 14:00-14:04, and 16:00-16:04 local start windows
+# and skips when the per-day ledger shows a completed cycle today.)
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -577,7 +580,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.gitnexus-autosync.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
     </dict>
@@ -623,9 +626,9 @@ $launchd_hardening
 </plist>
 EOF
 
-# Trunk Guarded Upgrade (Weekly, Mondays at 11:00 AM)
-# Runs trunk_upgrade_guarded.sh, which upgrades linters/tools/plugins/runtimes
-# while re-enforcing the pinact 4.1.1 pin documented in .trunk/trunk.yaml.
+# Trunk Upgrade Preview (Weekly, Mondays at 11:00 AM)
+# Runs trunk_upgrade_guarded.sh, which runs preview-only `trunk upgrade --dry-run`
+# checks under repo_maintenance_guard.py's writer.lock without modifying repos.
 # Scheduled after the 9:00 AM weekly maintenance so it does not contend with it.
 cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.trunk-upgrade.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -637,7 +640,7 @@ cat >"$LAUNCHAGENTS_DIR/com.abhimehrotra.maint.trunk-upgrade.plist" <<EOF
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>$LAUNCHD_PATH</string>
         <key>MAINTENANCE_HOME</key>
         <string>$INSTALL_DIR</string>
     </dict>
@@ -671,29 +674,41 @@ $launchd_hardening
 </plist>
 EOF
 
-# Keep checked-in launchd sources aligned with the generated agents.
+# Keep checked-in launchd sources aligned with the generated agents when targeting real HOME.
 # install.sh is authoritative; maintenance/launchd/ is a snapshot.
-REPO_LAUNCHD="$SCRIPT_DIR/launchd"
-mkdir -p "$REPO_LAUNCHD/archive"
-echo "📂 Syncing generated plists into $REPO_LAUNCHD..."
-shopt -s nullglob
-for old in "$REPO_LAUNCHD"/com.abhimehrotra.maintenance.*.plist; do
-	echo "  archiving stale $(basename "$old")"
-	mv "$old" "$REPO_LAUNCHD/archive/"
-done
-for plist in "$LAUNCHAGENTS_DIR"/com.abhimehrotra.maint.*.plist; do
-	[ -f "$plist" ] || continue
-	install -m 644 "$plist" "$REPO_LAUNCHD/"
-	echo "  synced $(basename "$plist")"
-done
-shopt -u nullglob
+if [[ ${SKIP_REPO_LAUNCHD_SYNC:-0} != "1" && $INSTALL_DIR == "$HOME/Library/Maintenance" && $LOG_DIR == "$HOME/Library/Logs/maintenance" && $LAUNCHAGENTS_DIR == "$HOME/Library/LaunchAgents" ]]; then
+	REPO_LAUNCHD="$SCRIPT_DIR/launchd"
+	mkdir -p "$REPO_LAUNCHD/archive"
+	echo "📂 Syncing generated plists into $REPO_LAUNCHD..."
+	shopt -s nullglob
+	for old in "$REPO_LAUNCHD"/com.abhimehrotra.maintenance.*.plist; do
+		echo "  archiving stale $(basename "$old")"
+		mv "$old" "$REPO_LAUNCHD/archive/"
+	done
+	for plist in "$LAUNCHAGENTS_DIR"/com.abhimehrotra.maint.*.plist; do
+		[ -f "$plist" ] || continue
+		install -m 644 "$plist" "$REPO_LAUNCHD/"
+		echo "  synced $(basename "$plist")"
+	done
+	shopt -u nullglob
+fi
 
-# Load new agents
-echo "✅ Loading new agents..."
+# Enable and bootstrap new agents (launchctl load silently no-ops if a label
+# is marked disabled in launchd's persistent override database).
+echo "✅ Enabling and loading new agents..."
+GUI_DOMAIN="gui/$(id -u)"
 for plist in "$LAUNCHAGENTS_DIR"/com.abhimehrotra.maint.*.plist; do
 	[ -f "$plist" ] || continue
 	# NOTE: bash-native expansion; avoids fork per iteration
-	launchctl load "$plist" 2>&1 || echo "⚠️  Warning: Failed to load ${plist##*/}"
+	plist_base="${plist##*/}"
+	label="${plist_base%.plist}"
+	launchctl enable "${GUI_DOMAIN}/${label}" 2>/dev/null || true
+	if ! launchctl bootstrap "${GUI_DOMAIN}" "$plist" 2>/dev/null; then
+		launchctl load -w "$plist" 2>&1 || true
+	fi
+	if ! launchctl print "${GUI_DOMAIN}/${label}" >/dev/null 2>&1; then
+		echo "⚠️  Warning: Failed to verify loaded agent ${label}" >&2
+	fi
 done
 
 echo ""
@@ -713,8 +728,8 @@ echo "  • Google Drive Backup (Light): Daily at 3:15 AM (Tue-Sun)"
 echo "  • Google Drive Backup (Full): Monday at 4:00 AM"
 echo "  • Weekly Maintenance: Mondays at 9:00 AM"
 echo "  • Monthly Maintenance: 1st of month at 6:00 AM"
-echo "  • GitNexus Auto Sync: Daily at 12:30 PM (background, one cycle, wake-time guarded)"
-echo "  • Trunk Guarded Upgrade: Mondays at 11:00 AM (pinact pin enforced)"
+echo "  • GitNexus Auto Sync: Daily at 12:30 PM (retries 2:00 PM, 4:00 PM; 5-min start windows)"
+echo "  • Trunk Upgrade Preview: Mondays at 11:00 AM (preview-only --dry-run)"
 echo ""
 echo "To test a script manually:"
 echo "  bash $INSTALL_DIR/bin/brew_maintenance.sh"
