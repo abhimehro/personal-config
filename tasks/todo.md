@@ -10,6 +10,8 @@
 - [x] Add a CI build and runtime smoke test for the container virtual environment.
 - [x] Require wheels for Docker Python installs and verify availability on amd64
       and arm64.
+- [ ] Check ARM64 wheel availability in CI without emulation and test rejection
+      of an amd64-only wheel.
 - [x] Compare the shared requirements and CI wheel lock before CI installs.
 - [x] Sync main's npm security updates and handoff test while keeping one lockfile.
 - [x] Preserve Python 3.10 installs and verify the Docker and CI wheel sets.
