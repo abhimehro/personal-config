@@ -28,6 +28,9 @@
 # AI / IDE / Build / System Caches
 ~/.cache/huggingface*
 ~/.gradle/caches/*
+# Global pnpm binaries (including GitNexus) use live links under this store.
+~/Library/pnpm/store
+~/Library/pnpm/store/*
 ~/Library/Caches/pypoetry/virtualenvs*
 ~/Library/Caches/JetBrains*
 ~/Library/Caches/com.jetbrains.toolbox*
@@ -38,6 +41,13 @@
 ~/Library/Caches/com.apple.spotlight*
 ~/Library/Caches/com.apple.Spotlight*
 ~/Library/Caches/CloudKit*
+
+# LaunchAgent entry points, shared libraries, and configs are deployed runtime
+# assets, not caches (observed 2026-12-12: Mole deleted 24 scripts from bin/).
+~/Library/Maintenance
+~/Library/Maintenance/*
+~/Library/Maintenance/bin
+~/Library/Maintenance/bin/*
 
 # User Logs
 # Mole sweeps every child of ~/Library/Logs with no age filter, so partial

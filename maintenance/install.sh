@@ -6,9 +6,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="$HOME/Library/Maintenance"
-LOG_DIR="$HOME/Library/Logs/maintenance"
-LAUNCHAGENTS_DIR="$HOME/Library/LaunchAgents"
+INSTALL_DIR="${INSTALL_DIR:-$HOME/Library/Maintenance}"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
+LAUNCHAGENTS_DIR="${LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"
 
 echo "🔧 Installing maintenance scripts..."
 
@@ -94,12 +94,22 @@ fi
 echo "📝 Installing rendered launchd plists..."
 install -m 644 "$render_dir/"*.plist "$LAUNCHAGENTS_DIR/"
 
-# Load new agents
-echo "✅ Loading new agents..."
+# Enable and bootstrap new agents (launchctl load silently no-ops if a label
+# is marked disabled in launchd's persistent override database).
+echo "✅ Enabling and loading new agents..."
+GUI_DOMAIN="gui/$(id -u)"
 for plist in "$LAUNCHAGENTS_DIR"/com.abhimehrotra.maint.*.plist; do
 	[ -f "$plist" ] || continue
 	# NOTE: bash-native expansion; avoids fork per iteration
-	launchctl load "$plist" 2>&1 || echo "⚠️  Warning: Failed to load ${plist##*/}"
+	plist_base="${plist##*/}"
+	label="${plist_base%.plist}"
+	launchctl enable "${GUI_DOMAIN}/${label}" 2>/dev/null || true
+	if ! launchctl bootstrap "${GUI_DOMAIN}" "$plist" 2>/dev/null; then
+		launchctl load -w "$plist" 2>&1 || true
+	fi
+	if ! launchctl print "${GUI_DOMAIN}/${label}" >/dev/null 2>&1; then
+		echo "⚠️  Warning: Failed to verify loaded agent ${label}" >&2
+	fi
 done
 
 echo ""
@@ -119,8 +129,8 @@ echo "  • Google Drive Backup (Light): Daily at 3:15 AM (Tue-Sun)"
 echo "  • Google Drive Backup (Full): Monday at 4:00 AM"
 echo "  • Weekly Maintenance: Mondays at 9:00 AM"
 echo "  • Monthly Maintenance: 1st of month at 6:00 AM"
-echo "  • GitNexus Auto Sync: Daily at 12:30 PM (background, one cycle, wake-time guarded)"
-echo "  • Trunk Guarded Upgrade: Mondays at 11:00 AM (pinact pin enforced)"
+echo "  • GitNexus Auto Sync: Daily at 12:30 PM (retries 2:00 PM, 4:00 PM; 5-min start windows)"
+echo "  • Trunk Upgrade Preview: Mondays at 11:00 AM (preview-only --dry-run)"
 echo ""
 echo "To test a script manually:"
 echo "  bash $INSTALL_DIR/bin/brew_maintenance.sh"

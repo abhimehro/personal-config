@@ -7,7 +7,7 @@ set -euo pipefail
 : "${HOME:?HOME must name a home directory for the current user}"
 
 # Configuration
-LOG_DIR="$HOME/Library/Logs/maintenance"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/maintenance}"
 # launchd runs without a login shell; create the log dir so output is not lost.
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 # Script directory
@@ -271,11 +271,43 @@ fi
 
 log_info "Panic detection completed"
 
-# 5) Check for failed launch agents
-FAILED_JOBS=$(launchctl list 2>/dev/null | awk '$3 ~ /^[1-9][0-9]*$/ {print $3":"$1}' || true)
+# 5) Check for failed, unloaded, or missing-target maintenance launch agents
+# launchctl list columns: $1=PID (or -), $2=Status/ExitCode, $3=Label
+# Only flag non-zero exit status when $1 == "-" (not currently running); running
+# KeepAlive daemons retain their previous exit status (e.g. 143 from SIGTERM).
+LAUNCHCTL_LIST_OUT="$(launchctl list 2>/dev/null || true)"
+FAILED_JOBS="$(awk 'NR>1 && $1 == "-" && $3 ~ /^(com\.abhimehrotra\.maint\.|com\.speedybee\.)/ && $2 ~ /^-?[1-9][0-9]*$/ {print $3"(exit="$2")"}' <<<"$LAUNCHCTL_LIST_OUT" | paste -sd' ' - || true)"
+LAUNCHAGENTS_CHECK_DIR="${LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"
+UNLOADED_OR_MISSING_AGENTS=()
+shopt -s nullglob
+for maint_plist in "$LAUNCHAGENTS_CHECK_DIR"/com.abhimehrotra.maint.*.plist; do
+	plist_base="${maint_plist##*/}"
+	maint_label="${plist_base%.plist}"
+	if ! awk -v lbl="$maint_label" 'NR>1 && $3 == lbl {found=1; exit} END {exit(found ? 0 : 1)}' <<<"$LAUNCHCTL_LIST_OUT"; then
+		UNLOADED_OR_MISSING_AGENTS+=("${maint_label}(unloaded)")
+	fi
+	target_script="$(
+		python3 - "$maint_plist" <<'PY' 2>/dev/null || true
+import plistlib, pathlib, sys
+data = plistlib.loads(pathlib.Path(sys.argv[1]).read_bytes())
+args = data.get("ProgramArguments") or []
+for arg in args[1:]:
+    if isinstance(arg, str) and not arg.startswith("-") and ("/" in arg or arg.endswith(".sh")):
+        print(arg)
+        break
+PY
+	)"
+	if [[ -n $target_script && ! -x $target_script ]]; then
+		UNLOADED_OR_MISSING_AGENTS+=("${maint_label}(missing:${target_script})")
+	fi
+done
+shopt -u nullglob
+if [[ ${#UNLOADED_OR_MISSING_AGENTS[@]} -gt 0 ]]; then
+	FAILED_JOBS="${FAILED_JOBS:+${FAILED_JOBS} }${UNLOADED_OR_MISSING_AGENTS[*]}"
+fi
 if [[ -n ${FAILED_JOBS} ]]; then
-	append "Launch agents with non-zero exit codes: ${FAILED_JOBS}"
-	log_warn "Found failed launch agents: ${FAILED_JOBS}"
+	append "Launch agents with issues: ${FAILED_JOBS}"
+	log_warn "Found launch agent issues: ${FAILED_JOBS}"
 else
 	append "Launch agents: All running normally"
 fi
@@ -294,16 +326,9 @@ if command -v brew >/dev/null 2>&1; then
 		state_set_last_run "health_check_brew_doctor"
 	fi
 
-	# Use rg if available for faster searching
 	HAS_ISSUES=0
-	if command -v rg >/dev/null 2>&1; then
-		if ! echo "${BREW_DOC}" | rg -q "Your system is ready to brew"; then
-			HAS_ISSUES=1
-		fi
-	else
-		if ! echo "${BREW_DOC}" | grep -q "Your system is ready to brew"; then
-			HAS_ISSUES=1
-		fi
+	if [[ ${BREW_DOC} != *"Your system is ready to brew"* ]]; then
+		HAS_ISSUES=1
 	fi
 
 	if [[ $HAS_ISSUES -eq 1 ]]; then
@@ -323,13 +348,13 @@ if [[ ${AUTOMATED_RUN:-0} == "1" ]] || [[ -n ${SUDO_USER:-} ]] || [[ $EUID -ne 0
 	log_info "Software update check skipped to avoid password prompts"
 else
 	SWU=$(/usr/sbin/softwareupdate -l 2>&1 || true)
-	if echo "$SWU" | grep -qi "No new software available"; then
+	if grep -qi "No new software available" <<<"$SWU"; then
 		append "Software updates: None available"
-	elif echo "$SWU" | grep -qi "restart.*required\|reboot.*required"; then
+	elif grep -qi "restart.*required\|reboot.*required" <<<"$SWU"; then
 		append "Software updates: RESTART REQUIRED"
 		log_warn "Software updates require restart"
 	else
-		UPDATE_COUNT=$(echo "$SWU" | grep -c "recommended" || echo "0")
+		UPDATE_COUNT=$(grep -c "recommended" <<<"$SWU" || echo "0")
 		append "Software updates: ${UPDATE_COUNT} available"
 	fi
 fi
@@ -454,45 +479,47 @@ if [[ ${#ISSUE_REASONS[@]} -gt 0 ]]; then
 fi
 
 # Enhanced notification with panic details
-if command -v terminal-notifier >/dev/null 2>&1; then
-	if ((HEALTH_ISSUES > 0)); then
-		# Build detailed notification message
-		NOTIFICATION_MSG="Disk: ${ROOT_USE:-?}% | ${REASONS_STR}"
+if [[ ${MAINTENANCE_NO_NOTIFY:-0} != "1" ]]; then
+	if command -v terminal-notifier >/dev/null 2>&1; then
+		if ((HEALTH_ISSUES > 0)); then
+			# Build detailed notification message
+			NOTIFICATION_MSG="Disk: ${ROOT_USE:-?}% | ${REASONS_STR}"
 
-		if ((PANIC_COUNT > 0)); then
-			# Add best available detail line (panic file or timestamp)
-			if [[ -n $PANIC_DETAILS ]]; then
-				NOTIFICATION_MSG+="\n${PANIC_DETAILS}"
+			if ((PANIC_COUNT > 0)); then
+				# Add best available detail line (panic file or timestamp)
+				if [[ -n $PANIC_DETAILS ]]; then
+					NOTIFICATION_MSG+="\n${PANIC_DETAILS}"
+				fi
+
+				# Provide actionable report (panic analyzer writes a report + opens when interactive)
+				terminal-notifier -title "Health Check" \
+					-subtitle "${HEALTH_ISSUES} issue(s): ${REASONS_STR}" \
+					-message "$NOTIFICATION_MSG" \
+					-group "maintenance" \
+					-execute "$SCRIPT_DIR/panic_analyzer.sh" 2>/dev/null || true
+			else
+				terminal-notifier -title "Health Check" \
+					-subtitle "${HEALTH_ISSUES} issue(s): ${REASONS_STR}" \
+					-message "$NOTIFICATION_MSG" \
+					-group "maintenance" \
+					-execute "$HOME/Library/Maintenance/bin/view_logs.sh health_check" 2>/dev/null || true
 			fi
-
-			# Provide actionable report (panic analyzer writes a report + opens when interactive)
-			terminal-notifier -title "Health Check" \
-				-subtitle "${HEALTH_ISSUES} issue(s): ${REASONS_STR}" \
-				-message "$NOTIFICATION_MSG" \
-				-group "maintenance" \
-				-execute "$SCRIPT_DIR/panic_analyzer.sh" 2>/dev/null || true
 		else
 			terminal-notifier -title "Health Check" \
-				-subtitle "${HEALTH_ISSUES} issue(s): ${REASONS_STR}" \
-				-message "$NOTIFICATION_MSG" \
-				-group "maintenance" \
-				-execute "$HOME/Library/Maintenance/bin/view_logs.sh health_check" 2>/dev/null || true
+				-subtitle "System healthy" \
+				-message "Disk: ${ROOT_USE:-?}% | No issues detected" \
+				-group "maintenance" 2>/dev/null || true
 		fi
-	else
-		terminal-notifier -title "Health Check" \
-			-subtitle "System healthy" \
-			-message "Disk: ${ROOT_USE:-?}% | No issues detected" \
-			-group "maintenance" 2>/dev/null || true
+	elif command -v osascript >/dev/null 2>&1; then
+		NOTIFICATION_TEXT="${HEALTH_STATUS} | Disk: ${ROOT_USE:-?}%"
+		if [[ -n $REASONS_STR ]]; then
+			NOTIFICATION_TEXT+=$'\n'"${REASONS_STR}"
+		fi
+		if ((PANIC_COUNT > 0)) && [[ -n $PANIC_DETAILS ]]; then
+			NOTIFICATION_TEXT+=$'\n'"${PANIC_DETAILS}"
+		fi
+		osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' -- "${NOTIFICATION_TEXT}" "Health Check" 2>/dev/null || true
 	fi
-elif command -v osascript >/dev/null 2>&1; then
-	NOTIFICATION_TEXT="${HEALTH_STATUS} | Disk: ${ROOT_USE:-?}%"
-	if [[ -n $REASONS_STR ]]; then
-		NOTIFICATION_TEXT+=$'\n'"${REASONS_STR}"
-	fi
-	if ((PANIC_COUNT > 0)) && [[ -n $PANIC_DETAILS ]]; then
-		NOTIFICATION_TEXT+=$'\n'"${PANIC_DETAILS}"
-	fi
-	osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' -- "${NOTIFICATION_TEXT}" "Health Check" 2>/dev/null || true
 fi
 
 log_info "Health check complete: ${HEALTH_STATUS}"

@@ -17,7 +17,7 @@ Approval boundaries and recovery notes:
 **Current Status**: ✅ **Fully Operational**
 
 - **Scripts**: All working and tested with actionable notifications
-- **Automation**: 9 launch agents installed by `maintenance/install.sh`
+- **Automation**: 11 launch agents installed by `maintenance/install.sh`
   (`com.abhimehrotra.maint.*` labels)
 - **Last Update**: August 2026
 - **Dependencies**: terminal-notifier (for interactive notifications)
@@ -81,9 +81,11 @@ Under memory pressure, pausing or killing Apple diagnostic agents
 - Monthly Maintenance: 1st of month 6:00 AM - Deep system maintenance
 - Google Drive Backup (Light): 3:15 AM Tue–Sun — home backup light mode
 - Google Drive Backup (Full): Monday 4:00 AM — fuller Google Drive backup
-- GitNexus Auto Sync: daily at 12:30 PM, one cycle only; low-priority background
-  job with a 12:30-12:34 PM wake-time window; same-day retries at 2:00 PM and
-  4:00 PM run only when no cycle has completed today
+- GitNexus Auto Sync: daily at 12:30 PM with retries at 2:00 PM and 4:00 PM;
+  low-priority background job gated to `12:30–12:34`, `14:00–14:04`, and
+  `16:00–16:04` local start windows (`--manual` bypasses)
+- Trunk Upgrade Preview: Monday 11:00 AM — preview-only
+  (`trunk upgrade --dry-run --no-progress`) serialized under `writer.lock`
 - ProtonDrive Backup: **archived** (`bin/archive/protondrive_backup.sh`); not
   installed by `install.sh` (use
   `macos/com.abhimehrotra.protondrive-backup.plist` only if you intentionally
@@ -91,45 +93,51 @@ Under memory pressure, pausing or killing Apple diagnostic agents
 
 ### GitNexus Auto Sync (Daily at 12:30 PM)
 
-- Runs one clone/pull/analyze cycle with `max_concurrency: 1`, then requests a
-  graceful watcher stop only after GitNexus publishes its cycle-finished signal.
-- Launchd classifies it as `Background` and applies `Nice=10`; the wrapper also
-  starts GitNexus at reduced priority.
-- Launchd can coalesce a scheduled event while the Mac sleeps. The wrapper
-  starts between 12:30 and 12:34 PM; a wake-triggered launch verifies active SSH
-  authentication before running a catch-up cycle.
-- A six-hour timeout logs an alert and exits without stopping or killing an
-  active watcher/analyzer. A later run recovers a completed prior cycle before
-  starting new work.
+- Runs one direct mirror fast-forward + analyze cycle with `max_concurrency: 1`
+  under `writer.lock` (does not start the native watcher; requires
+  `state=stopped`).
+- Launchd classifies it as `Background` and applies `Nice=10`; the guard also
+  runs at reduced priority.
+- Launchd can coalesce or delay a scheduled event while the Mac sleeps.
+  Scheduled starts are accepted only within `12:30–12:34`, `14:00–14:04`, and
+  `16:00–16:04` local time; delayed starts outside those windows log
+  `wake-guard-skip` and exit `0` without probing SSH. Use `--manual` to bypass.
+- A six-hour timeout logs an alert and exits (`75`) without stopping or killing
+  an active analyzer, keeping the group marker in `writer.lock` so a later run
+  recovers safely once the active process finishes.
 - Each run writes `gitnexus-auto-sync-<timestamp>.log` under
-  `~/Library/Logs/maintenance/`, including start/end times and analyzed/skipped
-  outcomes. Review timeout or recovery logs manually.
+  `~/Library/Logs/maintenance/`, including start/end times and verified/incomplete
+  outcomes. Review timeout or hold logs manually.
 - Embeddings are enabled in the auto-sync clones only for `personal-config`,
-  `ctrld-sync`, and `Seatek_Analysis` via each `.gitnexusrc`. RepoPrompt stays
-  out of `watch_config.yml`.
+  `ctrld-sync`, `email-security-pipeline`, and `Seatek_Analysis` via each
+  `.gitnexusrc`. RepoPrompt stays out of `watch_config.yml`.
 - Manual one-cycle command:
-  `~/Library/Maintenance/bin/gitnexus_auto_sync_once.sh --manual`. To
-  deliberately force embeddings again, add `--force-target-embeddings`; this
-  clears only those three analysis commit markers and creates a state backup.
-- The wrapper requires `sync_interval_minutes: 35791` to prevent an automatic
-  follow-up cycle and verifies `max_concurrency: 1`. Keep both settings intact
-  unless the one-cycle design is updated.
+  `~/Library/Maintenance/bin/gitnexus_auto_sync_once.sh --manual` (delegates to
+  `repo_maintenance_guard.py sync --manual`; optionally symlinked locally at
+  `~/.local/bin/gitnexus-safe`).
+  Legacy `--force-target-embeddings` and `GITNEXUS_AUTO_SYNC_*` overrides were
+  removed in favor of the single-writer guard.
+- The guard validates `max_concurrency: 1`, `analyze_timeout: 30m`,
+  `repo_git_timeout: 1m`, and `analyze_failure_threshold: 3` in
+  `watch_config.yml`, and confirms the native watcher reports `state=stopped`
+  before syncing mirrors directly under `writer.lock`.
 - **Same-day retries.** The LaunchAgent also fires at 2:00 PM and 4:00 PM. Each
   retry exits before any SSH probe when a cycle already completed today, so it
   never raises a 1Password prompt. A retry is a full scheduled run and still
   needs working SSH authentication.
 - **Per-day ledger.** Each scheduled run appends its outcome to
   `~/.gitnexus/watch/auto-sync-runs-<date>.json`. Outcomes are
-  `cycle-complete`, `cycle-failed`, `ssh-unavailable-skip`, `wake-guard-skip`,
-  and `native-module-missing`. An SSH skip records unavailable authentication,
-  not whether a biometric prompt was presented or approved.
+  `cycle-complete`, `cycle-failed`, `ssh-unavailable-skip`, `held`, and
+  `wake-guard-skip`.
+  An SSH skip records unavailable authentication, not whether a biometric prompt
+  was presented or approved.
 - **Clone repair.** Only after the watcher reports stopped, the helper moves
   a stranded, untracked root `.gitnexusrc` into a unique directory under
   `.git/stranded/` when the matching local origin branch tracks that file.
   The helper never cleans overlays, restores tracked edits, or removes ignored files.
-- **Native module check.** If GitNexus fails with `ERR_DLOPEN_FAILED` (its
-  platform-native database module is missing after a reinstall or upgrade),
-  the wrapper stops before the cycle and posts a notification.
+- **Native module check.** If GitNexus fails with `ERR_DLOPEN_FAILED` or
+  `MODULE_NOT_FOUND`, the guard holds (`75`) immediately and logs the error
+  without falling back to the global npm install.
 
 ### 🏥 Health Monitoring
 
@@ -327,7 +335,17 @@ path; it only syncs `media-streaming/launchd` and `launch-agents`.
    - Time: Monday 4:00 AM
    - Purpose: Fuller Google Drive backup
 
-10. **ProtonDrive Backup** (archived — not installed by `install.sh`)
+10. **Daily GitNexus Auto Sync** (`com.abhimehrotra.maint.gitnexus-autosync`)
+    - Time: 12:30 PM daily, retries 2:00 PM & 4:00 PM (5-min start windows)
+    - Script: `gitnexus_auto_sync_once.sh`
+    - Purpose: Single-writer mirror fast-forward & analyze cycle under `writer.lock`
+
+11. **Weekly Trunk Upgrade Preview** (`com.abhimehrotra.maint.trunk-upgrade`)
+    - Time: Monday 11:00 AM
+    - Script: `trunk_upgrade_guarded.sh`
+    - Purpose: Preview-only `trunk upgrade --dry-run --no-progress` under `writer.lock`
+
+12. **ProtonDrive Backup** (archived — not installed by `install.sh`)
     - Optional: `macos/com.abhimehrotra.protondrive-backup.plist`
     - Script: `bin/archive/protondrive_backup.sh`
     - Historical:
