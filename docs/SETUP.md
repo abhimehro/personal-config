@@ -271,9 +271,21 @@ windows:
   repo scripts, not by symlinking or loading templates directly.
 - If you use Nori, copy `.nori-config.json.example` to the ignored
   `.nori-config.json` and set `installDir` to this checkout's absolute path.
-- To opt a checkout into Git's scheduled maintenance, run
-  `git maintenance register` from that checkout. The registration is local.
-- CI runs `bash scripts/check-personal-paths.sh` against all tracked text.
+- To register a checkout for scheduled maintenance, use Git's **untracked**
+  XDG config. The default `~/.gitconfig` may point into this checkout, so
+  running plain `git maintenance register` can put your local path in Git.
+  From the checkout, first verify the XDG config is outside version control
+  and not a link into a dotfiles repo, then run:
+
+  ```bash
+  git_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/git"
+  mkdir -p "$git_config_dir"
+  git maintenance register --config-file "$git_config_dir/config"
+  git config --show-origin --get-all maintenance.repo
+  ```
+
+- CI runs `bash scripts/check-personal-paths.sh` against all tracked text
+  and the stored targets of tracked symlinks, without following them.
   The Trunk pre-commit hook adds `--cached` to scan only the staged versions of
   changed files. The check skips binary data to avoid false matches and does
   not inspect Git LFS payloads. There are no fixture or archive exemptions;

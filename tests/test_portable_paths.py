@@ -116,6 +116,30 @@ class PersonalPathGuardTests(unittest.TestCase):
         self.assertEqual(self.scan().returncode, 0)
         self.assertEqual(self.scan("--cached").returncode, 0)
 
+    def test_scans_link_blobs_without_following_them(self) -> None:
+        link = self.repo / "linked\nfile"
+        link.symlink_to(MAC_HOME_PREFIX + "sample-user/unavailable")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        for args in ((), ("--cached",)):
+            result = self.scan(*args)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(r"linked\nfile", result.stderr)
+            self.assertIn(":1:", result.stderr)
+            self.assertNotIn("sample-user", result.stderr)
+        self.commit_index()
+        (self.repo / "clean").touch()
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan("--cached").returncode, 0)
+
+        link.unlink()
+        link.symlink_to("local")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        (self.repo / "local").write_text(MAC_HOME_PREFIX + "sample-user/private")
+        self.assertEqual(self.scan().returncode, 0)
+        link.unlink()
+        link.symlink_to(MAC_HOME_PREFIX + "sample-user/unstaged")
+        self.assertEqual(self.scan("--cached").returncode, 0)
+
     def test_partial_commit_uses_the_index_for_only_that_commit(self) -> None:
         clean = self.repo / "clean.md"
         clean.write_text("$HOME/Library\n")
@@ -163,6 +187,10 @@ class PersonalPathGuardTests(unittest.TestCase):
         self.assertEqual(self.scan("--cached", cwd=nested).returncode, 1)
 
     def test_shared_directory_and_placeholders_are_not_personal_paths(self) -> None:
+        subprocess.run(
+            ["git", "config", "grep.column", "true"], cwd=self.repo, check=True
+        )
+        (self.repo / "shared-link").symlink_to(MAC_HOME_PREFIX + "Shared/public")
         (self.repo / "paths").write_text(
             "/Users/Shared/public\n$HOME/dev\n~/dev\n@HOME@/dev\n"
             + MAC_HOME_PREFIX
@@ -171,7 +199,47 @@ class PersonalPathGuardTests(unittest.TestCase):
             + json.dumps({"command": f'"{MAC_HOME_PREFIX}Shared"'})
         )
         subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        self.assertEqual(self.scan().returncode, 0)
         self.assertEqual(self.scan("--cached").returncode, 0)
+
+
+class MoleExclusionTests(unittest.TestCase):
+    def test_portable_whitelist_is_expanded_before_validation(self) -> None:
+        mole = ROOT / "configs/.config/mole"
+        # Isolate the loader; never source the cleanup entry point.
+        source = (mole / "bin/clean.sh").read_text()
+        start = source.index("declare -a WHITELIST_PATTERNS")
+        loader = source[start : source.index("# Section tracking", start)]
+        whitelist = (mole / "whitelist").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "Test Home & Data"
+            target = home / ".config/mole/whitelist"
+            target.parent.mkdir(parents=True)
+            target.write_text(whitelist)
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    "set -eu\nFINDER_METADATA_SENTINEL=test\n"
+                    + loader
+                    + 'printf "%s\\n" "${WHITELIST_PATTERNS[@]}"',
+                ],
+                env={"HOME": str(home), "PATH": os.environ["PATH"]},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        parsed = result.stdout.splitlines()
+        self.assertIn(str(home / "Library/Logs"), parsed)
+        self.assertIn(str(home / "Library/Maintenance/bin"), parsed)
+        self.assertEqual(
+            parsed,
+            [
+                str(home / line[2:])
+                for line in whitelist.splitlines()
+                if line.startswith("~/")
+            ],
+        )
 
 
 class LaunchAgentTests(unittest.TestCase):

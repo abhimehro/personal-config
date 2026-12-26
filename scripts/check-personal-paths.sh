@@ -17,57 +17,69 @@ boundary="[]/[:space:]\"'\`:,;)}<>]"
 pattern="/Users/[[:alnum:]_][[:alnum:]_.@-]*(\\\\*$boundary|$)"
 repo_root="$(git rev-parse --show-toplevel)"
 cd -- "$repo_root"
-matches="$(mktemp 2>/dev/null || mktemp -t 'personal-paths')"
-trap 'rm -f "$matches"' EXIT
+scratch="$(mktemp -d 2>/dev/null || mktemp -d -t 'personal-paths')"
+matches="$scratch/matches"
+trap 'rm -f "$matches" "$scratch/index"; rmdir "$scratch"' EXIT
+failed=0
 
-grep_paths() {
+scan_text() {
+	local link=$1 filename line_number match account status=0
+	shift
 	# Scan text only: binary data and LFS payloads are outside this guard's scope.
-	git --literal-pathspecs grep --no-color -I --full-name -n -o -z -E -e "$pattern" "$@"
+	# Keep the NUL-delimited filename/line format independent of grep.column.
+	git --literal-pathspecs grep --no-color --no-column -I --full-name -n -o -z -E -e "$pattern" "$@" >"$matches" || status=$?
+	case "$status" in
+	1) return 0 ;; # no matches
+	0) ;;
+	*)
+		printf 'Could not scan tracked files for personal paths.\n' >&2
+		exit 2
+		;;
+	esac
+	while IFS= read -r -d '' filename; do
+		if ! IFS= read -r -d '' line_number || ! IFS= read -r match; then
+			printf 'Unexpected output from the personal path scan.\n' >&2
+			exit 2
+		fi
+		account="${match#/Users/}"
+		# Shared is a macOS system directory, not an account.
+		[[ ${account%%[![:alnum:]_.@-]*} == Shared ]] && continue
+		printf '%q:%s: personal home path\n' "${link:-$filename}" "$line_number" >&2
+		failed=1
+	done <"$matches"
+}
+
+scan_links() {
+	# git grep ignores symlinks. Search the stored blob by object ID, never
+	# the file it points to, and report only the link's repository path.
+	local entry oid
+	git --literal-pathspecs ls-files --stage -z -- "$@" >"$scratch/index"
+	while IFS= read -r -d '' entry; do
+		[[ $entry == '120000 '* ]] || continue
+		oid=${entry#* }
+		scan_text "${entry#*$'\t'}" "${oid%% *}" --
+	done <"$scratch/index"
 }
 
 scan_staged() {
 	local path paths=()
 	# Collect paths from the commit's index, including alternate indexes used by
 	# partial commits. Disable rename detection so the destination is an addition.
-	git diff --cached --name-only --no-renames --diff-filter=AMT -z -- >"$matches" || return 2
-	[[ -s $matches ]] || return 1
+	git diff --cached --name-only --no-renames --diff-filter=AMT -z -- >"$matches"
+	[[ -s $matches ]] || return 0
 	while IFS= read -r -d '' path; do
 		paths+=("$path")
 	done <"$matches"
-	grep_paths --cached -- "${paths[@]}" >"$matches"
+	scan_text '' --cached -- "${paths[@]}"
+	scan_links "${paths[@]}"
 }
 
-scan_status=0
 if [[ ${1:-} == --cached ]]; then
-	scan_staged || scan_status=$?
+	scan_staged
 else
-	grep_paths -- >"$matches" || scan_status=$?
+	scan_text '' --
+	scan_links
 fi
-case "$scan_status" in
-1) exit 0 ;; # no matches
-0) ;;
-*)
-	printf 'Could not scan tracked files for personal paths.\n' >&2
-	exit 2
-	;;
-esac
-
-failed=0
-while IFS= read -r -d '' filename; do
-	if ! IFS= read -r -d '' line_number || ! IFS= read -r match; then
-		printf 'Unexpected output from the personal path scan.\n' >&2
-		exit 2
-	fi
-	account="${match#/Users/}"
-	case "${account%%[![:alnum:]_.@-]*}" in
-	# Shared is a macOS system directory, not an account.
-	Shared) continue ;;
-	*)
-		printf '%q:%s: personal home path\n' "$filename" "$line_number" >&2
-		failed=1
-		;;
-	esac
-done <"$matches"
 
 if [[ $failed -ne 0 ]]; then
 	printf 'Use a home-relative or checkout-relative path instead.\n' >&2
