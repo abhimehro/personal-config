@@ -1,5 +1,43 @@
 # Lessons Learned
 
+## Config link replacements must preserve the active config
+
+**Pattern:** Config sync backed up a working config before invoking its new
+link creator. A creator failure left the active path absent and made consumers
+such as SSH fall back to defaults.
+
+**Rule:** Check the creator before modifying an active path, keep the old
+config recoverable, and restore it only when the destination is still free.
+Test failure with an existing config and with a destination appearing during
+replacement, not only on a fresh install. Treat successful creation followed
+by failed verification as a separate outcome: record the created link's
+identity so rollback can remove that link without deleting a competing entry.
+
+**Verification:** Aggregate independent link failures explicitly under `set -e`
+and skip content checks after a failed link check. On recheck, separate lookup
+failure from comparison so ownership errors are not mislabeled as target drift.
+
+**Import:** Never copy an unverified source directly over a tracked startup
+file. Stage privately, recheck both leaf and referent identity, and compare the
+staged bytes before publishing in either copy mode. Test a swap before the
+copy, including one undone before revalidation.
+
+**Concurrent edits:** File identity can survive in-place changes. Compare
+content again after backup and immediately before relinking. Reserve a unique
+private backup pathname with `mktemp`; a timestamp alone can collide or be
+preoccupied by a symlink.
+
+**Ownership and aliases:** Owning a symlink is not proof of owning the file it
+references. Verify both before copying and on revalidation. Use `-ef` to
+recognize equivalent paths before publishing, so a relative link to the repo
+does not cause an unnecessary rewrite and invalidate its own identity.
+
+**Installer lifecycle:** A launchd job must not boot out its own label while
+doing a bulk update. Defer that label to an explicit external reload and
+test that remaining jobs are still processed. A move's failed verification
+must report the actual recovery location; compare a displaced import before
+activating its replacement and restore an edit if the destination remains free.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,
