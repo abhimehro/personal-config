@@ -52,19 +52,6 @@ def tree_sha(commit: dict[str, Any]) -> str:
     return require_sha(tree_payload.get("sha"))
 
 
-def optional_object_sha(ref: Any) -> str:
-    """Return ``object.sha`` when present; otherwise an empty string."""
-    if not isinstance(ref, dict):
-        return ""
-    object_payload = ref.get("object")
-    if not isinstance(object_payload, dict):
-        return ""
-    sha = object_payload.get("sha")
-    if isinstance(sha, str):
-        return sha
-    return ""
-
-
 def is_stale_tip_error(exc: CasError) -> bool:
     """Return whether GitHub rejected a fast-forward (409 or 422)."""
     return exc.http_code in {409, 422}
@@ -142,14 +129,14 @@ def ensure_data_ref(runtime: dict[str, Any], request: GithubRequest) -> dict[str
 
 def contents_metadata(
     runtime: dict[str, Any],
-    branch: str,
+    commit_sha: str,
     request: GithubRequest,
 ) -> dict[str, Any]:
     """GET Contents metadata for the ledger path (blob SHA, not file bytes)."""
     path = str(runtime["data_path"])
     payload = request(
         "GET",
-        f"/repos/{OWNER}/{REPO}/contents/{path}?ref={branch}",
+        f"/repos/{OWNER}/{REPO}/contents/{path}?ref={commit_sha}",
     )
     if not isinstance(payload, dict):
         raise CasError()
@@ -174,12 +161,12 @@ def fetch_runtime_ledger(
     dest = contained_output_path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     ensured = ensure_data_ref(runtime, request)
-    branch = str(runtime["data_branch"])
-    meta = contents_metadata(runtime, branch, request)
-    dest.write_text(fetch_blob_text(str(meta["sha"]), request), encoding="utf-8")
+    commit_sha = object_sha(ensured["ref"])
+    meta = contents_metadata(runtime, commit_sha, request)
+    dest.write_bytes(fetch_blob_text(str(meta["sha"]), request).encode("utf-8"))
     return {
         "restored_ref": bool(ensured["restored"]),
-        "commit_sha": optional_object_sha(ensured["ref"]),
+        "commit_sha": commit_sha,
         "blob_sha": meta["sha"],
         "size": meta.get("size"),
         "encoding": meta.get("encoding"),
