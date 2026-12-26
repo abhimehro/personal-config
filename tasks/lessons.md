@@ -18,7 +18,10 @@ Validate restored templates before unloading working jobs, and do not parse
 substituted paths as template syntax. A scoped sync is not a full inventory.
 
 **Path checks:** Test the consumer, not just the spelling of a portable path.
-Check the parsed exclusions without running cleanup. Scan link blobs explicitly:
+Check the deployed exclusions without running cleanup: a separately installed
+consumer may not use the bundled parser. Avoid persistent enable overrides
+during installation retries, and preflight the complete set of scheduled jobs.
+Scan link blobs explicitly:
 Git's text search skips symlinks, and following them would scan the wrong data.
 
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)

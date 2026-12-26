@@ -13,7 +13,7 @@ esac
 # Match bare homes as well as paths beneath them. Do not match shell variables,
 # globs, placeholder components, or an account-like prefix of a longer name.
 # Encoded values can escape a closing quote or another delimiter.
-boundary="[]/[:space:]\"'\`:,;)}<>]"
+boundary="[]/[:space:]\"'\`:,;)}<>&|]"
 pattern="/Users/[[:alnum:]_][[:alnum:]_.@-]*(\\\\*$boundary|$)"
 repo_root="$(git rev-parse --show-toplevel)"
 cd -- "$repo_root"
@@ -27,7 +27,8 @@ scan_text() {
 	shift
 	# Scan text only: binary data and LFS payloads are outside this guard's scope.
 	# Keep the NUL-delimited filename/line format independent of grep.column.
-	git --literal-pathspecs grep --no-color --no-column -I --full-name -n -o -z -E -e "$pattern" "$@" >"$matches" || status=$?
+	# Match account paths case-insensitively, like a default macOS volume.
+	git --literal-pathspecs grep --no-color --no-column -I -i --full-name -n -o -z -E -e "$pattern" "$@" >"$matches" || status=$?
 	case "$status" in
 	1) return 0 ;; # no matches
 	0) ;;
@@ -41,9 +42,9 @@ scan_text() {
 			printf 'Unexpected output from the personal path scan.\n' >&2
 			exit 2
 		fi
-		account="${match#/Users/}"
+		account="${match#/*/}"
 		# Shared is a macOS system directory, not an account.
-		[[ ${account%%[![:alnum:]_.@-]*} == Shared ]] && continue
+		[[ ${account%%[![:alnum:]_.@-]*} == [Ss][Hh][Aa][Rr][Ee][Dd] ]] && continue
 		printf '%q:%s: personal home path\n' "${link:-$filename}" "$line_number" >&2
 		failed=1
 	done <"$matches"

@@ -37,6 +37,13 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Verify focused regressions, path guard, lint and the merged diff.
 - [x] Split the path guard, Mole and LaunchAgent tests by responsibility;
       verify that discovery retains the same tests and assertions.
+- [x] Render home-relative Mole rules during deployment and verify the installed
+      file independently of the bundled loader, without running cleanup.
+- [x] Preserve launchd disable overrides and the login inventory; verify relative
+      invocations and update the recovery and restart instructions.
+- [x] Preflight required maintenance templates, keep Node roots intact and
+      extend both personal-path scans for shell syntax and case variants.
+- [x] Run focused tests, scan staged and tracked paths, and verify lint.
 
 ## #842 — GitHub Actions supply-chain hardening
 

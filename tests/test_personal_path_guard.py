@@ -80,6 +80,22 @@ class PersonalPathGuardTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("hook.json:1:", result.stderr)
 
+    def test_shell_operators_and_case_variants_are_rejected(self) -> None:
+        home = MAC_HOME_PREFIX + "sample-user"
+        (self.repo / "commands").write_text(
+            f"cd {home}&& pwd\nls {home}|sort\ncd {home.lower()}/Library\n"
+            f"cd {MAC_HOME_PREFIX}Shared-user\n"
+        )
+        (self.repo / "link").symlink_to(home.swapcase() + "/Library")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        for args in ((), ("--cached",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                for line in range(1, 5):
+                    self.assertIn(f"commands:{line}:", result.stderr)
+                self.assertIn("link:1:", result.stderr)
+
     def test_cached_scan_only_checks_staged_changed_files(self) -> None:
         legacy = self.repo / "legacy[1].md"
         legacy.write_text(MAC_HOME_PREFIX + "sample-user/Library\n")
@@ -178,9 +194,12 @@ class PersonalPathGuardTests(unittest.TestCase):
         subprocess.run(
             ["git", "config", "grep.column", "true"], cwd=self.repo, check=True
         )
-        (self.repo / "shared-link").symlink_to(MAC_HOME_PREFIX + "Shared/public")
+        (self.repo / "shared-link").symlink_to(
+            MAC_HOME_PREFIX.upper() + "sHaReD/public"
+        )
         (self.repo / "paths").write_text(
             "/Users/Shared/public\n$HOME/dev\n~/dev\n@HOME@/dev\n"
+            + f"cd {MAC_HOME_PREFIX.lower()}shared&& pwd\n"
             + MAC_HOME_PREFIX
             + "$user/path\n"
             + f'"{MAC_HOME_PREFIX}Shared"\n'
