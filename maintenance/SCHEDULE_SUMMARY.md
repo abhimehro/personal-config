@@ -18,7 +18,8 @@
 | **4:00 AM**  | ☁️ Google Drive (Full)        | Monday       | (install.sh googledrive full)    | Fuller Google Drive backup                                             |
 | **10:00 AM** | 🍺 Homebrew Maintenance       | Daily        | `brew_maintenance.sh`            | Package updates, cask maintenance                                      |
 | **10:00 AM** | 🖼️ Screen Capture Nag Remover | Daily        | `screencapture_nag_remover.sh`   | Suppresses recurring macOS screen-recording approval prompts           |
-| **12:30 PM** | 🧠 GitNexus Auto Sync         | Daily        | `gitnexus_auto_sync_once.sh`     | One low-priority clone/pull/analyze cycle; skips delayed wake launches; retries at 2:00 PM and 4:00 PM if no cycle completed today |
+| **12:30 PM** | 🧠 GitNexus Auto Sync         | Daily        | `gitnexus_auto_sync_once.sh`     | One low-priority guarded mirror sync cycle via `repo_maintenance_guard.py`; retries at 2:00 PM and 4:00 PM if no cycle completed today |
+| **11:00 AM** | 🧰 Trunk Upgrade Preview      | Monday       | `trunk_upgrade_guarded.sh`       | Preview-only (`trunk upgrade --dry-run --no-progress`) serialized under `writer.lock`; never mutates repos |
 
 > ProtonDrive one-way backup is **archived**
 > (`maintenance/bin/archive/protondrive_backup.sh`) and is not installed by
@@ -39,12 +40,13 @@
 - `com.abhimehrotra.maint.gitnexus-autosync.plist` → **12:30 PM daily**, plus
   **2:00 PM and 4:00 PM** same-day retry slots that exit without probing SSH
   once a cycle has completed today
-  (Background, Nice 10; wrapper allows starts between 12:30 and 12:34 PM)
+  (Background, Nice 10; gated to `12:30–12:34`, `14:00–14:04`, and `16:00–16:04`)
 
 ### Weekly Agent
 
 - `com.abhimehrotra.maint.weekly.plist` → **9:00 AM Monday**
 - `com.abhimehrotra.maint.googledrivebackup.full.plist` → **4:00 AM Monday**
+- `com.abhimehrotra.maint.trunk-upgrade.plist` → **11:00 AM Monday** (preview-only)
 
 ### Monthly Agent
 
@@ -79,29 +81,30 @@
 
 ### 🧠 Daily GitNexus Auto Sync (12:30 PM)
 
-- Runs exactly one remote clone/pull/analyze cycle with `max_concurrency: 1`,
-  then stops the watcher gracefully after its completion signal.
+- Runs exactly one direct mirror fast-forward + analyze cycle with
+  `max_concurrency: 1` under `writer.lock` (requires native watcher `state=stopped`).
 - The same LaunchAgent fires again at **2:00 PM and 4:00 PM** as same-day
   retries. A retry runs only when the per-day ledger
   (`~/.gitnexus/watch/auto-sync-runs-<date>.json`) shows no `cycle-complete`
   for today, and it exits before any SSH probe otherwise, so an unneeded retry
   never raises a 1Password prompt.
-- Runs as a launchd Background job at Nice 10; the wrapper also uses reduced
+- Runs as a launchd Background job at Nice 10; the guard also uses reduced
   priority.
-- A 12:30-12:34 PM start window prevents launchd delayed post-wake firing from
-  starting GitNexus during unexpected hours.
+- Start windows (`12:30–12:34`, `14:00–14:04`, and `16:00–16:04` local time)
+  prevent delayed post-wake launchd firing from starting GitNexus during
+  unexpected hours (`wake-guard-skip`, exit `0`; `--manual` bypasses).
 - Timeout behavior is non-destructive: log the issue and exit without
-  terminating active analysis. Logs and per-repository outcomes are under
-  `~/Library/Logs/maintenance/`.
-- Exit codes: `0` means every repository outcome was `ANALYZED` or `SKIPPED`;
-  `1` is a hard wrapper error; `75` is a timeout; `3` means the cycle finished
-  and stopped cleanly but at least one repository outcome was something else
-  (for example `BRANCH_UNAVAILABLE`, `FAILED`, `THRESHOLD_SKIPPED`) or the
-  outcomes file was missing (`outcomes-unavailable`). On exit `3` the wrapper
-  logs a `WARNING: repository failures this cycle:` line and writes a summary to
-  `~/Library/Logs/maintenance/gitnexus-auto-sync-launchd.err`.
+  terminating active analysis or merge writes. Logs and per-repository outcomes
+  are under `~/Library/Logs/maintenance/`.
+- Exit codes: `0` means every repository was verified current or analyzed (or
+  skipped cleanly by ledger/wake window); `1` is a hard wrapper error; `75` is a
+  temporary hold (busy, pressure, competing process, SSH unavailable, or 6-hour
+  batch timeout); `3` means the batch finished with at least one incomplete
+  repository. Ledger outcomes are `cycle-complete`, `cycle-failed`,
+  `ssh-unavailable-skip`, `held`, and `wake-guard-skip`.
 - Embeddings are enabled only for auto-sync clones `personal-config`,
-  `ctrld-sync`, and `Seatek_Analysis`; RepoPrompt remains excluded.
+  `ctrld-sync`, `email-security-pipeline`, and `Seatek_Analysis`; RepoPrompt
+  remains excluded.
 
 ### 🍺 Daily Homebrew Maintenance (10:00 AM)
 
