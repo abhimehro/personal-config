@@ -35,6 +35,8 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Check tracked symlink targets, literal path substitution, independent job
       installs and the remaining path examples from review.
 - [x] Verify focused regressions, path guard, lint and the merged diff.
+- [x] Split the path guard, Mole and LaunchAgent tests by responsibility;
+      verify that discovery retains the same tests and assertions.
 
 ## #842 — GitHub Actions supply-chain hardening
 
