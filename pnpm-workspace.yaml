@@ -1,0 +1,5 @@
+allowBuilds:
+  bcrypt: true
+permissions:
+  '@orcarouter/code-review':
+    skills: [orca-review, orca-review-action]

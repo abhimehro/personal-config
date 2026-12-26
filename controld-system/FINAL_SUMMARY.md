@@ -155,7 +155,8 @@ Runs automatically via weekly maintenance
 ```bash
 # One-time configuration
 windscribe connect
-windscribe dns local    # Use Control D for DNS
+# windscribe-cli 2.25.8 on macOS has no DNS command. Set Connected DNS
+# to "Local DNS" (127.0.0.1) in the Windscribe app instead.
 
 # Verify
 curl -s https://ipleak.net/json/ | jq -r '.dns_servers[]'
@@ -323,8 +324,8 @@ setup.
 ### When Using Windscribe
 
 ```bash
-# Configure once
-windscribe dns local
+# Configure once in the Windscribe app: Connected DNS = "Local DNS" (127.0.0.1).
+# windscribe-cli 2.25.8 on macOS has no DNS command.
 
 # Test for DNS leaks
 curl -s https://ipleak.net/json/ | jq -r '.dns_servers[]'

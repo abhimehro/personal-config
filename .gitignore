@@ -361,3 +361,10 @@ browserless/browserless.env
 !browserless/package-lock.json
 # Causari local ledger — captured prompts, completions and reasoning.
 .causari/
+
+# Verity — machine-local state. Everything in .verity/ is ignored. The Standard
+# is held by the Verity service (verity standard pull writes it here), and the
+# knowledge graph under .verity/memory/ is rebuilt from it. Committing either
+# puts generated files in every diff and pull request.
+.verity/*
+.claude/settings.local.json
