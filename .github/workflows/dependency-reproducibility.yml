@@ -33,6 +33,20 @@ jobs:
           test "$(IMAGE_TAG='' docker compose config --images | sort -u)" = personal-config:dev
           test "$(IMAGE_TAG=ci docker compose config --images | sort -u)" = personal-config:ci
 
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Check Linux ARM64 wheels for the Docker build
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Ubuntu 24.04 uses glibc 2.39; ARM64 manylinux tags start at 2.17.
+          python -m pip download --only-binary=:all: \
+            --python-version 3.12 --implementation cp --abi cp312 \
+            --platform=manylinux_2_{39..17}_aarch64 --platform=manylinux2014_aarch64 \
+            --dest "$RUNNER_TEMP/arm64-wheels" -r requirements-docker.txt
+
       - name: Build and smoke-test the runtime image
         run: |
           docker build --target runtime --tag personal-config:ci .
