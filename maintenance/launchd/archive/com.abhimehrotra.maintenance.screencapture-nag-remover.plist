@@ -10,20 +10,20 @@
         <key>PATH</key>
         <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>MAINTENANCE_HOME</key>
-        <string>/Users/speedybee/Library/Maintenance</string>
+        <string>@HOME@/Library/Maintenance</string>
     </dict>
     
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/Library/Maintenance/bin/screencapture_nag_remover.sh</string>
+        <string>@HOME@/Library/Maintenance/bin/screencapture_nag_remover.sh</string>
     </array>
     
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/screencapture_nag_remover.out</string>
+    <string>@HOME@/Library/Logs/maintenance/screencapture_nag_remover.out</string>
     
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/maintenance/screencapture_nag_remover.err</string>
+    <string>@HOME@/Library/Logs/maintenance/screencapture_nag_remover.err</string>
     
     <key>StartCalendarInterval</key>
     <dict>

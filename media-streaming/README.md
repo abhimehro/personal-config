@@ -109,6 +109,7 @@ Use these shortcuts in your terminal (Fish shell required):
 **Gaming mode details**
 
 - Script: `media-streaming/scripts/gaming-mode.sh`
+- Paused with an older version? [Migrate the suspension before the first sync](scripts/SYNC_LAUNCHAGENTS.md#upgrading-while-gaming-mode-is-on).
 - Fish wrapper: `configs/.config/fish/functions/gaming-mode.fish`
 - Agents unloaded when ON: `com.speedybee.jellyfin`,
   `com.speedybee.media.renamer`, `com.speedybee.media.server`,

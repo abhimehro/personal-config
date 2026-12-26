@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pin-redshift.sh — pin the deprecated redshift formula so `brew upgrade` leaves
 # the working install alone, and keep README.md's "Pinned Formulae" section in
-# sync (version, pin date, disable date, and the cache-path note).
+# sync (version, pin date, and disable date).
 #
 # Why: the core `redshift` formula is deprecated (upstream unmaintained; last
 # release 1.12) and Homebrew has it scheduled for *disable* on 2027-06-21.
@@ -10,7 +10,7 @@
 #
 # Usage:
 #   ./scripts/pin-redshift.sh           # pin + refresh the README block
-#   ./scripts/pin-redshift.sh --fetch   # also cache the bottle and record its path
+#   ./scripts/pin-redshift.sh --fetch   # also cache the bottle and print its path
 set -euo pipefail
 
 FORMULA="redshift"
@@ -20,8 +20,6 @@ README="${ROOT}/README.md"
 
 PIN_START="<!-- PINNED-FORMULAE:START -->"
 PIN_END="<!-- PINNED-FORMULAE:END -->"
-CACHE_START="<!-- REDSHIFT-CACHE-PATH:START -->"
-CACHE_END="<!-- REDSHIFT-CACHE-PATH:END -->"
 
 do_fetch=0
 [[ ${1-} == "--fetch" ]] && do_fetch=1
@@ -119,26 +117,5 @@ pin_tmp="$(mktemp)"
 } >"$pin_tmp"
 splice_block "$README" "$PIN_START" "$PIN_END" "$pin_tmp"
 rm -f "$pin_tmp"
-
-if grep -qF "$CACHE_START" "$README"; then
-	cache_tmp="$(mktemp)"
-	if [[ -n $CACHE_PATH ]]; then
-		{
-			echo ""
-			echo "- Cached bottle artifact (lives **outside** this repo — do not commit):"
-			echo "  \`${CACHE_PATH}\`"
-			echo ""
-		} >"$cache_tmp"
-	else
-		{
-			echo ""
-			# shellcheck disable=SC2016 # literal backticks for markdown; no expansion wanted
-			echo '- Cached bottle artifact: run `scripts/pin-redshift.sh --fetch` to populate this path.'
-			echo ""
-		} >"$cache_tmp"
-	fi
-	splice_block "$README" "$CACHE_START" "$CACHE_END" "$cache_tmp"
-	rm -f "$cache_tmp"
-fi
 
 echo "✅ README Pinned Formulae section updated."

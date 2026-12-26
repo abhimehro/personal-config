@@ -273,7 +273,7 @@ echo ""
 echo 'Test 8: Uses $HOME variable instead of hardcoded paths'
 echo "---"
 
-# Check that script uses $HOME instead of hardcoded paths like /Users/username
+# Check that the script resolves paths from the current user's home.
 # shellcheck disable=SC2016
 if grep -q '$HOME' "$SCRIPT"; then
 	# shellcheck disable=SC2016

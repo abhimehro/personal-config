@@ -60,11 +60,55 @@ The script lives under the maintenance archive (not `scripts/`):
 
 ### Optional: schedule via launchd
 
-Prefer the maintenance LaunchAgent
-(`maintenance/launchd/com.abhimehrotra.maintenance.protondrivebackup.plist`)
-after `maintenance/install.sh`, or update
-`macos/com.abhimehrotra.protondrive-backup.plist` so `ProgramArguments` points
-at `maintenance/bin/archive/protondrive_backup.sh` before loading it.
+The default maintenance installer does not schedule Proton Drive backups. To
+opt in, render the optional template from the checkout root and review the
+result:
+
+```bash
+python3 scripts/render_launchagent.py macos/com.abhimehrotra.protondrive-backup.plist
+```
+
+After reviewing it, render into a temporary file alongside the destination so
+a failed render cannot leave a partial LaunchAgent on disk. This is a
+first-time install; it does not replace an existing plist.
+
+```bash
+(
+  set -e
+  dir="$HOME/Library/LaunchAgents"
+  label="com.abhimehrotra.protondrive-backup"
+  plist="$dir/$label.plist"
+  mkdir -p "$dir"
+  if [[ -e $plist || -L $plist ]]; then
+    printf 'LaunchAgent already exists: %s\n' "$plist" >&2
+    exit 1
+  fi
+  rendered="$(mktemp "$dir/.$label.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  python3 scripts/render_launchagent.py "macos/$label.plist" >"$rendered"
+  plutil -lint "$rendered"
+  mv "$rendered" "$plist"
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+)
+```
+
+If bootstrap failed because the GUI domain was unavailable, the rendered
+file is already installed. Log in to the desktop and retry only the load,
+not the first-time install:
+
+```bash
+(
+  set -e
+  label="com.abhimehrotra.protondrive-backup"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  domain="gui/$(id -u)"
+  [[ -f $plist && ! -L $plist ]] || exit 1
+  plutil -lint "$plist"
+  if ! launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootstrap "$domain" "$plist"
+  fi
+)
+```
 
 ## Quick Links
 

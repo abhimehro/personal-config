@@ -21,13 +21,13 @@
   },
   "terminal.integrated.profiles.osx": {
     "agent-zsh": {
-      "path": "/Users/speedybee/bin/agent-zsh",
+      "path": "${env:HOME}/bin/agent-zsh",
       "args": [],
       "overrideName": true,
       "icon": "terminal-bash"
     },
     "agent-bash": {
-      "path": "/Users/speedybee/bin/agent-bash",
+      "path": "${env:HOME}/bin/agent-bash",
       "args": [],
       "overrideName": true,
       "icon": "terminal"
@@ -42,7 +42,7 @@
   },
   "terminal.integrated.defaultProfile.osx": "agent-zsh",
   "terminal.integrated.automationProfile.osx": {
-    "path": "/Users/speedybee/bin/agent-zsh",
+    "path": "${env:HOME}/bin/agent-zsh",
     "args": []
   },
   "terminal.integrated.env.osx": {

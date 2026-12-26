@@ -30,9 +30,9 @@ The launcher (`~/bin/agent-zsh`) sets the following for every command it runs:
 
 ```text
 shell=zsh
-ZDOTDIR=/Users/speedybee/.config/agent-shell
-AGENT_WORKSPACE=/Users/speedybee/dev/abhimehro
-PERSONAL_CONFIG=/Users/speedybee/dev/personal-config
+ZDOTDIR=~/.config/agent-shell
+AGENT_WORKSPACE=~/dev/abhimehro
+PERSONAL_CONFIG=~/dev/personal-config
 PYTHONUNBUFFERED=1
 PAGER=cat
 ```
@@ -53,7 +53,7 @@ Both are overridable, since each is defined as `${VAR:-default}` in
 the shell starts in `/` or `$HOME`:
 
 ```text
-launched from / or ~        -> PWD=/Users/speedybee/dev/abhimehro
+launched from / or ~        -> PWD=~/dev/abhimehro
 launched from anywhere else -> PWD is left unchanged
 ```
 

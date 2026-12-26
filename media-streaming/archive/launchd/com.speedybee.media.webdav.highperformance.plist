@@ -8,7 +8,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/Documents/dev/personal-config/media-streaming/scripts/start-media-server-fast.sh</string>
+        <string>@REPO_ROOT@/media-streaming/scripts/start-media-server-fast.sh</string>
     </array>
     
     <key>RunAtLoad</key>
@@ -21,13 +21,13 @@
     </dict>
     
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/media/webdav-fast.out</string>
+    <string>@HOME@/Library/Logs/media/webdav-fast.out</string>
     
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/media/webdav-fast.err</string>
+    <string>@HOME@/Library/Logs/media/webdav-fast.err</string>
     
     <key>WorkingDirectory</key>
-    <string>/Users/speedybee</string>
+    <string>@HOME@</string>
     
     <key>EnvironmentVariables</key>
     <dict>

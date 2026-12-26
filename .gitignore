@@ -315,6 +315,7 @@ configs/.config/fish/functions/*
 !configs/.config/fish/functions/*.backup
 
 # Local-only / machine-generated files
+/.nori-config.json
 /.github/workflows/agentics-maintenance.yml
 media-streaming/backup/*.backup
 media-streaming/backup/rclone.conf.backup

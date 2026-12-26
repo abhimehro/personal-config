@@ -1,5 +1,30 @@
 # Lessons Learned
 
+## LaunchAgent migrations must preserve job state (#844)
+
+**Pattern:** A change to installed plist bytes can make a sync restart a job
+even when its label and schedule are unchanged. That can terminate the installer
+itself or resume jobs the operator intentionally suspended.
+
+**Rule:** Test migrations with already-installed plists, not just a fresh home.
+Check that a login-triggered sync cannot unload itself and a suspended job stays
+unloaded even if its on-disk plist changes. Record the operator's suspension
+explicitly: a failed first bootstrap can leave the same on-disk state.
+Offer an explicit migration for installs that predate the marker. Use live
+launchd registrations for toggling: login can reload jobs while the marker
+still exists. Check every restore entry point before the first sync: legacy
+links can expose raw templates to launchd. Refuse them before changing state.
+Validate restored templates before unloading working jobs, and do not parse
+substituted paths as template syntax. A scoped sync is not a full inventory.
+
+**Path checks:** Test the consumer, not just the spelling of a portable path.
+Check the deployed exclusions without running cleanup: a separately installed
+consumer may not use the bundled parser. Avoid persistent enable overrides
+during installation retries, and preflight the complete set of scheduled jobs.
+Escape the tilde in Bash patterns when matching a literal home marker in data.
+Scan link blobs explicitly: Git's text search skips symlinks, and following
+them would scan the wrong data.
+
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
 **Pattern:** Decoded JSON `null` shared the same sentinel as a read failure,

@@ -40,9 +40,9 @@ fi
 
 echo "[INFO] General Repos review execution ready."
 echo "[INFO] Target Repositories:"
-echo "  - /Users/speedybee/dev/personal-config"
-echo "  - /Users/speedybee/dev/email-security-pipeline"
-echo "  - /Users/speedybee/dev/ctrld-sync"
-echo "  - /Users/speedybee/dev/repoprompt-ce"
+echo "  - $REPO_ROOT"
+echo "  - ${REPO_ROOT%/*}/email-security-pipeline"
+echo "  - ${REPO_ROOT%/*}/ctrld-sync"
+echo "  - ${REPO_ROOT%/*}/repoprompt-ce"
 echo "=========================================="
 echo "[SUCCESS] General Repos weekly health runner completed."

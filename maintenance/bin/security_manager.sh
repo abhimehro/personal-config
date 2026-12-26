@@ -119,11 +119,13 @@ Exclusions:
 - Large binary files
 
 Restore Instructions:
-1. Copy configuration files to appropriate locations
-2. Set executable permissions on scripts: chmod +x bin/*.sh
-3. Install Homebrew packages: brew bundle install
-4. Load launch agents: launchctl load launchd/*.plist
-5. Review and customize configurations as needed
+1. Review the backup and install any needed Homebrew packages: brew bundle install
+2. Run maintenance/install.sh from the current checkout to install the LaunchAgents.
+   Never load templates or old account-specific plists directly.
+3. Merge reviewed conf/ and bin/ files into the live maintenance directory
+   (default: ~/Library/Maintenance), keeping restored scripts executable.
+   Do not rerun the installer afterward: it overwrites these files.
+4. Restore other reviewed configuration files to their appropriate locations.
 EOF
 
 	# Compress backup

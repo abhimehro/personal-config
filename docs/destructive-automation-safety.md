@@ -45,7 +45,7 @@ Full working notes: agent store
 | Find | Action |
 | --- | --- |
 | Personal Gmail in `configs/.gemini/google_accounts.json` | Replaced with placeholder; set the real account locally (file is machine identity, not a secret, but PII in a public repo) |
-| `/Users/speedybee` paths in gitconfig/fish | Reported; left in place — this repo is workstation IaC keyed to that home |
+| Personal home paths in Git and Fish config | Replaced with home-relative settings; see #844 |
 | `op://…` vault URIs | Intentional 1Password URI pointers, not credential values |
 | Tokens / private keys | No hardcoded matches found in scanned first-party configs |
 

@@ -27,7 +27,7 @@ configuration drift, and unvetted branch changes.
 | Detail                           | Rule / Path                                                                                                                                                    |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Repos Managed**                | `personal-config`, `ctrld-sync`, `email-security-pipeline`, `Seatek_Analysis`, `Hydrograph_Versus_Seatek_Sensors_Project`, `series_correction_project_updated` |
-| **Repos Root**                   | `/Users/speedybee/dev/`                                                                                                                                        |
+| **Repos Root**                   | `~/dev/`                                                                                                                                                       |
 | **Append-Only History Logs**     | `~/.workflow-updater-history.log`, `~/.backlog-miner-history.log`, `~/.qa-health-history.log`                                                                  |
 | **LaunchAgents Dir**             | `~/Library/LaunchAgents/` (`com.speedybee.secops.phase1/2/3.plist`)                                                                                            |
 | **Diagnostic Inputs Temp Paths** | `/tmp/test_run_<repo>.log`, `/tmp/drift_audit.log`                                                                                                             |
@@ -229,10 +229,10 @@ SECOPS_AI_TIMEOUT=45            # per-attempt seconds (default 60)
 
 `vibe` (and `cursor-agent`, `devin`) install to **`~/.local/bin`**, which is
 **not** on the default login PATH that launchd uses. The three plists therefore
-prepend `/Users/speedybee/.local/bin` in `EnvironmentVariables → PATH`. Without
-this, the now-primary `vibe` engine is invisible to the daemons and every
-`ai_diagnose` call silently degrades to `raw`. If you regenerate the plists,
-**keep `~/.local/bin` first in PATH.**
+use `@HOME@/.local/bin` first in `EnvironmentVariables → PATH`. The installer
+renders it as an absolute path because launchd does not expand `~`. Without
+this entry, `vibe` is invisible to the daemons and `ai_diagnose` falls back to
+`raw`.
 
 ### Opt-in / disabled engines (each has a known headless failure here)
 
