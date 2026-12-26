@@ -35,6 +35,11 @@ REVIEWED_FINDINGS = (
         "maintenance/bin/repo_maintenance_guard.py",
         (156,),
     ),
+    (
+        "76c6220b437e7903744259e16e17210a8d5787d7",
+        "maintenance/bin/repo_maintenance_guard.py",
+        (551,),
+    ),
 )
 REVIEWED_FINGERPRINTS = {
     f"{commit}:{path}:{RULE}:{line}"
