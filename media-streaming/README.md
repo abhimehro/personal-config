@@ -217,6 +217,18 @@ deletion occurs.
 ## 🔐 **Security Note**
 
 - **WebDAV** is password-protected via 1Password (Item: `MediaServer`).
+- **Local curl checks**: If needed, create a dedicated netrc once, outside the
+  repository. Use a private editor to enter the matching values from 1Password.
+  Add only the hosts you test (e.g. `machine 127.0.0.1 login USER password PASSWORD`).
+  Do not add a default entry. Refresh the file after rotation.
+
+  ```bash
+  (umask 0077; mkdir -p ~/.config/media-server && set -C && : > ~/.config/media-server/webdav.netrc)
+  curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/
+  ```
+
+  Do not send Basic credentials to a public HTTP endpoint. Test external
+  connectivity without credentials or use a protected connection.
 - **Password rotation**: `./scripts/rotate-media-webdav.sh` (see
   `docs/CREDENTIAL_ROTATION.md`).
 - **Port Forwarding**: Use stable TCP mappings via Windscribe:

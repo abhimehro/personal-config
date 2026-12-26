@@ -9,19 +9,9 @@ LOCAL_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/n
 echo "📡 Your Mac's IP Address: $LOCAL_IP"
 echo
 
-# Load credentials shared with start-media-server-fast.sh
-MEDIA_WEBDAV_USER="${MEDIA_WEBDAV_USER:-infuse}"
-MEDIA_WEBDAV_PASS="${MEDIA_WEBDAV_PASS-}"
-CREDS_FILE="${MEDIA_CREDENTIALS_FILE:-$HOME/.config/media-server/credentials}"
-
-if [[ -z $MEDIA_WEBDAV_PASS && -f $CREDS_FILE ]]; then
-	# shellcheck disable=SC1090
-	source "$CREDS_FILE"
-fi
-
-if [[ -z $MEDIA_WEBDAV_PASS ]]; then
-	echo "❌ WebDAV credentials missing."
-	echo "   Run: ~/start-media-server-fast.sh to auto-generate credentials."
+NETRC="$HOME/.config/media-server/webdav.netrc"
+if [[ ! -f $NETRC || -L $NETRC ]]; then
+	echo "Missing private WebDAV netrc; see media-streaming/README.md"
 	exit 1
 fi
 
@@ -38,7 +28,7 @@ echo
 
 # Test local connection
 echo "🔗 Testing Local Connection:"
-if curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://localhost:8088/ | grep -q "<!DOCTYPE html>"; then
+if curl --disable -fsS --netrc-file "$NETRC" http://localhost:8088/ | grep -q "<!DOCTYPE html>"; then
 	echo "✅ Local connection works (http://localhost:8088)"
 else
 	echo "❌ Local connection failed"
@@ -47,7 +37,7 @@ fi
 # Test network connection
 echo
 echo "🌐 Testing Network Connection:"
-if curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://"$LOCAL_IP":8088/ | grep -q "<!DOCTYPE html>"; then
+if curl --disable -fsS --netrc-file "$NETRC" http://"$LOCAL_IP":8088/ | grep -q "<!DOCTYPE html>"; then
 	echo "✅ Network connection works (http://$LOCAL_IP:8088)"
 else
 	echo "❌ Network connection failed - likely firewall issue"
@@ -79,13 +69,13 @@ echo
 echo "🧪 Testing Different Connection Methods:"
 
 echo "Method 1: localhost:8088"
-curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://localhost:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
+curl --disable -fsS --netrc-file "$NETRC" http://localhost:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
 
 echo "Method 2: $LOCAL_IP:8088"
-curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://"$LOCAL_IP":8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
+curl --disable -fsS --netrc-file "$NETRC" http://"$LOCAL_IP":8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
 
 echo "Method 3: 127.0.0.1:8088"
-curl -s -u "${MEDIA_WEBDAV_USER}:${MEDIA_WEBDAV_PASS}" http://127.0.0.1:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
+curl --disable -fsS --netrc-file "$NETRC" http://127.0.0.1:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
 
 echo
 echo "🎬 INFUSE CONFIGURATION:"
@@ -93,8 +83,7 @@ echo "========================"
 echo "Protocol: WebDAV"
 echo "Address: $LOCAL_IP"
 echo "Port: 8088"
-echo "Username: ${MEDIA_WEBDAV_USER}"
-echo "Password: ${MEDIA_WEBDAV_PASS:-<set in ~/.config/media-server/credentials>}"
+echo "Credentials: use 1Password"
 echo "Path: /"
 echo
 echo "💡 TROUBLESHOOTING TIPS:"
@@ -107,5 +96,5 @@ echo
 # Alternative port suggestion
 echo "🔄 ALTERNATIVE: Try different port (8089):"
 echo "pkill -f 'rclone serve'"
-echo "rclone serve webdav media: --addr 0.0.0.0:8089 --user ${MEDIA_WEBDAV_USER} --pass ${MEDIA_WEBDAV_PASS} --read-only &"
+echo "Use the configured media launcher with the alternate port."
 echo

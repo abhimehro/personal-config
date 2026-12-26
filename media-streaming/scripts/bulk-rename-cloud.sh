@@ -9,6 +9,7 @@
 #
 set -euo pipefail
 
+SCRIPT_DIR=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")
 WORK_DIR="$HOME/CloudMedia/bulk-rename-temp"
 LOG_FILE="$HOME/Library/Logs/bulk-rename.log"
 CLOUD_SOURCE="gdrive:Media/Movies"
@@ -32,16 +33,25 @@ echo ""
 echo "📋 Scanning for poorly-named files..."
 echo ""
 
-# Pattern: files starting with numbers/hashes, containing "HEVC", etc.
-rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
-	# Check if filename looks like it needs renaming
-	if [[ $file =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
-		[[ $file =~ ^master\.m3u8.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_[0-9]+p.*\.mp4$ ]]; then
+# Use one validated snapshot for preview and execution; do not split raw names.
+remotes=$(rclone listremotes)
+if ! grep -Fxq -- "gdrive:" <<<"$remotes"; then
+	log "Missing gdrive remote"
+	exit 1
+fi
+files=$(rclone lsjson "$CLOUD_SOURCE" --files-only --no-modtime --no-mimetype |
+	python3 "$SCRIPT_DIR/media_inputs.py" files)
+needs_rename() {
+	[[ $1 =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
+		[[ $1 =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
+		[[ $1 =~ ^master\.m3u8.*\.mp4$ ]]
+}
+
+while IFS= read -r file; do
+	if needs_rename "$file"; then
 		echo "  ⚠️  $file"
 	fi
-done
+done <<<"$files"
 
 echo ""
 echo "These files have non-descriptive names that Infuse can't match to metadata."
@@ -65,20 +75,18 @@ echo "(This may take a while depending on file sizes)"
 echo ""
 
 # Download files one at a time to conserve space
-rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
-	# Only process poorly-named files
-	if [[ $file =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
-		[[ $file =~ ^master\.m3u8.*\.mp4$ ]]; then
-
+while IFS= read -r file; do
+	if needs_rename "$file"; then
 		log "Processing: $file"
 
-		# Download
+		local_file="$WORK_DIR/$file"
+		if [[ -e $local_file || -L $local_file ]]; then
+			log "Destination already exists; skipping"
+			continue
+		fi
 		rclone copy "$CLOUD_SOURCE/$file" "$WORK_DIR/" --progress
 
-		local_file="$WORK_DIR/$file"
-
-		if [[ -f $local_file ]]; then
+		if [[ -f $local_file && ! -L $local_file ]]; then
 			# Try FileBot rename
 			temp_out=$(mktemp -d)
 
@@ -89,20 +97,18 @@ rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
 				-non-strict \
 				--action copy 2>&1 | tee -a "$LOG_FILE"; then
 
-				renamed=$(find "$temp_out" -type f -name "*.mp4" | head -1)
-
-				if [[ -n $renamed && -f $renamed ]]; then
+				if IFS= read -r -d "" renamed < <(find "$temp_out" -type f -name "*.mp4" -print0 -quit) &&
+					python3 "$SCRIPT_DIR/media_inputs.py" name "${renamed##*/}"; then
 					# ⚡ Bolt Optimization: Use fast parameter expansion
 					new_name="${renamed##*/}"
-					log "✓ Identified as: $new_name"
-
-					# Upload renamed file
-					rclone copy "$renamed" "$CLOUD_DEST/" --progress
-
-					# Delete original from cloud
-					rclone delete "$CLOUD_SOURCE/$file"
-
-					log "✓ Replaced on cloud"
+					if [[ $new_name == "$file" ]]; then
+						log "FileBot returned the original name; leaving the remote file untouched"
+					else
+						log "✓ Identified as: $new_name"
+						rclone copy "$renamed" "$CLOUD_DEST/" --progress
+						rclone deletefile "$CLOUD_SOURCE/$file"
+						log "✓ Replaced on cloud"
+					fi
 				else
 					log "✗ FileBot couldn't identify: $file"
 				fi
@@ -113,7 +119,7 @@ rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
 			rm -f "$local_file"
 		fi
 	fi
-done
+done <<<"$files"
 
 log "=== Bulk Rename Complete ==="
 echo ""

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import os
 import pathlib
 import tempfile
 import unittest
@@ -23,6 +24,36 @@ _SPEC.loader.exec_module(bootstrap_jellyfin_local)
 
 
 class TestBootstrapJellyfinLocal(unittest.TestCase):
+    def test_private_files_replace_existing_inodes_under_permissive_umask(self):
+        previous_mask = os.umask(0)
+        self.addCleanup(os.umask, previous_mask)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            creds = root / "local-admin.credentials"
+            api_key = root / "local-api-key.txt"
+            old = root / "old"
+            old.write_text("original")
+            api_key.symlink_to(old)
+            with (
+                patch.object(bootstrap_jellyfin_local, "JF_DIR", root),
+                patch.object(bootstrap_jellyfin_local, "CREDS", creds),
+                patch.object(
+                    bootstrap_jellyfin_local,
+                    "http",
+                    side_effect=[
+                        (200, [{"Name": "test"}]),
+                        (200, {"AccessToken": "dummy"}),
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                user, password = bootstrap_jellyfin_local.load_or_create_creds()
+                bootstrap_jellyfin_local.ensure_admin(user, password)
+            self.assertEqual(old.read_text(), "original")
+            self.assertEqual(api_key.read_text(), "dummy\n")
+            for path in (creds, api_key):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
     def test_completion_log_does_not_expose_credentials(self):
         username = "sensitive-user"
         credential_path = str(bootstrap_jellyfin_local.CREDS)

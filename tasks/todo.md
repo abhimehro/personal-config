@@ -1,3 +1,11 @@
+# #847 — Media streaming credential handling
+
+- [x] Confirm dummy-only testing, sync main, and trace the media entry points.
+- [x] Keep credentials out of arguments and restrict credential files at creation.
+- [x] Validate rclone listings and sidecars before transfers.
+- [x] Run shell regressions, Jellyfin tests, and the shell correctness gate.
+- [x] Prepare the verified branch for PR submission and AO review.
+
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.

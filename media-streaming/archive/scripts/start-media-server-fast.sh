@@ -16,7 +16,6 @@ set -euo pipefail
 
 BLUE='\033[0;34m'
 GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
 NC='\033[0m'
 
 info() { echo -e "${BLUE}ℹ️  [INFO]${NC}  $*"; }
@@ -30,30 +29,10 @@ echo ""
 # Stop existing servers
 pkill -f "rclone serve webdav" 2>/dev/null || true
 
-# Load or generate credentials
-CREDS_FILE="$HOME/.config/media-server/credentials"
 MEDIA_WEBDAV_USER="infuse"
 MEDIA_WEBDAV_PASS=""
-
-if [[ -f $CREDS_FILE ]]; then
-	source "$CREDS_FILE"
-fi
-
-if [[ -z $MEDIA_WEBDAV_PASS ]]; then
-	echo "⚙️  Generating secure credentials..."
-	mkdir -p "$(dirname "$CREDS_FILE")"
-
-	if command -v openssl &>/dev/null; then
-		MEDIA_WEBDAV_PASS=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9')
-	else
-		MEDIA_WEBDAV_PASS=$(head -c 12 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')
-	fi
-
-	echo "MEDIA_WEBDAV_USER='$MEDIA_WEBDAV_USER'" >"$CREDS_FILE"
-	echo "MEDIA_WEBDAV_PASS='$MEDIA_WEBDAV_PASS'" >>"$CREDS_FILE"
-	chmod 600 "$CREDS_FILE"
-	echo "✅ Credentials saved to $CREDS_FILE"
-fi
+# shellcheck source=webdav-config.sh
+source "$(dirname "${BASH_SOURCE[0]}")/webdav-config.sh" "$HOME/.config/media-server/credentials"
 
 WIFI_IP=$(ipconfig getifaddr en0 2>/dev/null || echo "127.0.0.1")
 
@@ -63,16 +42,14 @@ echo ""
 echo "📱 Infuse Configuration:"
 echo "   Address: http://$WIFI_IP:8088"
 echo "   Username: $MEDIA_WEBDAV_USER"
-echo "   Password: $MEDIA_WEBDAV_PASS"
+echo "   Password: see private credentials file"
 echo ""
 info "Press Ctrl+C to stop"
 echo ""
 
 # Start with AGGRESSIVE caching for better performance
-exec rclone serve webdav media: \
+RCLONE_USER="$MEDIA_WEBDAV_USER" RCLONE_PASS="$MEDIA_WEBDAV_PASS" exec rclone serve webdav media: \
 	--addr "0.0.0.0:8088" \
-	--user "$MEDIA_WEBDAV_USER" \
-	--pass "$MEDIA_WEBDAV_PASS" \
 	--dir-cache-time 2h \
 	--poll-interval 10m \
 	--vfs-cache-mode writes \

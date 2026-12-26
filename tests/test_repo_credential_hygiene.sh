@@ -44,15 +44,12 @@ else
 	echo "✓ No github_pat_ patterns in tracked files"
 fi
 
-# Legacy hardcoded WebDAV curl examples (literal password in quotes)
-if git grep -nE 'curl -u "infuse:[^$"\{]+"' media-streaming "${exclude_dirs[@]}" 2>/dev/null |
-	grep -v "${MEDIA_WEBDAV_PASS}" |
-	grep -v "generated-secret" |
-	grep -v '<set in'; then
-	echo "✗ Found hardcoded curl -u infuse:password examples"
+# Include archived launchers and interpolated values, without displaying secrets.
+if grep -rEl 'curl.*[[:space:]](-u|--user)([[:space:]]|=)|rclone.*[[:space:]]--user([[:space:]]|=)|--pass([[:space:]]|=)' media-streaming; then
+	echo "✗ Found media credentials in command arguments"
 	failures=$((failures + 1))
 else
-	echo "✓ No hardcoded infuse:password curl examples in media-streaming"
+	echo "✓ No curl or rclone credential arguments in media-streaming"
 fi
 
 # Placeholder-based docs are expected

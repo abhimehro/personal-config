@@ -17,7 +17,8 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
 # Log file location
 LOG_FILE="${HOME}/Library/Logs/alldebrid-sync.log"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve the setup.sh symlink before locating the Python helpers.
+SCRIPT_DIR=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")
 
 # === Configuration ===
 ALLDEBRID_REMOTE="alldebrid:links"
@@ -172,9 +173,6 @@ check_containment() {
 check_stale_pending() {
 	# Check if any pending candidates are older than 24 hours and notify
 	local stale_found=false
-	local now
-	now=$(date +%s)
-
 	for candidate in "$PENDING_DIR"/*.candidate.json; do
 		[[ -f $candidate ]] || continue
 
@@ -187,8 +185,9 @@ check_stale_pending() {
 
 		# 86400 seconds = 24 hours
 		if ((candidate_age_secs > 86400)); then
-			local filename
-			filename=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['filename'])" "$candidate" 2>/dev/null || echo "unknown")
+			local fields filename
+			fields=$(python3 "$SCRIPT_DIR/media_inputs.py" candidate "$candidate" "$ALLDEBRID_REMOTE") || continue
+			filename=${fields%%$'\t'*}
 			log "⚠️  Stale pending candidate (${candidate_age_secs}s old): $filename"
 			stale_found=true
 		fi
@@ -218,27 +217,21 @@ create_candidate() {
 	size_human=$(bytes_to_human "$file_size_bytes")
 	local queued_at
 	queued_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-	local safe_filename
-	safe_filename="${file//\//_}" # Replace slashes for filename
-	local candidate_id="${safe_filename}.candidate.json"
-	local candidate_file="$PENDING_DIR/$candidate_id"
-	local tmp_file="$PENDING_DIR/${candidate_id}.tmp"
+	local candidate_file="$PENDING_DIR/$file.candidate.json"
+	# JSON serialization preserves quotes in legitimate media names.
+	python3 - "$candidate_file" "$file" "$file_size_bytes" "$size_human" "$file_size_gb" "$ALLDEBRID_REMOTE" "$queued_at" <<'PY'
+import json
+import sys
+import tempfile
+from pathlib import Path
 
-	# Create metadata JSON
-	cat >"$tmp_file" <<EOF
-{
-  "filename": "$file",
-  "size_bytes": $file_size_bytes,
-  "size_human": "$size_human",
-  "size_gb": $file_size_gb,
-  "alldebrid_path": "$ALLDEBRID_REMOTE/$file",
-  "queued_at": "$queued_at",
-  "status": "pending"
-}
-EOF
-
-	# Atomic write: tmp -> final
-	mv "$tmp_file" "$candidate_file"
+path, name, size, human, gb, remote, queued = sys.argv[1:]
+data = dict(filename=name, size_bytes=int(size), size_human=human, size_gb=float(gb),
+            alldebrid_path=f"{remote}/{name}", queued_at=queued, status="pending")
+with tempfile.NamedTemporaryFile(mode="w", dir=Path(path).parent, delete=False) as pending:
+    json.dump(data, pending)
+Path(pending.name).replace(path)
+PY
 
 	log "✓ Candidate created: $candidate_file"
 	return 0
@@ -252,10 +245,13 @@ process_approved_candidates() {
 	for approved_file in "$APPROVED_DIR"/*.candidate.json; do
 		[[ -f $approved_file ]] || continue
 
-		local filename
-		filename=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['filename'])" "$approved_file" 2>/dev/null)
-		local alldebrid_path
-		alldebrid_path=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['alldebrid_path'])" "$approved_file" 2>/dev/null)
+		local fields filename alldebrid_path
+		if ! fields=$(python3 "$SCRIPT_DIR/media_inputs.py" candidate "$approved_file" "$ALLDEBRID_REMOTE"); then
+			log "Invalid approved candidate; leaving it untouched"
+			return 1
+		fi
+		filename=${fields%%$'\t'*}
+		alldebrid_path="$ALLDEBRID_REMOTE/$filename"
 		local candidate_id
 		candidate_id="${approved_file##*/}"
 
@@ -269,19 +265,22 @@ process_approved_candidates() {
 		fi
 		check_containment
 
-		# Extract just the filename from the full path
-		local basename="${filename##*/}"
+		local basename="$filename"
 
 		while check_lock; do
 			sleep 60
 		done
 
-		# Download the file
+		# Never follow a pre-existing download target or move a symlink.
+		if [[ -e $TEMP_DOWNLOAD_DIR/$basename || -L $TEMP_DOWNLOAD_DIR/$basename ]]; then
+			log "Download destination already exists"
+			return 1
+		fi
 		if rclone copy "$alldebrid_path" "$TEMP_DOWNLOAD_DIR/" "${RCLONE_FLAGS[@]}" --progress 2>&1 | tee -a "$LOG_FILE"; then
 			log "✓ Downloaded to temp: $basename"
 
 			# Ensure it is a file before attempting to move
-			if [[ -f "$TEMP_DOWNLOAD_DIR/$basename" ]]; then
+			if [[ -f "$TEMP_DOWNLOAD_DIR/$basename" && ! -L "$TEMP_DOWNLOAD_DIR/$basename" ]]; then
 				if mv "$TEMP_DOWNLOAD_DIR/$basename" "$APPROVAL_DIR/"; then
 					log "➜ Moved to Approval Folder: $basename"
 
@@ -344,7 +343,8 @@ check_containment
 check_stale_pending
 
 # Check if alldebrid remote exists
-if ! rclone listremotes | grep -q "^alldebrid:"; then
+remotes=$(rclone listremotes)
+if ! grep -Fxq -- "alldebrid:" <<<"$remotes"; then
 	log "ERROR: 'alldebrid' remote not configured"
 	exit 1
 fi
@@ -352,8 +352,10 @@ fi
 # ============================================================================
 # PHASE 1: Process any already-approved candidates (download them)
 # ============================================================================
-log "Checking for approved candidates..."
-process_approved_candidates
+if [[ $DRY_RUN != "true" ]]; then
+	log "Checking for approved candidates..."
+	process_approved_candidates
+fi
 
 # ============================================================================
 # PHASE 2: Check if we have room for more candidates
@@ -373,7 +375,8 @@ fi
 
 # List files
 log "Scanning Alldebrid for video files..."
-files_list=$(rclone lsf "$ALLDEBRID_REMOTE" --files-only "${RCLONE_FLAGS[@]}" 2>/dev/null | grep -iE '\.(mp4|mkv|avi|m4v|mov)$' || true)
+files_list=$(rclone lsjson "$ALLDEBRID_REMOTE" --files-only --no-modtime --no-mimetype "${RCLONE_FLAGS[@]}" |
+	python3 "$SCRIPT_DIR/media_inputs.py" files)
 
 # Filter out historically failed deletions to prevent infinite loops
 IGNORE_FILE="$APPROVAL_DIR/.alldebrid_ignore"
@@ -386,12 +389,12 @@ if [[ -z $files_list ]]; then
 	exit 0
 fi
 
-# Count files robustly (handles filenames with spaces but assumes no newlines from rclone lsf)
+# The validator emits exactly one safe basename per line.
 file_count=$(printf "%s\n" "$files_list" | grep -c .)
 log "Found $file_count video file(s)"
 
 if [[ $DRY_RUN == "true" ]]; then
-	echo "$files_list"
+	printf "%s\n" "$files_list"
 	echo "Dry run complete."
 	exit 0
 fi
@@ -410,9 +413,9 @@ if [[ -z $file ]]; then
 	exit 0
 fi
 
-if [[ $file == */ ]]; then
-	log "ERROR: Parsed file name is a directory. Skipping."
-	exit 0
+if ! grep -Fxq -- "$file" <<<"$files_list"; then
+	log "ERROR: Selection does not match a validated filename"
+	exit 1
 fi
 
 # Get file size for threshold gate and size check
@@ -432,7 +435,7 @@ if [[ $THRESHOLD_GATE_ENABLED == "true" ]] &&
 	create_candidate "$file" "$file_size_gb"
 
 	# Move to approved (atomic)
-	candidate_id="${file////_}.candidate.json"
+	candidate_id="$file.candidate.json"
 	mv "$PENDING_DIR/$candidate_id" "$APPROVED_DIR/$candidate_id"
 
 	log "Candidate auto-approved and queued for download"
@@ -462,6 +465,6 @@ notify "Download Pending Approval" "New candidate: ${file} ($(printf "%.2f" "$fi
 
 log "Candidate queued for approval: $file"
 log "   Size: $(printf "%.2f" "$file_size_gb") GB"
-log "   To approve: approve-download ${file////_} or move $PENDING_DIR/${file////_}.candidate.json to $APPROVED_DIR/"
+log "   To approve: approve-download $file or move $PENDING_DIR/$file.candidate.json to $APPROVED_DIR/"
 
 log "=== Alldebrid Sync Complete (Approval Required) ==="

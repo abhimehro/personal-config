@@ -19,6 +19,7 @@
 
 set -euo pipefail
 
+SCRIPT_DIR=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")
 PENDING_DIR="$HOME/CloudMedia/approval_needed/.pending"
 APPROVED_DIR="$HOME/CloudMedia/approval_needed/.approved"
 REJECTED_FILE="$HOME/CloudMedia/approval_needed/.alldebrid_ignore"
@@ -61,12 +62,12 @@ list_pending() {
 	local count=0
 	for candidate in "$PENDING_DIR"/*.candidate.json; do
 		[[ -f $candidate ]] || continue
-		count=$((count + 1))
 
 		# Extract all fields in a single Python call for performance
 		local all_fields
-		all_fields=$(get_candidate_all_fields "$candidate")
-		IFS='|' read -r filename size_human queued_at <<<"$all_fields"
+		all_fields=$(get_candidate_all_fields "$candidate") || continue
+		count=$((count + 1))
+		IFS=$'\t' read -r filename size_human queued_at <<<"$all_fields"
 
 		# Use defaults if fields are empty
 		filename="${filename:-unknown}"
@@ -129,53 +130,22 @@ approve_candidate() {
 	local candidate="$1"
 	local candidate_id="${candidate##*/}"
 	local filename
-	filename=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['filename'])" "$candidate" 2>/dev/null || echo "unknown")
-
-	local tmp_file="$APPROVED_DIR/${candidate_id}.tmp"
-	cp "$candidate" "$tmp_file" && mv "$tmp_file" "$APPROVED_DIR/$candidate_id"
-
-	rm -f "$candidate"
+	filename=$(get_candidate_filename "$candidate") || return 1
+	mv "$candidate" "$APPROVED_DIR/$candidate_id"
 
 	log "Approved: $filename"
 	notify "Download Approved" "$filename approved and queued for download"
 }
 
-# Extract multiple fields from a candidate JSON file in a single Python call
-# Usage: get_candidate_fields <candidate_file>
-# Outputs: filename|size_human|queued_at (pipe-delimited)
+# Validate the candidate before listing, approving, or rejecting it.
 get_candidate_all_fields() {
-	local candidate="$1"
-	python3 -c "
-import json, sys
-try:
-    data = json.load(open(sys.argv[1]))
-    filename = data.get('filename', '')
-    size_human = data.get('size_human', '')
-    queued_at = data.get('queued_at', '')
-    print(filename + '|' + size_human + '|' + queued_at)
-except Exception:
-    print('|')
-" "$candidate" 2>/dev/null
+	python3 "$SCRIPT_DIR/media_inputs.py" candidate "$1" "alldebrid:links"
 }
 
-# Extract individual fields (calls Python once per candidate)
-get_candidate_field() {
-	local candidate="$1"
-	local field="$2"
-	python3 -c "import json,sys; data=json.load(open(sys.argv[1])); print(data.get(sys.argv[2],''))" "$candidate" "$field" 2>/dev/null
-}
-
-# Backward-compatible wrapper functions
 get_candidate_filename() {
-	get_candidate_field "$1" "filename"
-}
-
-get_candidate_size() {
-	get_candidate_field "$1" "size_human"
-}
-
-get_candidate_queued() {
-	get_candidate_field "$1" "queued_at"
+	local fields
+	fields=$(get_candidate_all_fields "$1") || return 1
+	printf '%s\n' "${fields%%$'\t'*}"
 }
 
 # Find candidate file by matching filename
@@ -197,18 +167,9 @@ find_candidate_by_filename() {
 # Reject a candidate by adding its filename to the ignore list
 reject_candidate() {
 	local candidate="$1"
-	local candidate_id="${candidate##*/}"
 	local filename
-	filename=$(get_candidate_filename "$candidate")
-
-	# If we can't get the filename, don't add to ignore list - just remove the candidate
-	if [[ -z $filename ]]; then
-		log "Error: Could not extract filename from candidate $candidate_id, skipping ignore list addition"
-		filename="<unknown>"
-	else
-		# Add to ignore list (prevents re-selection) - use printf for hyphen safety
-		printf '%s\n' "$filename" >>"$REJECTED_FILE"
-	fi
+	filename=$(get_candidate_filename "$candidate") || return 1
+	printf '%s\n' "$filename" >>"$REJECTED_FILE"
 
 	# Remove the candidate file
 	rm -f "$candidate"
@@ -345,6 +306,12 @@ while [[ $# -gt 0 ]]; do
 	esac
 	shift
 done
+
+# Only basenames are allowed in direct candidate lookups.
+if [[ $TARGET == */* || $TARGET == *\\* || $TARGET == *[[:cntrl:]]* || $TARGET == .* ]]; then
+	log "Invalid candidate name"
+	exit 1
+fi
 
 if [[ $ACTION == "list" ]]; then
 	list_pending
