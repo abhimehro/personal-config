@@ -1,4 +1,4 @@
-"""Regression tests for the reviewed Gitleaks exceptions from PR #2920."""
+"""Regression tests for reviewed Gitleaks exceptions."""
 
 import unittest
 from pathlib import Path
@@ -9,6 +9,8 @@ RULE = "personal-config-generic-secret"
 # Keep the reviewed exceptions independent of the live ignore file. Changing
 # a commit, file, rule, or line requires reviewing that finding separately.
 REVIEWED_FINDINGS = (
+    ("c0f4a2dcca0a96e8c182c07cbccdc4216ab74af1", ".grok/god-mode/godmode.py", (408,)),
+    ("bb7309b5fdc811d19378bfe780a55d7e08ab1be5", ".grok/god-mode/godmode.py", (395,)),
     (
         "7ab6079e031bf1d173e9d93080dda7f9ea5b704c",
         "maintenance/bin/gitnexus_auto_sync_once.sh",
