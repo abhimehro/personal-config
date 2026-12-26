@@ -102,9 +102,10 @@ Usage:
   antigravity-proactive-ctl.sh canary-clean
   antigravity-proactive-ctl.sh sentinel-post-merge --repo <name> --pr <number>
   antigravity-proactive-ctl.sh audit-missed --date <YYYY-MM-DD> --repo <name>
+  antigravity-proactive-ctl.sh sweep-lock <acquire|release|status> --repo <name> [--date <YYYY-MM-DD>] [--ttl-seconds <n>] [--token <id>] [--force] [--now-epoch <sec>]
   antigravity-proactive-ctl.sh sweep-date --cron "<expr>" [--now "<ISO-8601>"]
   antigravity-proactive-ctl.sh base-check --repo <name> --worktree <dir> [--digest <path>] [--test-cmd <cmd>]
-  antigravity-proactive-ctl.sh judge [--repo <name> ...] [--all-repos] [--date <YYYY-MM-DD>] [--cron "<expr>"] [--worktree-root <dir>] [--repo-root-parent <dir>] [--max-age-days <days>] [--now-epoch <sec>] [--skip-tier2] [--with-lrc] [--force-rejudge]
+  antigravity-proactive-ctl.sh judge [--repo <name> ...] [--all-repos] [--date <YYYY-MM-DD>] [--cron "<expr>"] [--worktree-root <dir>] [--repo-root-parent <dir>] [--max-age-days <days>] [--now-epoch <sec>] [--skip-tier2] [--local-tier2] [--with-lrc] [--enable-remediation] [--max-remediation-attempts <n>] [--ignore-sweep-lock] [--force-rejudge]
   antigravity-proactive-ctl.sh disable
 
 base-check exit codes:
@@ -1063,36 +1064,39 @@ sweep_prompt = (
     f"[PROACTIVE-SWEEP] Run /proactive-repo-sweep on {repo_path} "
     f"(GitHub repo abhimehro/{repo_name}) in strict local-only mode (2B). "
     f"Time-box this run to 15 minutes and produce at most 1 verified improvement ({lens_guidance}). "
+    f"Wrap shell commands in {home_dir}/bin/agent-zsh -c '...'. "
+    f"First acquire the active-sweep lock via `SWEEP_LOCK_TOKEN=\"$(uuidgen)\" && {ctl_sh} sweep-lock acquire --repo {repo_name} --token \"$SWEEP_LOCK_TOKEN\"` "
+    f"(and always release it via `{ctl_sh} sweep-lock release --repo {repo_name} --token \"$SWEEP_LOCK_TOKEN\"` before finishing). "
     f"Read {repo_path}/AGENTS.md (and {repo_path}/.jules/ journals if present) first, "
     f"run Step 0 {worktree_sh} preflight --repo abhimehro/{repo_name} --repo-path {quoted_repo_path} --auto-heal, "
     f"then run {worktree_sh} cleanup --ttl-days 21 and check-throttle --repo abhimehro/{repo_name} "
     f"--include-worktrees --repo-path {quoted_repo_path} --auto-expire, "
-    f"check open-PR and live-worktree file collisions via check-collisions --repo abhimehro/{repo_name} "
+    f"batch-check open-PR and live-worktree file collisions via check-collisions --repo abhimehro/{repo_name} "
     f"--include-worktrees --repo-path {quoted_repo_path} --file <relpath> "
-    "(repeatable for each proposed edit) before editing, "
+    "(repeatable for all candidate files) BEFORE Step 4 profiling, benchmarking, or editing, "
     f"prepare an isolated local worktree via prepare --repo abhimehro/{repo_name} "
     f"--repo-path {quoted_repo_path} --lens <lens> --mode local, "
     f"{verify_guidance} without modifying build, lock, script, or test harnesses, "
     "and if verify reports a semantic test-coverage BLOCK restore the lost coverage rather than deleting "
     "tests or pinning --expected-test-count, resolve SWEEP_DATE via "
     f"`{ctl_sh} sweep-date --cron {quoted_cron}`, and write a chmod 600 digest report to "
-    f"{reports_dir}/$SWEEP_DATE-{repo_name}.md. Do not push branches, open PRs, or edit .jules/sentinel.md."
+    f"{reports_dir}/$SWEEP_DATE-{repo_name}.md before releasing the sweep lock. Do not push branches, open PRs, or edit .jules/sentinel.md."
 )
 
 triage_prompt = (
     f"[PROACTIVE-JUDGE-SHADOW] Post-sweep Judge & queue resolution for {repo_name} "
-    "(2B, shadow-ledger + two-tier state transitions). "
-    "Do NOT push, open PRs, or re-run the sweep. Steps: "
+    "(2B, shadow-ledger + two-tier state transitions + bounded worker remediation). "
+    f"Do NOT push, open PRs, or re-run the sweep. Wrap shell commands in {home_dir}/bin/agent-zsh -c '...'. Steps: "
     f"(1) Resolve SWEEP_DATE via `{ctl_sh} sweep-date --cron {quoted_cron}` and check {reports_dir}/$SWEEP_DATE-{repo_name}.md. "
-    f"(2) If no digest exists, run `{ctl_sh} audit-missed --date \"$SWEEP_DATE\" --repo {repo_name} --cron {quoted_cron}` once. "
-    f"(3) Run `{ctl_sh} judge --repo {repo_name} --date \"$SWEEP_DATE\" --cron {quoted_cron}` to evaluate all UNJUDGED "
+    f"(2) If no digest exists, run `{ctl_sh} audit-missed --date \"$SWEEP_DATE\" --repo {repo_name} --cron {quoted_cron}` once (if it outputs SWEEP_IN_PROGRESS, defer cleanly without writing MISSED). "
+    f"(3) Run `{ctl_sh} judge --repo {repo_name} --date \"$SWEEP_DATE\" --cron {quoted_cron} --local-tier2` to evaluate all UNJUDGED "
     "candidate worktrees across Tier 1 (merge-tree, check-collisions, ocr delegate preview, gitnexus-review) and Tier 2 "
-    "(ocr review, CodeRabbit, plus sparing LiveReview `lrc` only on eligible tie-breakers; never transmit sentinel diffs to cloud reviewers), "
+    "(local ocr review with Mistral egress; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), "
     "run base-check automatically on any provisional GATE_FAILURE verify failure not already decided by the policy probe, retire JUDGE_REJECT regressions, transition "
     "JUDGE_PASS_ROUTINE / JUDGE_ESCALATE_HUMAN worktrees to JUDGED, auto-expire >7d JUDGED worktrees on disk, and append "
     "0600 receipts to judge-shadow-ledger.jsonl. "
-    "(4) Post a TIGHT summary with: repo, Status, Substatus, Judge Verdict(s), Queue Health "
-    "(unjudged_open, judged_open, expired_preserved), verify exit code, diff size (files/+/-), and a one-line call: "
+    "(4) Post a TIGHT summary with: repo, Status, Substatus, Judge Verdict(s), judge_status, Queue Health "
+    "(unjudged_open, judged_open, remediating_open, expired_preserved), verify exit code, diff size (files/+/-), and a one-line call: "
     "'worth a look' or 'skip'. Never print secrets or sentinel details beyond Status and local digest path."
 )
 
@@ -1117,6 +1121,7 @@ sweep_doc = {
             f"command({home_dir}/bin/agent-zsh -c)",
             f"command({worktree_sh})",
             f"command({ctl_sh} sweep-date)",
+            f"command({ctl_sh} sweep-lock)",
             "command(gh pr list)",
             "command(gh auth status)",
             "command(git -C)",
@@ -1144,6 +1149,7 @@ triage_doc = {
             f"write_file({worktrees_dir})",
             f"command({home_dir}/bin/agent-zsh -c)",
             f"command({ctl_sh} sweep-date)",
+            f"command({ctl_sh} sweep-lock)",
             f"command({ctl_sh} audit-missed)",
             f"command({ctl_sh} base-check)",
             f"command({ctl_sh} judge)",
@@ -1155,7 +1161,9 @@ triage_doc = {
             "command(coderabbit)",
             "command(lrc)",
             "command(node)",
+            "command(gitnexus)",
             "command(git -C)",
+            "execute_url(api.mistral.ai)",
         ],
     },
 }
@@ -1406,6 +1414,192 @@ print(f"Unlocked post-merge .jules/sentinel.md write for {repo_name} (PR #{pr_nu
 PY
 }
 
+cmd_sweep_lock() {
+	if [[ $# -lt 1 ]]; then
+		echo "[ERROR] sweep-lock requires an action: acquire | release | status" >&2
+		exit 1
+	fi
+	local action="$1"
+	shift
+	local repo_name=""
+	local date_str=""
+	local ttl_seconds="1200"
+	local now_epoch=""
+	local owner_token=""
+	local force_lock=0
+
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--repo)
+			require_flag_value "sweep-lock" "$1" "$#"
+			repo_name="${2##*/}"
+			shift 2
+			;;
+		--date)
+			require_flag_value "sweep-lock" "$1" "$#"
+			date_str="$2"
+			shift 2
+			;;
+		--ttl-seconds)
+			require_flag_value "sweep-lock" "$1" "$#"
+			ttl_seconds="$2"
+			shift 2
+			;;
+		--token)
+			require_flag_value "sweep-lock" "$1" "$#"
+			owner_token="$2"
+			shift 2
+			;;
+		--force)
+			force_lock=1
+			shift
+			;;
+		--now-epoch)
+			require_flag_value "sweep-lock" "$1" "$#"
+			now_epoch="$2"
+			shift 2
+			;;
+		*)
+			echo "[ERROR] Unknown flag for sweep-lock: $1" >&2
+			exit 1
+			;;
+		esac
+	done
+
+	if [[ -z ${repo_name} ]]; then
+		echo "[ERROR] sweep-lock requires --repo <name>" >&2
+		exit 1
+	fi
+	validate_repo_name "${repo_name}" "sweep-lock"
+	if [[ ! ${ttl_seconds} =~ ^[0-9]+$ ]] || [[ ${ttl_seconds} -lt 1 ]]; then
+		echo "[ERROR] sweep-lock: --ttl-seconds must be a positive integer" >&2
+		exit 1
+	fi
+	if [[ -n ${now_epoch} ]] && [[ ! ${now_epoch} =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] sweep-lock: --now-epoch must be a non-negative integer" >&2
+		exit 1
+	fi
+
+	local reports_dir="${HOME}/.gemini/antigravity/proactive-reports"
+	mkdir -p "${reports_dir}"
+	chmod 700 "${reports_dir}"
+	local lock_file="${reports_dir}/.sweep-active-${repo_name}.lock"
+	local flock_file="${reports_dir}/.sweep-active-${repo_name}.flock"
+	if [[ -L ${lock_file} || -L ${flock_file} ]]; then
+		echo "[ERROR] sweep-lock: refusing symlinked lock path: ${lock_file}" >&2
+		exit 1
+	fi
+
+	case "${action}" in
+	acquire)
+		python3 - "${lock_file}" "${flock_file}" "${repo_name}" "${date_str}" "${ttl_seconds}" "${now_epoch}" "${owner_token}" "${force_lock}" <<'PY'
+import datetime as dt, fcntl, json, os, pathlib, secrets, sys
+lock_path = pathlib.Path(sys.argv[1])
+flock_path = pathlib.Path(sys.argv[2])
+repo = sys.argv[3]
+date_str = sys.argv[4]
+ttl = int(sys.argv[5])
+now_ts = int(sys.argv[6]) if sys.argv[6] else int(dt.datetime.now(dt.timezone.utc).timestamp())
+req_token = sys.argv[7]
+force = sys.argv[8] == "1"
+
+flock_fd = os.open(flock_path, os.O_RDWR | os.O_CREAT, 0o600)
+with os.fdopen(flock_fd, "a+", encoding="utf-8") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    if lock_path.is_file() and not lock_path.is_symlink():
+        try:
+            existing = json.loads(lock_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = None
+        if isinstance(existing, dict):
+            exp = int(existing.get("expires_at_epoch", 0))
+            existing_token = str(existing.get("token") or "")
+            if now_ts < exp and not force and not (req_token and existing_token and req_token == existing_token):
+                sys.stderr.write(
+                    f"SWEEP_LOCK_BUSY: {lock_path} remaining={exp - now_ts}s\n"
+                )
+                sys.exit(2)
+    token = req_token or secrets.token_hex(16)
+    payload = {
+        "repo": repo,
+        "date": date_str,
+        "token": token,
+        "pid": os.getppid(),
+        "acquired_at_epoch": now_ts,
+        "expires_at_epoch": now_ts + ttl,
+        "acquired_at_utc": dt.datetime.fromtimestamp(now_ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    tmp = lock_path.with_name(f".{lock_path.name}.tmp.{os.getpid()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(payload, indent=2) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, lock_path)
+print(f"SWEEP_LOCK_ACQUIRED: {lock_path} ttl={ttl}s token={token}")
+PY
+		;;
+	release)
+		python3 - "${lock_file}" "${flock_file}" "${now_epoch}" "${owner_token}" "${force_lock}" <<'PY'
+import datetime as dt, fcntl, json, os, pathlib, sys
+lock_path = pathlib.Path(sys.argv[1])
+flock_path = pathlib.Path(sys.argv[2])
+now_ts = int(sys.argv[3]) if sys.argv[3] else int(dt.datetime.now(dt.timezone.utc).timestamp())
+req_token = sys.argv[4]
+force = sys.argv[5] == "1"
+
+flock_fd = os.open(flock_path, os.O_RDWR | os.O_CREAT, 0o600)
+with os.fdopen(flock_fd, "a+", encoding="utf-8") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    if not lock_path.exists():
+        print(f"SWEEP_LOCK_RELEASED: {lock_path}")
+        sys.exit(0)
+    if lock_path.is_symlink():
+        sys.stderr.write(f"[ERROR] sweep-lock: refusing symlinked lock path: {lock_path}\n")
+        sys.exit(1)
+    try:
+        existing = json.loads(lock_path.read_text(encoding="utf-8"))
+    except Exception:
+        existing = None
+    if isinstance(existing, dict):
+        exp = int(existing.get("expires_at_epoch", 0))
+        existing_token = str(existing.get("token") or "")
+        if now_ts < exp and not force and existing_token and req_token != existing_token:
+            sys.stderr.write(
+                f"SWEEP_LOCK_OWNER_MISMATCH: {lock_path} active lease belongs to another owner\n"
+            )
+            sys.exit(2)
+    lock_path.unlink(missing_ok=True)
+print(f"SWEEP_LOCK_RELEASED: {lock_path}")
+PY
+		;;
+	status)
+		python3 - "${lock_file}" "${now_epoch}" <<'PY'
+import datetime as dt, json, pathlib, sys
+lock_path = pathlib.Path(sys.argv[1])
+now_ts = int(sys.argv[2]) if sys.argv[2] else int(dt.datetime.now(dt.timezone.utc).timestamp())
+if not lock_path.is_file() or lock_path.is_symlink():
+    print("SWEEP_LOCK=NONE")
+    sys.exit(1)
+try:
+    data = json.loads(lock_path.read_text(encoding="utf-8"))
+except Exception:
+    print("SWEEP_LOCK=INVALID")
+    sys.exit(1)
+exp = int(data.get("expires_at_epoch", 0))
+if now_ts < exp:
+    print(f"SWEEP_LOCK=ACTIVE repo={data.get('repo','')} date={data.get('date','')} remaining={exp - now_ts}s")
+    sys.exit(0)
+print("SWEEP_LOCK=EXPIRED")
+sys.exit(1)
+PY
+		;;
+	*)
+		echo "[ERROR] Unknown sweep-lock action: ${action} (expected acquire|release|status)" >&2
+		exit 1
+		;;
+	esac
+}
+
 cmd_audit_missed() {
 	local date_str=""
 	local repo_name=""
@@ -1504,6 +1698,24 @@ PY
 	if [[ -f ${report_file} ]]; then
 		echo "PRESENT: ${report_file}"
 		return 0
+	fi
+
+	local active_lock="${reports_dir}/.sweep-active-${repo_name}.lock"
+	if [[ -f ${active_lock} && ! -L ${active_lock} ]]; then
+		if python3 - "${active_lock}" "${date_str}" <<'PY' 2>/dev/null
+import datetime as dt, json, pathlib, sys
+data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+want_date = sys.argv[2]
+now_ts = int(dt.datetime.now(dt.timezone.utc).timestamp())
+lock_date = str(data.get("date") or "")
+if now_ts < int(data.get("expires_at_epoch", 0)) and (not lock_date or lock_date == want_date):
+    sys.exit(0)
+sys.exit(1)
+PY
+		then
+			echo "SWEEP_IN_PROGRESS: ${active_lock}"
+			return 0
+		fi
 	fi
 
 	(
@@ -2025,7 +2237,11 @@ cmd_judge() {
 	local max_age_days="7"
 	local now_epoch=""
 	local skip_tier2=0
+	local local_tier2="${PROACTIVE_LOCAL_TIER2:-0}"
 	local with_lrc=0
+	local enable_remediation="${PROACTIVE_ENABLE_REMEDIATION:-0}"
+	local max_remediation_attempts="2"
+	local ignore_sweep_lock=0
 	local force_rejudge=0
 	local -a explicit_repos=()
 
@@ -2077,8 +2293,25 @@ cmd_judge() {
 			skip_tier2=1
 			shift
 			;;
+		--local-tier2)
+			local_tier2=1
+			shift
+			;;
 		--with-lrc)
 			with_lrc=1
+			shift
+			;;
+		--enable-remediation)
+			enable_remediation=1
+			shift
+			;;
+		--max-remediation-attempts)
+			require_flag_value "judge" "$1" "$#"
+			max_remediation_attempts="$2"
+			shift 2
+			;;
+		--ignore-sweep-lock)
+			ignore_sweep_lock=1
 			shift
 			;;
 		--force-rejudge)
@@ -2094,6 +2327,10 @@ cmd_judge() {
 
 	if [[ ! ${max_age_days} =~ ^[0-9]+$ ]]; then
 		echo "[ERROR] judge: --max-age-days must be a non-negative integer, got: ${max_age_days}" >&2
+		exit 1
+	fi
+	if [[ ! ${max_remediation_attempts} =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] judge: --max-remediation-attempts must be a non-negative integer, got: ${max_remediation_attempts}" >&2
 		exit 1
 	fi
 	if [[ -n ${now_epoch} ]] && [[ ! ${now_epoch} =~ ^[0-9]+$ ]]; then
@@ -2151,7 +2388,11 @@ cmd_judge() {
 		target_repos=("ctrld-sync")
 	fi
 
-	python3 - "${worktree_sh}" "${ctl_sh}" "${reports_dir}" "${ledger_file}" "${sweep_date}" "${wt_root}" "${repo_root_parent}" "${max_age_days}" "${now_epoch}" "${skip_tier2}" "${with_lrc}" "${force_rejudge}" "${target_repos[@]}" <<'PY'
+	PROACTIVE_JUDGE_LOCAL_TIER2="${local_tier2}" \
+		PROACTIVE_JUDGE_ENABLE_REMEDIATION="${enable_remediation}" \
+		PROACTIVE_JUDGE_MAX_REMEDIATION="${max_remediation_attempts}" \
+		PROACTIVE_JUDGE_IGNORE_SWEEP_LOCK="${ignore_sweep_lock}" \
+		python3 - "${worktree_sh}" "${ctl_sh}" "${reports_dir}" "${ledger_file}" "${sweep_date}" "${wt_root}" "${repo_root_parent}" "${max_age_days}" "${now_epoch}" "${skip_tier2}" "${with_lrc}" "${force_rejudge}" "${target_repos[@]}" <<'PY'
 import contextlib
 import datetime as dt
 import fcntl
@@ -2179,6 +2420,10 @@ skip_tier2 = sys.argv[10] == "1"
 with_lrc = sys.argv[11] == "1"
 force_rejudge = sys.argv[12] == "1"
 target_repos = sys.argv[13:]
+local_tier2 = os.environ.get("PROACTIVE_JUDGE_LOCAL_TIER2", "0") == "1"
+enable_remediation = os.environ.get("PROACTIVE_JUDGE_ENABLE_REMEDIATION", "0") == "1"
+max_remediation_attempts = int(os.environ.get("PROACTIVE_JUDGE_MAX_REMEDIATION", "2"))
+ignore_sweep_lock = os.environ.get("PROACTIVE_JUDGE_IGNORE_SWEEP_LOCK", "0") == "1"
 
 RESEARCH_REPOS = {
     "Hydrograph_Versus_Seatek_Sensors_Project",
@@ -2551,6 +2796,20 @@ def check_local_worktree_collisions(repo_dir, exclude_wt, changed_files):
             continue
         if not is_active_candidate_wt(cand_path, meta):
             continue
+        # Skip clean EXPIRED sibling worktrees so zombie expired candidates do not lock files.
+        rc_cd, cd_out, _ = run_bounded(["git", "-C", str(cand_path), "status", "--porcelain", "--untracked-files=all"], timeout_s=10)
+        rc_ch, ch_out, _ = run_bounded(["git", "-C", str(cand_path), "rev-parse", "--verify", "--quiet", "HEAD"], timeout_s=10)
+        cand_dirty = (rc_cd != 0) or bool(cd_out.strip())
+        cand_head = ch_out.strip() if rc_ch == 0 else ""
+        cand_exp_sha = meta.get("expired_head_sha") or meta.get("judged_head_sha", "")
+        if (
+            not cand_dirty
+            and meta.get("lifecycle_state") == "EXPIRED"
+            and cand_head
+            and cand_exp_sha == cand_head
+            and not meta.get("expired_dirty_fingerprint")
+        ):
+            continue
         c_base = meta.get("base_sha", "")
         if not c_base:
             return 6
@@ -2687,6 +2946,13 @@ def effective_wt_bucket(wt_dir, meta):
     ):
         bucket = "EXPIRED"
     elif (
+        raw_state == "REMEDIATING"
+        and head_sha
+        and meta.get("remediating_head_sha") == head_sha
+        and not meta.get("judged_dirty_fingerprint")
+    ):
+        bucket = "REMEDIATING"
+    elif (
         raw_state == "JUDGED"
         and head_sha
         and judged_sha == head_sha
@@ -2792,6 +3058,16 @@ def extract_changed_symbols(wt_dir, base_sha, head_ref="HEAD"):
     return syms
 
 
+def symbol_exists_at_ref(wt_dir, ref, sym):
+    if not ref or not sym:
+        return True
+    escaped = re.escape(sym)
+    pat = rf"(^|[^A-Za-z0-9_.])(async[[:space:]]+def|def|class)[[:space:]]+{escaped}([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_.]){escaped}[[:space:]]*<-[[:space:]]*function([^A-Za-z0-9_]|$)"
+    rc, _, _ = run_bounded(["git", "-C", str(wt_dir), "grep", "-qE", pat, ref], timeout_s=15)
+    # Fail closed on match (rc == 0) or git error (rc >= 2); only rc == 1 proves the symbol is new.
+    return rc != 1
+
+
 def count_symbol_test_references(wt_dir, symbols):
     if not symbols:
         return 0
@@ -2874,8 +3150,16 @@ def parse_coderabbit_ndjson(raw_text, rc):
         sev = str(fobj.get("severity") or fobj.get("level") or "info").strip().lower()
         if sev in counts:
             counts[sev] += 1
-        else:
+        elif sev in ("high", "error", "blocker"):
             counts["major"] += 1
+        elif sev in ("medium", "warning", "moderate"):
+            counts["minor"] += 1
+        elif sev == "low":
+            counts["trivial"] += 1
+        elif sev in ("suggestion", "nit", "nitpick", "style", "refactor", "docs", "documentation", "note"):
+            counts["info"] += 1
+        else:
+            counts["minor"] += 1
 
     for line in raw_text.splitlines():
         s = line.strip()
@@ -3002,8 +3286,14 @@ def parse_lrc_review(raw_text, rc):
         sev = str(item.get("severity") or item.get("level") or "low").strip().lower()
         if sev in counts:
             counts[sev] += 1
-        elif sev not in ("info", "trivial", "none", "nit"):
+        elif sev in ("warning", "moderate"):
+            counts["medium"] += 1
+        elif sev in ("error", "blocker"):
             counts["major"] += 1
+        elif sev in ("info", "trivial", "none", "nit", "nitpick", "suggestion", "style", "note"):
+            continue
+        else:
+            counts["medium"] += 1
     return "completed", counts
 
 
@@ -3020,6 +3310,21 @@ for repo in target_repos:
     if today_digest.is_file() and not today_digest.is_symlink():
         today_text = today_digest.read_text(encoding="utf-8", errors="replace")
         today_status = parse_digest_field(today_text, "Status").upper() or "UNKNOWN"
+
+    # Guard against sweep/judge split-brain when an active sweep lock is unexpired.
+    sweep_lock_path = reports_dir / f".sweep-active-{repo}.lock"
+    if not ignore_sweep_lock and sweep_lock_path.is_file() and not sweep_lock_path.is_symlink():
+        try:
+            lock_data = json.loads(sweep_lock_path.read_text(encoding="utf-8"))
+            lock_exp = int(lock_data.get("expires_at_epoch", 0))
+            lock_date = str(lock_data.get("date") or "")
+            if now_epoch < lock_exp and (not lock_date or lock_date == sweep_date):
+                print(f"repo={repo}")
+                print(f"today_status={today_status}")
+                print("judge_status=DEFERRED_SWEEP_ACTIVE")
+                continue
+        except Exception:
+            pass
 
     now_iso = dt.datetime.fromtimestamp(now_epoch, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -3249,11 +3554,39 @@ for repo in target_repos:
                     continue
                 defer_sub = meta.get("judge_subreason", "")
                 offline_retryable = (not skip_tier2) and (
-                    defer_sub in ("TIER2_SKIPPED_OFFLINE", "OPEN_PR_COLLISIONS_UNVERIFIED", "BASE_CHECK_UNUSABLE")
+                    defer_sub
+                    in (
+                        "TIER2_SKIPPED_OFFLINE",
+                        "OPEN_PR_COLLISIONS_UNVERIFIED",
+                        "BASE_CHECK_UNUSABLE",
+                        "REVIEWER_DEGRADED_OR_INCOMPLETE",
+                        "GITNEXUS_DEGRADED",
+                    )
                 )
                 if not offline_retryable:
                     continue
                 retry_base_check_unusable = defer_sub == "BASE_CHECK_UNUSABLE"
+
+            remediation_timed_out = False
+            if bucket == "REMEDIATING" and not force_rejudge:
+                rem_at_str = meta.get("remediating_at", "")
+                rem_stale = False
+                if rem_at_str:
+                    try:
+                        rem_ts = int(
+                            dt.datetime.strptime(rem_at_str, "%Y%m%dT%H%M%SZ")
+                            .replace(tzinfo=dt.timezone.utc)
+                            .timestamp()
+                        )
+                        if (now_epoch - rem_ts) >= 86400:
+                            rem_stale = True
+                    except ValueError:
+                        rem_stale = True
+                else:
+                    rem_stale = True
+                if not rem_stale:
+                    continue
+                remediation_timed_out = True
 
             if bucket == "EXPIRED" and not force_rejudge:
                 continue
@@ -3512,21 +3845,39 @@ for repo in target_repos:
 
                 node_bin = shutil.which("node")
                 run_cjs = (wt_repo_dir / ".gitnexus" / "run.cjs") if wt_repo_dir is not None else None
+                gn_cmd = None
+                gn_st_out = ""
+                gn_st_err = ""
                 if node_bin and run_cjs is not None and run_cjs.is_file():
-                    _, gn_st_out, gn_st_err = run_bounded([node_bin, str(run_cjs), "status"], cwd=wt_repo_dir, timeout_s=20)
+                    gn_cmd = [node_bin, str(run_cjs)]
+                    _, gn_st_out, gn_st_err = run_bounded(gn_cmd + ["status"], cwd=wt_repo_dir, timeout_s=20)
+                elif wt_repo_dir is not None:
+                    gn_cli = shutil.which("gitnexus")
+                    if gn_cli:
+                        gn_st_rc, gn_st_out, gn_st_err = run_bounded([gn_cli, "status"], cwd=wt_repo_dir, timeout_s=20)
+                        st_combined = (gn_st_out + "\n" + gn_st_err).lower()
+                        if gn_st_rc == 0 and "not indexed" not in st_combined and "indexed:" in st_combined:
+                            gn_cmd = [gn_cli]
+                if gn_cmd is not None:
                     if "stale" in (gn_st_out + gn_st_err).lower() and not skip_tier2 and not gitnexus_refreshed:
-                        run_bounded([node_bin, str(run_cjs), "analyze", "--index-only"], cwd=wt_repo_dir, timeout_s=90)
+                        run_bounded(gn_cmd + ["analyze", "--index-only"], cwd=wt_repo_dir, timeout_s=90)
                         gitnexus_refreshed = True
                     changed_syms = extract_changed_symbols(wt_dir, base_sha, diff_target) if base_sha else []
                     symbol_test_refs_map = {sym: count_symbol_test_references(wt_dir, [sym]) for sym in changed_syms}
                     symbol_test_refs = sum(symbol_test_refs_map.values())
                     for sym in changed_syms:
                         imp_rc, imp_out, imp_err = run_bounded(
-                            [node_bin, str(run_cjs), "impact", sym, "--direction", "upstream", "--repo", str(wt_repo_dir)],
+                            gn_cmd + ["impact", sym, "--direction", "upstream", "--repo", str(wt_repo_dir)],
                             cwd=wt_repo_dir,
                             timeout_s=20,
                         )
                         combined_imp = imp_out + "\n" + imp_err
+                        if (
+                            imp_rc == 1
+                            and re.search(rf"(?i)target\s+['\"]{re.escape(sym)}['\"]\s+not\s+found", combined_imp)
+                            and not symbol_exists_at_ref(wt_dir, base_sha, sym)
+                        ):
+                            continue
                         sym_risk = ""
                         for rk in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
                             if re.search(rf'(?i)(?:"risk"\s*:\s*"{rk}"|\brisk\s*[:=]\s*{rk}\b)', combined_imp):
@@ -3594,45 +3945,42 @@ for repo in target_repos:
                         ocr_review_ok = False
                         ocr_status = "missing"
 
-                    cr_bin = shutil.which("coderabbit")
-                    if cr_bin:
-                        au_rc, au_out, au_err = run_bounded([cr_bin, "auth", "status", "--agent"], cwd=wt_dir, timeout_s=20)
-                        au_blob = au_out + "\n" + au_err
-                        is_authed = False
-                        if au_rc == 0:
-                            for line in au_blob.splitlines():
-                                s = line.strip()
-                                if not s:
-                                    continue
-                                try:
-                                    aobj = json.loads(s)
-                                    if isinstance(aobj, dict) and aobj.get("authenticated") is True:
-                                        is_authed = True
-                                        break
-                                except json.JSONDecodeError:
-                                    continue
-                            if not is_authed and re.search(r'(?i)"?authenticated"?\s*:\s*true\b', au_blob):
-                                is_authed = True
-                        if is_authed:
-                            cr_rc, cr_out, _ = run_bounded(
-                                [cr_bin, "review", "--agent", "--committed", "--base-commit", base_sha],
-                                cwd=wt_dir,
-                                timeout_s=420,
-                            )
-                            coderabbit_status, cr_counts = parse_coderabbit_ndjson(cr_out, cr_rc)
-                        else:
-                            coderabbit_status = "unauthenticated"
+                    if local_tier2:
+                        coderabbit_status = "deferred_github_webhook"
                     else:
-                        coderabbit_status = "missing"
+                        cr_bin = shutil.which("coderabbit")
+                        if cr_bin:
+                            au_rc, au_out, au_err = run_bounded([cr_bin, "auth", "status", "--agent"], cwd=wt_dir, timeout_s=20)
+                            au_blob = au_out + "\n" + au_err
+                            is_authed = False
+                            if au_rc == 0:
+                                for line in au_blob.splitlines():
+                                    s = line.strip()
+                                    if not s:
+                                        continue
+                                    try:
+                                        aobj = json.loads(s)
+                                        if isinstance(aobj, dict) and aobj.get("authenticated") is True:
+                                            is_authed = True
+                                            break
+                                    except json.JSONDecodeError:
+                                        continue
+                                if not is_authed and re.search(r'(?i)"?authenticated"?\s*:\s*true\b', au_blob):
+                                    is_authed = True
+                            if is_authed:
+                                cr_rc, cr_out, _ = run_bounded(
+                                    [cr_bin, "review", "--agent", "--committed", "--base-commit", base_sha],
+                                    cwd=wt_dir,
+                                    timeout_s=420,
+                                )
+                                coderabbit_status, cr_counts = parse_coderabbit_ndjson(cr_out, cr_rc)
+                            else:
+                                coderabbit_status = "unauthenticated"
+                        else:
+                            coderabbit_status = "missing"
 
-                    # Sparing LiveReview (lrc) tie-breaker policy (serialized daily slot lock).
-                    ocr_clean_hi = (ocr_counts["critical"] + ocr_counts["high"]) == 0
-                    cr_clean_hi = (cr_counts["critical"] + cr_counts["major"]) == 0
-                    lrc_trigger = (
-                        with_lrc
-                        or (coderabbit_status != "review_completed" and ocr_clean_hi)
-                        or (gitnexus_risk == "HIGH" and cr_clean_hi and ocr_clean_hi)
-                    )
+                    # LiveReview (lrc) is disabled by default; only execute when explicitly requested via --with-lrc or PROACTIVE_ENABLE_LRC=1.
+                    lrc_trigger = with_lrc or (os.environ.get("PROACTIVE_ENABLE_LRC", "") == "1")
                     lrc_bin = shutil.which("lrc")
                     if (
                         lrc_trigger
@@ -3648,22 +3996,33 @@ for repo in target_repos:
                         fcntl.flock(lrc_lock_fh.fileno(), fcntl.LOCK_EX)
                         LEDGER_ROWS[:] = load_ledger_rows()
                         if count_daily_lrc_runs(sweep_date) < 1:
-                            u_rc, u_out, _ = run_bounded([lrc_bin, "usage", "inspect", "--output", "json"], cwd=wt_dir, timeout_s=20)
+                            u_rc, u_out, u_err = run_bounded([lrc_bin, "usage", "inspect", "--output", "json"], cwd=wt_dir, timeout_s=20)
                             if u_rc != 0:
-                                u_rc, u_out, _ = run_bounded([lrc_bin, "usage", "inspect"], cwd=wt_dir, timeout_s=20)
-                            can_trig, rem_loc = parse_lrc_usage(u_out) if u_rc == 0 else (False, None)
-                            if can_trig and rem_loc is not None and rem_loc >= 2000:
-                                l_rc, l_out, _ = run_bounded(
-                                    [lrc_bin, "review", "--no-serve", "--output", "json", "--range", f"{base_sha}...{diff_target}"],
-                                    cwd=wt_dir,
-                                    timeout_s=180,
-                                )
-                                lrc_executed = True
-                                lrc_status, lrc_counts = parse_lrc_review(l_out, l_rc)
-                            else:
-                                lrc_status = "skipped_policy"
+                                u_rc, u_out, u_err = run_bounded([lrc_bin, "usage", "inspect"], cwd=wt_dir, timeout_s=20)
+                            u_blob = f"{u_out}\n{u_err}".lower()
+                            is_lrc_auth_err = u_rc != 0 and any(
+                                tok in u_blob
+                                for tok in ("401", "unauthorized", "invalid token", "token expired", "not authenticated", "auth")
+                            )
+                            if is_lrc_auth_err:
+                                lrc_status = "auth_failed"
+                                judge_degraded = True
                                 lrc_lock_fh.close()
                                 lrc_lock_fh = None
+                            else:
+                                can_trig, rem_loc = parse_lrc_usage(u_out) if u_rc == 0 else (False, None)
+                                if can_trig and rem_loc is not None and rem_loc >= 2000:
+                                    l_rc, l_out, _ = run_bounded(
+                                        [lrc_bin, "review", "--no-serve", "--output", "json", "--range", f"{base_sha}...{diff_target}"],
+                                        cwd=wt_dir,
+                                        timeout_s=180,
+                                    )
+                                    lrc_executed = True
+                                    lrc_status, lrc_counts = parse_lrc_review(l_out, l_rc)
+                                else:
+                                    lrc_status = "skipped_policy"
+                                    lrc_lock_fh.close()
+                                    lrc_lock_fh = None
                         else:
                             lrc_status = "skipped_policy"
                             lrc_lock_fh.close()
@@ -3676,11 +4035,21 @@ for repo in target_repos:
                     lrc_status = "skipped_policy"
 
                 # Final verdict rubric for non-rejected, non-sentinel candidates.
-                lrc_blocking = lrc_executed and (
-                    lrc_status != "completed"
-                    or (lrc_counts["critical"] + lrc_counts["high"] + lrc_counts["major"]) > 0
+                lrc_blocking = (
+                    (lrc_status == "auth_failed")
+                    or (
+                        lrc_executed
+                        and (
+                            lrc_status != "completed"
+                            or (lrc_counts["critical"] + lrc_counts["high"] + lrc_counts["major"]) > 0
+                        )
+                    )
                 )
                 untested_critical = has_untested_critical_sym or ((gitnexus_risk == "CRITICAL") and (symbol_test_refs == 0))
+                coderabbit_ok = (
+                    (coderabbit_status == "review_completed" and (cr_counts["critical"] + cr_counts["major"]) == 0)
+                    or (local_tier2 and coderabbit_status == "deferred_github_webhook")
+                )
 
                 if (
                     not dirty
@@ -3696,8 +4065,7 @@ for repo in target_repos:
                     and not gitnexus_degraded
                     and ocr_review_ok
                     and (ocr_counts["critical"] + ocr_counts["high"]) == 0
-                    and coderabbit_status == "review_completed"
-                    and (cr_counts["critical"] + cr_counts["major"]) == 0
+                    and coderabbit_ok
                     and not lrc_blocking
                     and not untested_critical
                 ):
@@ -3731,6 +4099,93 @@ for repo in target_repos:
                         subreason = "GITNEXUS_DEGRADED"
                     else:
                         subreason = "REVIEWER_DEGRADED_OR_INCOMPLETE"
+
+                if subreason in ("REVIEWER_DEGRADED_OR_INCOMPLETE", "GITNEXUS_DEGRADED"):
+                    judge_degraded = True
+
+            # Bounded worker remediation loop (max_remediation_attempts, default 2) for fixable worker defects.
+            remediation_attempt_num = int(meta.get("remediation_attempts", 0))
+            remediation_exhausted = False
+            remediation_packet_path = ""
+            remediation_findings_count = 0
+            if remediation_timed_out and verdict != "JUDGE_REJECT":
+                verdict = "JUDGE_ESCALATE_HUMAN"
+                subreason = "REMEDIATION_WORKER_TIMEOUT"
+                remediation_exhausted = True
+            elif (
+                enable_remediation
+                and not is_sentinel
+                and not dirty
+                and head_sha
+                and verdict == "JUDGE_ESCALATE_HUMAN"
+                and subreason in ("REVIEWER_FINDINGS_PRESENT", "CRITICAL_UNTESTED_BLAST_RADIUS", "UPSTREAM_MERGE_CONFLICT")
+            ):
+                if subreason == "REVIEWER_FINDINGS_PRESENT":
+                    remediation_findings_count = (
+                        ocr_counts["critical"]
+                        + ocr_counts["high"]
+                        + cr_counts["critical"]
+                        + cr_counts["major"]
+                        + lrc_counts["critical"]
+                        + lrc_counts["high"]
+                        + lrc_counts["major"]
+                    )
+                else:
+                    remediation_findings_count = 1
+                prev_findings = meta.get("remediation_last_findings")
+                findings_converging = (
+                    remediation_attempt_num == 0
+                    or prev_findings is None
+                    or remediation_findings_count < int(prev_findings)
+                )
+                if remediation_attempt_num < max_remediation_attempts and findings_converging:
+                    remediation_attempt_num += 1
+                    verdict = "JUDGE_REMEDIATE_WORKER"
+                    wt_gd, _ = read_wt_meta(wt_dir)
+                    if wt_gd is not None:
+                        pkt_file = wt_gd / "remediation-packet.json"
+                        pkt_data = {
+                            "repo": repo,
+                            "worktree": str(wt_dir),
+                            "branch": wt_branch,
+                            "base_sha": base_sha,
+                            "head_sha": head_sha,
+                            "lens": lens,
+                            "attempt": remediation_attempt_num,
+                            "max_attempts": max_remediation_attempts,
+                            "subreason": subreason,
+                            "blocking_findings_count": remediation_findings_count,
+                            "created_at": now_iso,
+                            "tier1": {
+                                "merge_tree_clean": merge_tree_clean,
+                                "gitnexus_risk": gitnexus_risk,
+                                "symbol_test_refs": symbol_test_refs,
+                            },
+                            "tier2": {
+                                "ocr_review": ocr_status,
+                                "ocr_counts": ocr_counts,
+                                "coderabbit": coderabbit_status,
+                                "coderabbit_counts": cr_counts,
+                                "lrc": lrc_status,
+                                "lrc_counts": lrc_counts,
+                            },
+                        }
+                        tmp_pkt = pkt_file.with_name(f".{pkt_file.name}.tmp.{os.getpid()}")
+                        pkt_fd = os.open(tmp_pkt, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(pkt_fd, "w", encoding="utf-8") as pfh:
+                            pfh.write(json.dumps(pkt_data, indent=2) + "\n")
+                        os.chmod(tmp_pkt, 0o600)
+                        os.replace(tmp_pkt, pkt_file)
+                        remediation_packet_path = str(pkt_file)
+                else:
+                    remediation_exhausted = True
+
+            infra_degraded = subreason in (
+                "REVIEWER_DEGRADED_OR_INCOMPLETE",
+                "GITNEXUS_DEGRADED",
+                "BASE_CHECK_UNUSABLE",
+                "PREFLIGHT_MISSING_TOOLCHAIN",
+            )
 
             # Verify worktree identity is verified and unchanged mid-evaluation before recording state or retiring.
             mutated_mid_eval = False
@@ -3791,6 +4246,10 @@ for repo in target_repos:
                 "tier1": tier1_summary,
                 "tier2": tier2_summary,
                 "lrc_executed": lrc_executed,
+                "infra_degraded": infra_degraded,
+                "remediation_attempt": remediation_attempt_num,
+                "remediation_exhausted": remediation_exhausted,
+                "remediation_packet": remediation_packet_path,
             }
             append_ledger_row(ledger_entry)
         finally:
@@ -3868,6 +4327,32 @@ for repo in target_repos:
                     rejected_now += 1
                 else:
                     judge_degraded = True
+            elif verdict == "JUDGE_REMEDIATE_WORKER":
+                rem_cmd = [
+                    worktree_sh,
+                    "set-state",
+                    "--worktree",
+                    str(wt_dir),
+                    "--state",
+                    "REMEDIATING",
+                    "--verdict",
+                    verdict,
+                    "--subreason",
+                    subreason,
+                    "--remediation-attempt",
+                    str(remediation_attempt_num),
+                    "--remediation-findings",
+                    str(remediation_findings_count),
+                ]
+                if head_sha:
+                    rem_cmd.extend(["--expected-head", head_sha])
+                if remediation_packet_path:
+                    rem_cmd.extend(["--remediation-packet", remediation_packet_path])
+                rem_rc, _, _ = run_bounded(rem_cmd, timeout_s=15)
+                if rem_rc == 0:
+                    judged_now += 1
+                else:
+                    judge_degraded = True
             else:
                 dirty_cleared = dirty and base_check_verdict in ("PRE_EXISTING_ON_BASE", "FLAKE_ON_RETRY", "NO_FAILURE")
                 if (not dirty and not verify_env_missing_linter) or dirty_cleared:
@@ -3900,6 +4385,8 @@ for repo in target_repos:
                 action_line = f"Action: reject (retired automatically on {sweep_date})"
             else:
                 action_line = f"Action: reject (manual worktree removal required on {sweep_date})"
+        elif verdict == "JUDGE_REMEDIATE_WORKER":
+            action_line = f"Action: remediate attempt {remediation_attempt_num}/{max_remediation_attempts} (packet: {remediation_packet_path or 'pending'})"
         else:
             action_line = f"Action: promote | reject | expire (default: expire on {cand_expire_date})"
 
@@ -3927,6 +4414,7 @@ for repo in target_repos:
     rem_wts, _, _ = discover_repo_worktrees(repo, default_repo_dir)
     unjudged_open = 0
     judged_open = 0
+    remediating_open = 0
     expired_preserved = 0
     for wt_dir in rem_wts:
         if not wt_dir.is_dir():
@@ -3937,6 +4425,8 @@ for repo in target_repos:
         bkt, _, _, _ = effective_wt_bucket(wt_dir, meta)
         if bkt == "JUDGED":
             judged_open += 1
+        elif bkt == "REMEDIATING":
+            remediating_open += 1
         elif bkt == "EXPIRED":
             expired_preserved += 1
         else:
@@ -3948,6 +4438,7 @@ for repo in target_repos:
     print(f"rejected_now={rejected_now}")
     print(f"unjudged_open={unjudged_open}")
     print(f"judged_open={judged_open}")
+    print(f"remediating_open={remediating_open}")
     print(f"expired_preserved={expired_preserved}")
     print(f"judge_status={'DEGRADED' if judge_degraded else 'OK'}")
 
@@ -4134,6 +4625,9 @@ main() {
 		;;
 	audit-missed)
 		cmd_audit_missed "$@"
+		;;
+	sweep-lock)
+		cmd_sweep_lock "$@"
 		;;
 	sweep-date)
 		cmd_sweep_date "$@"

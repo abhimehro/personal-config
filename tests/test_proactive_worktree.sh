@@ -2427,10 +2427,14 @@ PATH="${S19_MOCK_BIN}:${PATH}" check_exit "check-collisions with --exclude-workt
 	--include-worktrees --repo-path "${S19_CLONE}" --exclude-worktree "${WT_S19_C}"
 check_grep "check-collisions names the colliding JUDGED worktree" "live candidate worktree .* already touches src/alpha\.py" "${TEST_DIR}/check.log"
 
-PATH="${S19_MOCK_BIN}:${PATH}" check_exit "check-collisions with --exclude-worktree still detects collision against EXPIRED worktree (exit 4)" 4 \
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "check-collisions skips clean EXPIRED worktree by default (exit 0)" 0 \
 	"${TARGET_SCRIPT}" check-collisions --repo abhimehro/ctrld-sync --file "src/beta.py" \
 	--include-worktrees --repo-path "${S19_CLONE}" --exclude-worktree "${WT_S19_C}"
-check_grep "check-collisions names the colliding EXPIRED worktree" "live candidate worktree .* already touches src/beta\.py" "${TEST_DIR}/check.log"
+
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "check-collisions --include-expired detects collision against EXPIRED worktree (exit 4)" 4 \
+	"${TARGET_SCRIPT}" check-collisions --repo abhimehro/ctrld-sync --file "src/beta.py" \
+	--include-worktrees --include-expired --repo-path "${S19_CLONE}" --exclude-worktree "${WT_S19_C}"
+check_grep "check-collisions --include-expired names the colliding EXPIRED worktree" "live candidate worktree .* already touches src/beta\.py" "${TEST_DIR}/check.log"
 
 # 19.7 State transition & check-throttle flag hardening regressions
 check_exit "set-state EXPIRED refuses UNJUDGED worktree WT_S19_C (exit 2)" 2 \
@@ -2485,6 +2489,122 @@ PATH="${S19_MOCK_BIN}:${PATH}" check_exit "cleaning dirty-JUDGED worktree withou
 	--include-worktrees --repo-path "${S19_CLONE}" --max-open "1" --max-age-days "30" \
 	--now-epoch "1763596800"
 check_grep "clean-revert failure hit unjudged-cap rather than age limit" "unreviewed local candidate worktrees" "${TEST_DIR}/check.log"
+
+# 19.9 REMEDIATING state, cleanup --archive-expired, and preflight --auto-heal fast-forward
+check_exit "set-state REMEDIATING records attempt, packet, and findings on clean worktree" 0 \
+	"${TARGET_SCRIPT}" set-state --worktree "${WT_S19_C}" --state REMEDIATING \
+	--verdict JUDGE_REMEDIATE_WORKER --subreason REVIEWER_FINDINGS_PRESENT \
+	--remediation-attempt 1 --remediation-packet "/tmp/remediation-packet.json" --remediation-findings 2
+check "REMEDIATING metadata persisted remediation fields" python3 - "${WT_S19_C}" <<'PY'
+import json, pathlib, subprocess, sys
+gd = subprocess.check_output(["git", "-C", sys.argv[1], "rev-parse", "--git-dir"], text=True).strip()
+meta = json.loads((pathlib.Path(gd) / "proactive-meta.json").read_text(encoding="utf-8"))
+assert meta.get("lifecycle_state") == "REMEDIATING", meta
+assert meta.get("remediation_attempts") == 1, meta
+assert meta.get("remediation_last_findings") == 2, meta
+assert meta.get("remediation_packet") == "/tmp/remediation-packet.json", meta
+PY
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "check-collisions still detects collision against REMEDIATING worktree (exit 4)" 4 \
+	"${TARGET_SCRIPT}" check-collisions --repo abhimehro/ctrld-sync --file "src/gamma.py" \
+	--include-worktrees --repo-path "${S19_CLONE}"
+
+S19_ARCHIVE_DIR="${TEST_DIR}/s19-archive"
+WT_S19_B_NAME="$(basename "${WT_S19_B}")"
+check_exit "cleanup --archive-expired archives EXPIRED worktree diff and removes worktree" 0 \
+	"${TARGET_SCRIPT}" cleanup --worktree-root "${S19_WT_ROOT}" --archive-expired --repo abhimehro/ctrld-sync --archive-dir "${S19_ARCHIVE_DIR}"
+check "archived patch and metadata exist with 0600 permissions and EXPIRED worktree was removed" python3 - "${S19_ARCHIVE_DIR}" "${WT_S19_B_NAME}" "${WT_S19_B}" <<'PY'
+import json, pathlib, stat, sys
+arch = pathlib.Path(sys.argv[1])
+name = sys.argv[2]
+wt = pathlib.Path(sys.argv[3])
+patch = arch / f"{name}.patch"
+meta = arch / f"{name}.meta.json"
+assert not wt.exists(), f"expired worktree still exists: {wt}"
+assert patch.is_file() and patch.stat().st_size > 0, patch
+assert (stat.S_IMODE(patch.stat().st_mode) & 0o077) == 0, oct(patch.stat().st_mode)
+assert meta.is_file(), meta
+assert (stat.S_IMODE(meta.stat().st_mode) & 0o077) == 0, oct(meta.stat().st_mode)
+data = json.loads(meta.read_text(encoding="utf-8"))
+assert data.get("archived_patch") == str(patch), data
+assert data.get("archive_format") == "git-diff-binary", data
+assert data.get("archived_tree_sha"), data
+PY
+
+# Verify cleanup --repo enforces exact repo_name match (does not match ctrld-sync-extra) and rejects missing flag value
+check_exit "cleanup --repo without value exits 1" 1 "${TARGET_SCRIPT}" cleanup --worktree-root "${S19_WT_ROOT}" --repo
+WT_S19_MERGE="$(PATH="${S19_MOCK_BIN}:${PATH}" "${TARGET_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S19_CLONE}" --lens code-health --worktree-root "${S19_WT_ROOT}")"
+printf 'merged resolution line\n' >"${WT_S19_MERGE}/src/beta.py"
+git -C "${WT_S19_MERGE}" add src/beta.py
+git -C "${WT_S19_MERGE}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "candidate change"
+printf '# upstream parallel line\n' >"${S19_SEED}/src/beta.py"
+git -C "${S19_SEED}" commit -aq -m "upstream conflict on beta"
+git -C "${S19_SEED}" push -q origin main
+git -C "${S19_CLONE}" fetch -q origin main
+git -C "${WT_S19_MERGE}" merge --no-commit -s ours origin/main >/dev/null 2>&1 || true
+printf 'resolved combined line\n' >"${WT_S19_MERGE}/src/beta.py"
+git -C "${WT_S19_MERGE}" add src/beta.py
+git -C "${WT_S19_MERGE}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "merge origin/main resolving beta"
+MERGE_EXPECTED_TREE="$(git -C "${WT_S19_MERGE}" rev-parse 'HEAD^{tree}')"
+"${TARGET_SCRIPT}" set-state --worktree "${WT_S19_MERGE}" --state JUDGED --verdict JUDGE_PASS_ROUTINE >/dev/null
+"${TARGET_SCRIPT}" set-state --worktree "${WT_S19_MERGE}" --state EXPIRED --verdict EXPIRED --subreason SLA_7D_AUTO_EXPIRE >/dev/null
+WT_S19_MERGE_NAME="$(basename "${WT_S19_MERGE}")"
+check_exit "cleanup --archive-expired --repo ctrld-sync-extra does NOT archive ctrld-sync worktree" 0 \
+	"${TARGET_SCRIPT}" cleanup --worktree-root "${S19_WT_ROOT}" --archive-expired --repo ctrld-sync-extra --archive-dir "${S19_ARCHIVE_DIR}"
+check "ctrld-sync worktree preserved when --repo ctrld-sync-extra requested" test -d "${WT_S19_MERGE}"
+check_exit "cleanup --archive-expired preserves merge resolution and verifies exact tree SHA" 0 \
+	"${TARGET_SCRIPT}" cleanup --worktree-root "${S19_WT_ROOT}" --archive-expired --repo abhimehro/ctrld-sync --archive-dir "${S19_ARCHIVE_DIR}"
+check "merge-resolution archive matches exact tree SHA and contains resolved line" python3 - "${S19_ARCHIVE_DIR}" "${WT_S19_MERGE_NAME}" "${WT_S19_MERGE}" "${MERGE_EXPECTED_TREE}" <<'PY'
+import json, pathlib, sys
+arch = pathlib.Path(sys.argv[1])
+name = sys.argv[2]
+wt = pathlib.Path(sys.argv[3])
+expected_tree = sys.argv[4]
+patch = arch / f"{name}.patch"
+meta = json.loads((arch / f"{name}.meta.json").read_text(encoding="utf-8"))
+assert not wt.exists(), wt
+assert meta.get("archived_tree_sha") == expected_tree, meta
+assert "resolved combined line" in patch.read_text(encoding="utf-8"), patch.read_text(encoding="utf-8")
+PY
+
+# Verify preflight --auto-heal fast-forwards clean behind primary checkout and skips dirty checkout
+printf '# upstream advance\n' >>"${S19_SEED}/src/alpha.py"
+git -C "${S19_SEED}" commit -aq -m "advance upstream main"
+git -C "${S19_SEED}" push -q origin main
+UPSTREAM_MAIN_SHA="$(git -C "${S19_SEED}" rev-parse HEAD)"
+touch "${S19_CLONE}/uv.lock"
+S19_UV_MOCK="${S19_MOCK_BIN}/uv"
+cat >"${S19_UV_MOCK}" <<'MOCK'
+#!/usr/bin/env bash
+exit 0
+MOCK
+chmod +x "${S19_UV_MOCK}"
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "preflight --auto-heal fast-forwards clean primary checkout" 0 \
+	"${TARGET_SCRIPT}" preflight --repo abhimehro/ctrld-sync --repo-path "${S19_CLONE}" --worktree-root "${S19_WT_ROOT}" --auto-heal
+check_grep "preflight reports primary_ff=fast_forwarded" "^primary_ff=fast_forwarded$" "${TEST_DIR}/check.log"
+check "primary checkout HEAD matches origin/main after fast-forward" \
+	test "$(git -C "${S19_CLONE}" rev-parse HEAD)" = "${UPSTREAM_MAIN_SHA}"
+
+# Verify preflight surfaces merge conflict markers and TOML parse errors in uv.lock distinctly
+printf 'version = 1\n%s Updated upstream\nrevision = 5\n%s\nrevision = 3\n%s Stashed changes\n' \
+	'<<<<<<<' '=======' '>>>>>>>' >"${S19_CLONE}/uv.lock"
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "preflight exits 7 when uv.lock has merge conflict markers" 7 \
+	"${TARGET_SCRIPT}" preflight --repo abhimehro/ctrld-sync --repo-path "${S19_CLONE}" --worktree-root "${S19_WT_ROOT}"
+check_grep "preflight reports uv.lock conflict detail" 'toolchain_detail=uv\.lock has unresolved merge conflict markers' "${TEST_DIR}/check.log"
+check_grep "preflight suggests restoring uv.lock" 'remediation=git -C .* checkout -- uv\.lock' "${TEST_DIR}/check.log"
+
+printf 'version = 1\ninvalid = [\n' >"${S19_CLONE}/uv.lock"
+cat >"${S19_UV_MOCK}" <<'MOCK'
+#!/usr/bin/env bash
+echo "error: Failed to parse \`uv.lock\`" >&2
+echo "  cause: TOML parse error at line 2" >&2
+exit 2
+MOCK
+chmod +x "${S19_UV_MOCK}"
+PATH="${S19_MOCK_BIN}:${PATH}" check_exit "preflight exits 7 when uv.lock fails TOML parsing" 7 \
+	"${TARGET_SCRIPT}" preflight --repo abhimehro/ctrld-sync --repo-path "${S19_CLONE}" --worktree-root "${S19_WT_ROOT}"
+check_grep "preflight reports uv.lock TOML parse detail" 'toolchain_detail=uv\.lock failed TOML parsing' "${TEST_DIR}/check.log"
+check_grep "preflight suggests restoring uv.lock for TOML error" 'remediation=git -C .* checkout -- uv\.lock' "${TEST_DIR}/check.log"
+rm -f "${S19_CLONE}/uv.lock"
 
 echo ""
 echo "Summary: PASS=${PASS} FAIL=${FAIL}"

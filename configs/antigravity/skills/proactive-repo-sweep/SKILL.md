@@ -36,10 +36,23 @@ listed pilot subset) using isolated worktrees and strict approval gates.
 
 ## Step-by-Step Sweep Protocol
 
-### Step 0: Pre-Flight & Self-Healing
+### Step 0: Active-Sweep Lock & Pre-Flight Self-Healing
 
-Before touching any repository state, run pre-flight validation and
-self-healing:
+Acquire the per-repository active-sweep lease first so the companion Judge slot
+never writes a false `Status: MISSED` digest if a sweep runs near the 20-minute
+window (always release it after writing the Step 5 digest):
+
+```bash
+SWEEP_LOCK_TOKEN="$(uuidgen)"
+"$HOME/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh" sweep-lock acquire \
+  --repo "<repo>" --ttl-seconds 1200 --token "$SWEEP_LOCK_TOKEN"
+```
+
+(Release before exiting with
+`sweep-lock release --repo "<repo>" --token "$SWEEP_LOCK_TOKEN"`.)
+
+Then run pre-flight validation and self-healing before touching any repository
+state:
 
 ```bash
 "$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" preflight \
@@ -51,8 +64,9 @@ self-healing:
 `preflight --auto-heal` verifies and repairs headless readiness before the sweep
 burns time on edits:
 
-1. Prunes stale git worktree entries (`git worktree prune`) and removes clean,
-   already-merged `proactive-<repo>-*` worktrees (including squash-merged
+1. Prunes stale git worktree entries (`git worktree prune`), fast-forwards clean
+   primary checkouts on the default branch (`git merge --ff-only`), and removes
+   clean, already-merged `proactive-<repo>-*` worktrees (including squash-merged
    candidates).
 2. Refreshes `origin` via headless HTTPS+`gh` fetch fallback (`https-gh` using
    `gh auth git-credential` when `origin` is a GitHub SSH URL, falling back to
@@ -88,14 +102,17 @@ skills/hooks/runtime files and run pre-flight checks across repos with:
      `2` and still fail closed past `7` days even when `--auto-expire` is set.
      Dirty edits or new commits after judgment invalidate `judged_head_sha` and
      automatically downgrade the worktree back to `UNJUDGED`.
-   - **`JUDGED` & `EXPIRED` tiers (`--max-judged-open 5`, `> 7d` auto-expire):**
-     Once the companion `[PROACTIVE-JUDGE-SHADOW]` slot evaluates a clean
-     committed candidate (`set-state --state JUDGED`), it leaves the `UNJUDGED`
-     `cap=2` slot and counts only against `--max-judged-open` (default `5`), so
-     judged candidates awaiting human review do not starve subsequent weekday
-     sweeps. Under `--auto-expire`, `JUDGED` worktrees older than `7` days
-     transition on disk to `EXPIRED` (`SLA_7D_AUTO_EXPIRE`, branch and worktree
-     preserved; restorable via `proactive-worktree.sh reopen --worktree <dir>`).
+   - **`JUDGED`, `REMEDIATING`, & `EXPIRED` tiers (`--max-judged-open 5`, `> 7d`
+     auto-expire):** Once the companion `[PROACTIVE-JUDGE-SHADOW]` slot
+     evaluates a clean committed candidate (`set-state --state JUDGED` or
+     `--state REMEDIATING` with a `0600` `<wt_git_dir>/remediation-packet.json`
+     capped at 2 attempts), it leaves the `UNJUDGED` `cap=2` slot and counts
+     only against `--max-judged-open` (default `5`), so judged or remediating
+     candidates do not starve subsequent weekday sweeps. Under `--auto-expire`,
+     `JUDGED` worktrees older than `7` days transition on disk to `EXPIRED`
+     (`SLA_7D_AUTO_EXPIRE`, branch and worktree preserved; restorable via
+     `proactive-worktree.sh reopen --worktree <dir>` or cleanly archived and
+     pruned via `proactive-worktree.sh cleanup --archive-expired`).
    - **`REJECTED` tier:** Deterministic harness/coverage violations and
      `base-check` `CAUSED_BY_CHANGE` regressions are logged to
      `judge-shadow-ledger.jsonl` and retired automatically by the Judge.
@@ -128,16 +145,17 @@ skills/hooks/runtime files and run pre-flight checks across repos with:
    corresponding skill (`proactive-sentinel`, `proactive-bolt`,
    `proactive-palette`, or `proactive-code-health`).
 
-### Step 3: File-Path Collision Check Against Open PRs and Live Candidates
+### Step 3: Batched File-Path Collision Check (Mandatory BEFORE Profiling or Editing)
 
-Before editing any candidate file `<relpath>`, verify nothing else already owns
-that exact path — neither an open PR in `abhimehro/<repo>` nor a live local
-candidate worktree:
+Before profiling, benchmarking, or editing any candidate file `<relpath>`,
+batch-check every candidate path up front so no wall-clock budget is wasted
+profiling a file already owned by an open PR in `abhimehro/<repo>` or an active
+local candidate worktree:
 
 ```bash
 "$HOME/.gemini/config/proactive/scripts/proactive-worktree.sh" check-collisions \
   --repo "abhimehro/<repo>" \
-  --file "<relpath>" \
+  --file "<relpath1>" --file "<relpath2>" \
   --include-worktrees \
   --repo-path "$HOME/dev/<repo>"
 ```
@@ -145,11 +163,12 @@ candidate worktree:
 `--include-worktrees` is required, not optional. Under `2B` local-first mode
 there are no bot PRs at all, so a PR-only check is a **no-op for exactly the
 collision class that stranded real work**: two sessions editing the same file in
-the same burst. The flag unions in the changed paths of every live candidate
-worktree (`UNJUDGED`, `JUDGED`, or preserved `EXPIRED` candidates that are dirty
-or hold commits not yet on the default branch). When re-checking collisions from
-an existing candidate worktree (such as inside
-`antigravity-proactive-ctl.sh judge`), pass repeatable
+the same burst. The flag unions in the changed paths of active local candidate
+worktrees (`UNJUDGED`, `JUDGED`, and `REMEDIATING`), while skipping clean
+`EXPIRED` worktrees so expired zombies cannot permanently lock hot production
+files (pass `--include-expired` only if explicitly auditing archived/expired
+worktrees). When re-checking collisions from an existing candidate worktree
+(such as inside `antigravity-proactive-ctl.sh judge`), pass repeatable
 `--exclude-worktree <dir>` so the candidate excludes itself while still
 detecting collisions against every sibling candidate worktree. A candidate whose
 work already merged is excluded automatically, so it cannot block that path for
