@@ -122,7 +122,8 @@ Restore Instructions:
 1. Copy configuration files to appropriate locations
 2. Set executable permissions on scripts: chmod +x bin/*.sh
 3. Install Homebrew packages: brew bundle install
-4. Load launch agents: launchctl load launchd/*.plist
+4. Use the current checkout's maintenance/launchd templates and run maintenance/install.sh.
+   Never load templates or old account-specific plists directly.
 5. Review and customize configurations as needed
 EOF
 

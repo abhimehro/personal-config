@@ -470,8 +470,8 @@ if [[ $PRUNE == "true" ]]; then
 	done < <(find "$DEST_DIR" -maxdepth 1 \( -type f -o -type l \) -name "${LABEL_PREFIX_FILTER}*.plist" -print0 2>/dev/null)
 fi
 
-# ── Persist manifest (for change tracking / future diffing) ────────────────
-if [[ $DRY_RUN != "true" ]]; then
+# A scoped install has only a partial inventory. Keep the last full manifest.
+if [[ $DRY_RUN != "true" && $MEDIA_ONLY != "true" && -z $ONLY_LABEL ]]; then
 	mv -f "$tmp_manifest" "$STATE_FILE"
 	dbg "manifest written: $STATE_FILE"
 fi

@@ -30,11 +30,11 @@ schedules, cleanup protections, or shell/credential-hook behavior.
       check malformed roots and mismatched labels before emitting a plist.
 - [x] Block Gaming Mode restore before any job starts if an installed plist is
       still a symlink. Verify both restore commands and the migration path.
-- [ ] Reconcile the maintenance changes from main with portable templates and
+- [x] Reconcile the maintenance changes from main with portable templates and
       check the actual Mole exclusions without performing cleanup.
-- [ ] Check tracked symlink targets, literal path substitution, independent job
+- [x] Check tracked symlink targets, literal path substitution, independent job
       installs and the remaining path examples from review.
-- [ ] Verify focused regressions, path guard, lint and the merged diff.
+- [x] Verify focused regressions, path guard, lint and the merged diff.
 
 ## #842 — GitHub Actions supply-chain hardening
 

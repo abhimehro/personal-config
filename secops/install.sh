@@ -27,12 +27,17 @@ uninstall() {
 }
 
 install() {
+	local label failed=0
 	for label in "${LABELS[@]}"; do
-		bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"
+		if ! bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" "$label"; then
+			echo "Failed to install $label" >&2
+			failed=1
+		fi
 	done
 	echo
-	echo "Installed. Current status:"
+	echo "Current status:"
 	launchctl list | grep secops || true
+	return "$failed"
 }
 
 case "${1-}" in

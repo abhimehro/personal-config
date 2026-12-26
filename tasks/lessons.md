@@ -14,6 +14,12 @@ Offer an explicit migration for installs that predate the marker. Use live
 launchd registrations for toggling: login can reload jobs while the marker
 still exists. Check every restore entry point before the first sync: legacy
 links can expose raw templates to launchd. Refuse them before changing state.
+Validate restored templates before unloading working jobs, and do not parse
+substituted paths as template syntax. A scoped sync is not a full inventory.
+
+**Path checks:** Test the consumer, not just the spelling of a portable path.
+Check the parsed exclusions without running cleanup. Scan link blobs explicitly:
+Git's text search skips symlinks, and following them would scan the wrong data.
 
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 

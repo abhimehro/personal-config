@@ -12,7 +12,7 @@
         <key>PATH</key>
         <string>@HOME@/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>MAINTENANCE_HOME</key>
-        <string>@HOME@/Library/Maintenance</string>
+        <string>@MAINTENANCE_HOME@</string>
         <key>AUTOMATED_RUN</key>
         <string>1</string>
         <key>FORCE_RUN</key>
@@ -22,17 +22,17 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>@HOME@/Library/Maintenance/bin/google_drive_backup.sh</string>
+        <string>@MAINTENANCE_HOME@/bin/google_drive_backup.sh</string>
         <string>--run</string>
         <string>--full</string>
         <string>--no-delete</string>
     </array>
 
     <key>StandardOutPath</key>
-    <string>@HOME@/Library/Logs/maintenance/googledrive_backup_full.out</string>
+    <string>@MAINTENANCE_LOG_DIR@/googledrive_backup_full.out</string>
 
     <key>StandardErrorPath</key>
-    <string>@HOME@/Library/Logs/maintenance/googledrive_backup_full.err</string>
+    <string>@MAINTENANCE_LOG_DIR@/googledrive_backup_full.err</string>
 
     <key>StartCalendarInterval</key>
     <dict>

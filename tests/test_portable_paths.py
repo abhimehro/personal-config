@@ -382,17 +382,23 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
         self.assertIn(b"duplicate dictionary key", result.stderr)
 
-    def test_substitutions_may_not_introduce_a_placeholder(self) -> None:
+    def test_substituted_paths_with_at_signs_are_literal(self) -> None:
+        self.repo = self.repo.rename(self.workspace / "checkout@work@local")
+        self.renderer = self.repo / RENDERER.relative_to(ROOT)
         template = self.repo / "launch-agents/example.plist"
         template.parent.mkdir()
         template.write_bytes(
-            plistlib.dumps({"Label": template.stem, "Program": "@HOME@/app"})
+            plistlib.dumps(
+                {"Label": template.stem, "Paths": {"@HOME@": "@REPO_ROOT@/app"}}
+            )
         )
-        self.env["HOME"] = str(self.home / "@home@")
+        self.env["HOME"] = str(self.home / "@REPO_ROOT@")
         result = self.render(template)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stdout, b"")
-        self.assertIn(b"unexpanded placeholder '@home@'", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            plistlib.loads(result.stdout)["Paths"],
+            {self.env["HOME"]: str(self.repo.resolve() / "app")},
+        )
 
     def test_renderer_rejects_templates_outside_the_checkout(self) -> None:
         outside = self.workspace / "outside.plist"
@@ -446,6 +452,44 @@ class LaunchAgentTests(unittest.TestCase):
                         str(self.home) + "/Library/Maintenance/bin/"
                     )
                 )
+
+    def test_maintenance_rejects_restored_paths_before_touching_live_jobs(self) -> None:
+        source = Path("maintenance/launchd/com.abhimehrotra.maint.brew.plist")
+        template = self.repo / source
+        template.parent.mkdir(parents=True)
+        installer = self.repo / "maintenance/install.sh"
+        shutil.copyfile(ROOT / "maintenance/install.sh", installer)
+        installed = self.installed_plist(source)
+        installed.parent.mkdir(parents=True)
+        installed.write_text("working agent")
+        self.mock("launchctl", '#!/bin/sh\necho "$1" >> "$ACTIONS_LOG"\n')
+        for field in (
+            "ProgramArguments",
+            "StandardOutPath",
+            "StandardErrorPath",
+            "HOME",
+            "MAINTENANCE_HOME",
+            "PATH",
+        ):
+            with self.subTest(field=field):
+                data = plistlib.loads((ROOT / source).read_bytes())
+                if field == "ProgramArguments":
+                    data[field][1] = "/retired/bin/brew_maintenance.sh"
+                elif field in {"HOME", "MAINTENANCE_HOME", "PATH"}:
+                    data["EnvironmentVariables"][field] = "/retired"
+                else:
+                    data[field] = "/retired/log"
+                template.write_bytes(plistlib.dumps(data))
+                result = subprocess.run(
+                    ["bash", str(installer)],
+                    capture_output=True,
+                    env=self.env,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"maintenance template", result.stderr)
+                self.assertEqual(installed.read_text(), "working agent")
+                self.assertFalse(self.actions.exists())
 
     def prepare_sync(self, *templates: Path, loaded: str = "") -> None:
         for path in (Path(SYNC), *templates):
@@ -520,6 +564,39 @@ class LaunchAgentTests(unittest.TestCase):
         result = self.sync(MEDIA_LABEL)
         self.assertIn("unchanged", result.stdout)
         self.assertEqual(self.actions.read_text(), calls)
+
+    def test_scoped_sync_preserves_full_inventory(self) -> None:
+        self.prepare_sync(MEDIA_TEMPLATE, SYNC_TEMPLATE)
+        self.sync()
+        manifest = self.home / SUSPENSION_DIR.parent / "manifest.tsv"
+        inventory = manifest.read_text()
+        self.assertIn(SYNC_LABEL, inventory)
+        self.assertIn(MEDIA_LABEL, inventory)
+        for scope in (MEDIA_LABEL, "--media-only"):
+            with self.subTest(scope=scope):
+                self.sync(scope)
+                self.assertEqual(manifest.read_text(), inventory)
+
+    def test_secops_attempts_later_phases_on_failure(self) -> None:
+        labels = [f"com.speedybee.secops.phase{i}" for i in range(1, 4)]
+        # Leave phase 1 missing. The two independent jobs must still install.
+        self.prepare_sync(
+            *(Path(f"launch-agents/{label}.plist") for label in labels[1:])
+        )
+        installer = self.repo / "secops/install.sh"
+        installer.parent.mkdir()
+        shutil.copyfile(ROOT / "secops/install.sh", installer)
+        result = subprocess.run(
+            ["bash", str(installer)],
+            capture_output=True,
+            env=self.env,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(labels[0], result.stderr)
+        for label in labels[1:]:
+            self.assertIn(f"{label}.plist", self.actions.read_text())
 
     def test_prune_does_not_replace_or_stop_the_login_agent(self) -> None:
         self.prepare_sync(SYNC_TEMPLATE, MEDIA_TEMPLATE, loaded=SYNC_LABEL)

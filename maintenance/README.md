@@ -284,6 +284,12 @@ paths back into the checkout. Older `…maintenance.*` names live under
 `maintenance/launchd/archive/`. `sync-launchagents` does **not** cover this
 path; it only syncs `media-streaming/launchd` and `launch-agents`.
 
+The installer renders `@HOME@` for the user and `@MAINTENANCE_HOME@` and
+`@MAINTENANCE_LOG_DIR@` for the script and log directories (`INSTALL_DIR`
+and `LOG_DIR`). If you restored an old backup, use the current checkout's
+templates before reinstalling. The installer rejects account-specific
+snapshots before unloading any running jobs.
+
 1. **Daily Health Check** (`com.abhimehrotra.maint.healthcheck`)
    - Time: 8:30 AM daily
    - Script: `health_check.sh`

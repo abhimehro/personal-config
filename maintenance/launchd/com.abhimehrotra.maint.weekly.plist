@@ -12,7 +12,7 @@
         <key>PATH</key>
         <string>@HOME@/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>MAINTENANCE_HOME</key>
-        <string>@HOME@/Library/Maintenance</string>
+        <string>@MAINTENANCE_HOME@</string>
         <key>AUTOMATED_RUN</key>
         <string>1</string>
     </dict>
@@ -20,15 +20,15 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>@HOME@/Library/Maintenance/bin/run_all_maintenance.sh</string>
+        <string>@MAINTENANCE_HOME@/bin/run_all_maintenance.sh</string>
         <string>weekly</string>
     </array>
 
     <key>StandardOutPath</key>
-    <string>@HOME@/Library/Logs/maintenance/maintenance_weekly.out</string>
+    <string>@MAINTENANCE_LOG_DIR@/maintenance_weekly.out</string>
 
     <key>StandardErrorPath</key>
-    <string>@HOME@/Library/Logs/maintenance/maintenance_weekly.err</string>
+    <string>@MAINTENANCE_LOG_DIR@/maintenance_weekly.err</string>
 
     <key>StartCalendarInterval</key>
     <dict>

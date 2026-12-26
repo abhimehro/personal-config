@@ -12,7 +12,7 @@
         <key>PATH</key>
         <string>@HOME@/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>MAINTENANCE_HOME</key>
-        <string>@HOME@/Library/Maintenance</string>
+        <string>@MAINTENANCE_HOME@</string>
         <key>AUTOMATED_RUN</key>
         <string>1</string>
     </dict>
@@ -20,14 +20,14 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>@HOME@/Library/Maintenance/bin/system_cleanup.sh</string>
+        <string>@MAINTENANCE_HOME@/bin/system_cleanup.sh</string>
     </array>
 
     <key>StandardOutPath</key>
-    <string>@HOME@/Library/Logs/maintenance/system_cleanup.out</string>
+    <string>@MAINTENANCE_LOG_DIR@/system_cleanup.out</string>
 
     <key>StandardErrorPath</key>
-    <string>@HOME@/Library/Logs/maintenance/system_cleanup.err</string>
+    <string>@MAINTENANCE_LOG_DIR@/system_cleanup.err</string>
 
     <key>StartCalendarInterval</key>
     <dict>

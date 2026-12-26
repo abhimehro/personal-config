@@ -78,8 +78,9 @@ To update it after changing the template, run
    - `launchctl bootstrap gui/$UID <plist>`. If it fails, remove the stale
      label and retry before falling back to `launchctl load -w`.
    - `launchctl enable gui/$UID/<label>`.
-4. Writes a TSV manifest at `~/.local/state/sync-launchagents/manifest.tsv` for
-   diff tracking.
+4. A full sync writes `~/.local/state/sync-launchagents/manifest.tsv` for
+   diff tracking. Single-label and `--media-only` installs leave that inventory
+   unchanged.
 
 The sync targets launchd labels rather than killing processes by command-line
 pattern. A pattern can match unrelated jobs, especially when paths contain
