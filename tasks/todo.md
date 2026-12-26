@@ -44,6 +44,10 @@ schedules, cleanup protections, or shell/credential-hook behavior.
 - [x] Preflight required maintenance templates, keep Node roots intact and
       extend both personal-path scans for shell syntax and case variants.
 - [x] Run focused tests, scan staged and tracked paths, and verify lint.
+- [x] Confirm the test result for the current PR head and reproduce the Codacy
+      warning on Mole's literal home marker.
+- [x] Preserve the exclusion parser's behavior with an escaped tilde, verify
+      all tracked rules in isolation, and rerun the CI test command and lint.
 
 ## #842 — GitHub Actions supply-chain hardening
 

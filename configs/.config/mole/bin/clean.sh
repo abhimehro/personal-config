@@ -68,7 +68,7 @@ if [[ -f "$HOME/.config/mole/whitelist" ]]; then
 		line="${line//\$\{HOME\}/$HOME}"
 		# Match a literal home prefix before absolute-path validation. Concatenate
 		# so Bash cannot treat an ampersand in HOME as replacement syntax.
-		[[ $line == "~/"* ]] && line="$HOME/${line:2}"
+		[[ $line == \~/* ]] && line="$HOME/${line:2}"
 		if [[ $line =~ \.\. ]]; then
 			WHITELIST_WARNINGS+=("Path traversal not allowed: $line")
 			continue

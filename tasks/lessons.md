@@ -21,8 +21,9 @@ substituted paths as template syntax. A scoped sync is not a full inventory.
 Check the deployed exclusions without running cleanup: a separately installed
 consumer may not use the bundled parser. Avoid persistent enable overrides
 during installation retries, and preflight the complete set of scheduled jobs.
-Scan link blobs explicitly:
-Git's text search skips symlinks, and following them would scan the wrong data.
+Escape the tilde in Bash patterns when matching a literal home marker in data.
+Scan link blobs explicitly: Git's text search skips symlinks, and following
+them would scan the wrong data.
 
 ## AdGuard JSON diagnostics and CLI tests (2026-12-11)
 
