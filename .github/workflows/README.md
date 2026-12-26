@@ -80,6 +80,23 @@ Prefer this table over hunting through the directory.
   Re-audit the generated workflows before moving anything back into
   `.github/workflows/`.
 
+## OrcaCode Review (removed — keep disabled)
+
+Do not restore `orcarouter-code-review.yml` or rerun its historical jobs
+([#2980](https://github.com/abhimehro/personal-config/issues/2980)).
+Pinning the top-level action alone left its nested actions on mutable tags.
+The owner should review the run history and revoke or rotate the old
+`ORCAROUTER_API_KEY` if any unreviewed code could have received it.
+
+Before changing the guard in `tests/test_workflow_supply_chain.py`, require
+owner review of a replacement that:
+
+- Runs only on an explicit owner request, never passing secrets to untrusted
+  PR events or code.
+- Grants only the job permissions needed for review.
+- Pins the action and all transitive actions to reviewed full commit SHAs or
+  uses reviewed repository-owned code instead.
+
 ## Local verification
 
 ```bash
