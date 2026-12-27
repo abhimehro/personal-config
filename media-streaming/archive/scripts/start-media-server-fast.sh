@@ -7,10 +7,7 @@
 # Example output written to ~/.config/media-server/credentials:
 #   MEDIA_WEBDAV_USER='infuse'
 #   MEDIA_WEBDAV_PASS='generated-secret'
-# Consumers: strip surrounding single quotes when parsing values
-#   raw=$(grep '^KEY=' file | cut -d'=' -f2-)
-#   [[ $raw == \'*\' ]] && value=${raw:1:-1} || value=$raw
-#   (tr -d "'" also works but removes embedded quotes; prefer the form above)
+# webdav-config.sh reads the file as data, including quoted values.
 
 set -euo pipefail
 

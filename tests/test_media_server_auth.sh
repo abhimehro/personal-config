@@ -107,7 +107,7 @@ echo "=== Testing media-streaming/archive/scripts/start-media-server.sh ==="
 echo "Test 1: credentials from credentials file"
 # The launcher must parse this fixture as data, not execute its assignments.
 cat >"$MOCK_HOME/.config/media-server/credentials" <<'FIXTURE'
-MEDIA_WEBDAV_USER='fileuser'
+MEDIA_WEBDAV_USER="fileuser"
 MEDIA_WEBDAV_PASS='filepass'
 UNRELATED=$(touch "$HOME/unsafe")
 FIXTURE
@@ -165,6 +165,10 @@ check_grep "generated credentials: rclone called with default user" "USER=infuse
 if [[ -n $GENERATED_PASS ]]; then
 	if grep -Fq "$GENERATED_PASS" "$TEST_DIR/t2.log"; then exit 1; fi
 	check_grep "generated credentials: rclone called with generated pass" "PASS=$GENERATED_PASS" "$RCLONE_LOG"
+	# Restart with the saved credentials, using the platform's /bin/bash.
+	: >"$RCLONE_LOG"
+	HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" /bin/bash "$SCRIPT" >"$TEST_DIR/restart.log" 2>&1
+	check_grep "restart: rclone received saved password" "PASS=$GENERATED_PASS" "$RCLONE_LOG"
 else
 	echo "FAIL: skipping rclone password pattern check because generated password is empty"
 	FAIL=$((FAIL + 1))

@@ -10,12 +10,18 @@ if [[ -z $MEDIA_WEBDAV_PASS ]]; then
 		exit 1
 	elif [[ -f $CREDS_FILE ]]; then
 		while IFS='=' read -r key value || [[ -n $key ]]; do
-			case "$value" in
-			\'*\' | \"*\") value=${value:1:-1} ;;
-			esac
+			# macOS Bash 3.2 does not support a negative substring length.
+			if [[ $value == \'*\' ]]; then
+				value=${value#\'}
+				value=${value%\'}
+			elif [[ $value == \"*\" ]]; then
+				value=${value#\"}
+				value=${value%\"}
+			fi
 			case "$key" in
 			MEDIA_WEBDAV_USER) MEDIA_WEBDAV_USER=$value ;;
 			MEDIA_WEBDAV_PASS) MEDIA_WEBDAV_PASS=$value ;;
+			*) continue ;;
 			esac
 		done <"$CREDS_FILE"
 	else

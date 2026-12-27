@@ -22,6 +22,10 @@ log() {
 	echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
+if [[ -L $WORK_DIR ]]; then
+	echo "Refusing symlinked work directory" >&2
+	exit 1
+fi
 mkdir -p "$WORK_DIR" "$(dirname "$LOG_FILE")"
 
 log "=== Bulk Rename Started ==="
@@ -74,50 +78,50 @@ echo "📥 Downloading files for renaming..."
 echo "(This may take a while depending on file sizes)"
 echo ""
 
-# Download files one at a time to conserve space
+# One private workspace per attempt: failed uploads must not block a retry.
+process_one() (
+	local file="$1" work local_file temp_out renamed new_name
+	log "Processing: $file"
+	work=$(mktemp -d "$WORK_DIR/rename.XXXXXXXX")
+	trap 'rm -rf -- "$work"' EXIT
+	trap 'exit 1' HUP INT TERM
+	local_file="$work/$file"
+	rclone copy "$CLOUD_SOURCE/$file" "$work/" --progress
+	if [[ ! -f $local_file || -L $local_file ]]; then
+		log "Unsafe or missing download; leaving the remote file untouched"
+		return 1
+	fi
+
+	temp_out="$work/renamed"
+	mkdir "$temp_out"
+	if ! filebot -rename "$local_file" \
+		--db TheMovieDB \
+		--format "{n} ({y})" \
+		--output "$temp_out" \
+		-non-strict \
+		--action copy 2>&1 | tee -a "$LOG_FILE"; then
+		return 0
+	fi
+	if ! IFS= read -r -d "" renamed < <(find "$temp_out" -type f -name "*.mp4" -print0 -quit) ||
+		! python3 "$SCRIPT_DIR/media_inputs.py" name "${renamed##*/}"; then
+		log "✗ FileBot couldn't identify: $file"
+		return 0
+	fi
+	new_name="${renamed##*/}"
+	if [[ $new_name == "$file" ]]; then
+		log "FileBot returned the original name; leaving the remote file untouched"
+		return 0
+	fi
+
+	log "✓ Identified as: $new_name"
+	rclone copy "$renamed" "$CLOUD_DEST/" --progress
+	rclone deletefile "$CLOUD_SOURCE/$file"
+	log "✓ Replaced on cloud"
+)
+
 while IFS= read -r file; do
 	if needs_rename "$file"; then
-		log "Processing: $file"
-
-		local_file="$WORK_DIR/$file"
-		if [[ -e $local_file || -L $local_file ]]; then
-			log "Destination already exists; skipping"
-			continue
-		fi
-		rclone copy "$CLOUD_SOURCE/$file" "$WORK_DIR/" --progress
-
-		if [[ -f $local_file && ! -L $local_file ]]; then
-			# Try FileBot rename
-			temp_out=$(mktemp -d)
-
-			if filebot -rename "$local_file" \
-				--db TheMovieDB \
-				--format "{n} ({y})" \
-				--output "$temp_out" \
-				-non-strict \
-				--action copy 2>&1 | tee -a "$LOG_FILE"; then
-
-				if IFS= read -r -d "" renamed < <(find "$temp_out" -type f -name "*.mp4" -print0 -quit) &&
-					python3 "$SCRIPT_DIR/media_inputs.py" name "${renamed##*/}"; then
-					# ⚡ Bolt Optimization: Use fast parameter expansion
-					new_name="${renamed##*/}"
-					if [[ $new_name == "$file" ]]; then
-						log "FileBot returned the original name; leaving the remote file untouched"
-					else
-						log "✓ Identified as: $new_name"
-						rclone copy "$renamed" "$CLOUD_DEST/" --progress
-						rclone deletefile "$CLOUD_SOURCE/$file"
-						log "✓ Replaced on cloud"
-					fi
-				else
-					log "✗ FileBot couldn't identify: $file"
-				fi
-			fi
-
-			# Cleanup
-			rm -rf "$temp_out"
-			rm -f "$local_file"
-		fi
+		process_one "$file"
 	fi
 done <<<"$files"
 

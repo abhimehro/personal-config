@@ -5,6 +5,7 @@
 - [x] Validate rclone listings and sidecars before transfers.
 - [x] Run shell regressions, Jellyfin tests, and the shell correctness gate.
 - [x] Prepare the verified branch for PR submission and AO review.
+- [x] PR #2995: simplify validation, confine sidecar reads, and test retry and first-upload behavior.
 
 # #842 — GitHub Actions supply-chain hardening
 

@@ -248,7 +248,8 @@ process_approved_candidates() {
 		local fields filename alldebrid_path
 		if ! fields=$(python3 "$SCRIPT_DIR/media_inputs.py" candidate "$approved_file" "$ALLDEBRID_REMOTE"); then
 			log "Invalid approved candidate; leaving it untouched"
-			return 1
+			notify "Download skipped" "Invalid approved candidate; check the approval queue"
+			continue
 		fi
 		filename=${fields%%$'\t'*}
 		alldebrid_path="$ALLDEBRID_REMOTE/$filename"

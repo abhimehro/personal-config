@@ -27,12 +27,20 @@ cat >"$TEST_DIR/bin/rclone" <<'MOCK'
 set -euo pipefail
 case "$1" in
 listremotes) cat "$REMOTES" ;;
-lsjson) cat "$LISTING" ;;
+lsjson)
+	if [[ $2 == media:* && ${LIST_STATUS:-0} != 0 ]]; then exit "$LIST_STATUS"; fi
+	cat "$LISTING"
+	;;
 size) echo '{"bytes": 1048576}' ;;
 copy | move | deletefile)
 	printf '%s\t%s\t%s\n' "$1" "$2" "${3-}" >>"$CALLS"
+	if [[ $1 == move && $2 == "$HOME/CloudMedia/upload_stage/"* ]]; then
+		mv "$2" "$HOME/uploaded.mp4"
+	fi
 	if [[ $1 == copy && $3 == /* ]]; then
 		: >"$3${2##*/}"
+	elif [[ $1 == copy && ${FAIL_UPLOAD:-0} == 1 ]]; then
+		exit 1
 	fi
 	;;
 *) exit 1 ;;
@@ -94,8 +102,9 @@ cat >"$LISTING" <<'JSON'
   {"Path":"123_hd.mp4","Name":"different.mp4"}, {"Path":"123_hd.mp4","IsDir":true}
 ]
 JSON
-bash "$sync" >"$TEST_DIR/output"
+bash "$sync" >"$TEST_DIR/output" 2>&1
 grep -q 'No video files' "$TEST_DIR/output"
+grep -q 'Skipped 14 unsafe or non-video rclone entries' "$TEST_DIR/output"
 printf 'y\n' | bash "$bulk" >"$TEST_DIR/output"
 [[ ! -s $CALLS ]]
 printf 'not-alldebrid:\nalldebrid:other\ngdrive:other\n' >"$REMOTES"
@@ -110,6 +119,7 @@ reject "$sync"
 reject "$bulk" --dry-run
 
 candidate="$QUEUE/.approved/Film.mp4.candidate.json"
+printf '[]' >"$LISTING"
 for data in '{' '[]' '{}' '{"filename":"Film.mp4"}' \
 	'{"filename":42,"alldebrid_path":"alldebrid:links/Film.mp4"}' \
 	'{"filename":"../Film.mp4","alldebrid_path":"alldebrid:links/../Film.mp4"}' \
@@ -118,13 +128,32 @@ for data in '{' '[]' '{}' '{"filename":"Film.mp4"}' \
 	'{"filename":"Film.mp4","alldebrid_path":"alldebrid:links/Film.mp4","size_bytes":NaN}' \
 	'{"filename":"Film.mp4","filename":"Film.mp4","alldebrid_path":"alldebrid:links/Film.mp4"}'; do
 	printf '%s\n' "$data" >"$candidate"
-	reject "$sync"
-	[[ -f $candidate ]]
+	bash "$sync" >"$TEST_DIR/output" 2>&1
+	grep -q 'Invalid approved candidate' "$TEST_DIR/output"
+	grep -q 'Scanning Alldebrid' "$TEST_DIR/output"
+	[[ -f $candidate && ! -s $CALLS ]]
 done
 mv "$candidate" "$QUEUE/.pending/"
 reject "$approve" Film.mp4
 reject "$approve" ../Film.mp4
 [[ -f "$QUEUE/.pending/Film.mp4.candidate.json" ]]
+
+# A bad entry must not prevent bulk approval or a later valid download.
+sync_dir="$HOME/dev/personal-config/media-streaming/scripts"
+mkdir -p "$sync_dir" "$HOME/Library/Logs"
+printf '#!/bin/bash\nexit 0\n' >"$sync_dir/sync-alldebrid.sh"
+valid="Z Film.mp4.candidate.json"
+printf '{"filename":"Z Film.mp4","alldebrid_path":"alldebrid:links/Z Film.mp4"}' >"$QUEUE/.pending/$valid"
+bash "$approve" --fetch >"$TEST_DIR/output" 2>&1
+[[ -f "$QUEUE/.pending/Film.mp4.candidate.json" && -f "$QUEUE/.approved/$valid" ]]
+mv "$QUEUE/.pending/Film.mp4.candidate.json" "$candidate"
+bash "$sync" >"$TEST_DIR/output" 2>&1
+[[ -f "$QUEUE/Z Film.mp4" && -f $candidate && ! -e "$QUEUE/.approved/$valid" ]]
+[[ $(wc -l <"$CALLS") -eq 1 ]]
+grep -Fq 'alldebrid:links/Z Film.mp4' "$CALLS"
+mv "$QUEUE/Z Film.mp4" "$TEST_DIR/"
+mv "$candidate" "$TEST_DIR/"
+: >"$CALLS"
 
 media="$REVIEW/Film.mp4"
 proposal="$media.proposal.json"
@@ -152,6 +181,11 @@ printf 'alldebrid:\ngdrive:\nmedia:\n' >"$REMOTES"
 ln -s "$media" "$REVIEW/Link.mp4"
 printf '{"proposed_path":"%s","target_remote":"media:Movies","duplicate_remote_match":false}' "$REVIEW/Link.mp4" >"$REVIEW/Link.mp4.proposal.json"
 reject "$rename" --approve-ready "$REVIEW/Link.mp4.proposal.json"
+mkdir -p "$TEST_DIR/outside/Movies"
+outside="$TEST_DIR/outside/Movies/Film.mp4"
+: >"$outside"
+printf '{"proposed_path":"%s","target_remote":"media:Movies","duplicate_remote_match":false}' "$outside" >"$outside.proposal.json"
+reject "$rename" --approve-ready "$outside.proposal.json"
 
 # Valid quoted names survive JSON creation and approval. Dry runs never consume a queue.
 name='123_hd "Film"|Two.mp4'
@@ -165,6 +199,12 @@ bash "$sync" >"$TEST_DIR/output"
 grep -Fq "alldebrid:links/$name" "$CALLS"
 [[ -f "$QUEUE/$name" ]]
 printf '[{"Path":"123_hd.mp4"},{"Path":"123_hd/../bad.mp4"}]' >"$LISTING"
+if printf 'y\n' | FAIL_UPLOAD=1 bash "$bulk" >"$TEST_DIR/output" 2>&1; then
+	echo "Failed upload must not report success" >&2
+	exit 1
+fi
+[[ -z $(find "$HOME/CloudMedia/bulk-rename-temp" -mindepth 1 -print -quit) ]]
+if grep -q '^deletefile' "$CALLS"; then exit 1; fi
 printf 'y\n' | bash "$bulk" >"$TEST_DIR/output"
 grep -Fq 'gdrive:Media/Movies/123_hd.mp4' "$CALLS"
 [[ $(grep -c '^deletefile' "$CALLS") == 1 ]]
@@ -175,6 +215,16 @@ renamed="$REVIEW/Film \"One\"|Two.mp4"
 bash "$rename" --approve-ready "$renamed" >"$TEST_DIR/output"
 grep -Fq "move"$'\t'"$renamed"$'\t'"media:Movies" "$CALLS"
 [[ ! -e "$renamed.proposal.json" ]]
+
+# First upload into a missing directory is safe. Other failures hold the file.
+: >"$CALLS"
+LIST_STATUS=3 bash "$rename" --auto-upload "$media" >"$TEST_DIR/output"
+grep -Fq "move"$'\t'"$renamed"$'\t'"media:Movies" "$CALLS"
+[[ ! -e "$renamed.proposal.json" ]]
+: >"$CALLS"
+LIST_STATUS=5 bash "$rename" --auto-upload "$media" >"$TEST_DIR/output"
+grep -q 'Could not verify the remote listing' "$TEST_DIR/output"
+[[ ! -s $CALLS ]]
 
 export JELLYFIN_MEDIA_ROOT="$QUEUE"
 export PYTHONPATH="$ROOT"

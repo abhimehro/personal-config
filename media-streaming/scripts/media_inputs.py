@@ -5,51 +5,36 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 VIDEO = re.compile(r".+\.(mp4|mkv|avi|m4v|mov)", re.IGNORECASE)
+PATH_MARKER = re.compile(r"[/\\:]")
+MEDIA_ROOT = Path.home() / "CloudMedia"
+APPROVAL_ROOT = MEDIA_ROOT / "approval_needed"
+REVIEW_ROOT = MEDIA_ROOT / "upload_stage"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
 
 
 def video_name(value: object) -> str:
     """Return one literal basename, safe for local and remote path joins."""
-    if (
-        not isinstance(value, str)
-        or not value.isprintable()
-        or value != value.strip()
-        or value.startswith(("-", "."))
-        or any(c in value for c in "/\\:")
-        or not VIDEO.fullmatch(value)
-    ):
-        raise ValueError("Invalid media filename")
+    if not isinstance(value, str):
+        raise TypeError("Expected a filename")
+    require(value.isprintable(), "Non-printable filename")
+    require(value == value.strip(), "Surrounding whitespace")
+    require(not value.startswith(("-", ".")), "Hidden or option-like filename")
+    require(not PATH_MARKER.search(value), "Path or remote marker")
+    require(bool(VIDEO.fullmatch(value)), "Not a video")
     return value
-
-
-def list_files() -> None:
-    # lsf is line-oriented: a single newline in a name could forge another entry.
-    entries = json.load(
-        sys.stdin, object_pairs_hook=unique_keys, parse_constant=reject_constant
-    )
-    if not isinstance(entries, list):
-        raise TypeError("Expected a listing")
-    for entry in entries:
-        if not isinstance(entry, dict) or "Path" not in entry:
-            raise ValueError("Invalid listing entry")
-        if (
-            entry.get("IsDir", False) is not False
-            or entry.get("Name", entry["Path"]) != entry["Path"]
-        ):
-            continue
-        try:
-            name = video_name(entry["Path"])
-        except ValueError:
-            continue
-        sys.stdout.write(name + "\n")
 
 
 def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     data = dict(pairs)
-    if len(data) != len(pairs):
-        raise ValueError("Duplicate keys")
+    require(len(data) == len(pairs), "Duplicate keys")
     return data
 
 
@@ -58,16 +43,55 @@ def reject_constant(value: str) -> None:
     raise ValueError(f"Invalid JSON constant: {value}")
 
 
+def listing_name(entry: object) -> str:
+    if not isinstance(entry, dict) or "Path" not in entry:
+        raise TypeError("Invalid listing entry")
+    require(isinstance(entry["Path"], str), "Invalid listing filename")
+    require(entry.get("IsDir", False) is False, "Directory entry")
+    require(entry.get("Name", entry["Path"]) == entry["Path"], "Mismatched name")
+    return video_name(entry["Path"])
+
+
+def list_files() -> None:
+    # lsf is line-oriented: a single newline in a name could forge another entry.
+    entries = json.load(
+        sys.stdin, object_pairs_hook=unique_keys, parse_constant=reject_constant
+    )
+    require(isinstance(entries, list), "Expected a listing")
+    skipped = 0
+    for entry in entries:
+        try:
+            name = listing_name(entry)
+        except ValueError:
+            skipped += 1
+            continue
+        sys.stdout.write(name + "\n")
+    if skipped:
+        sys.stderr.write(f"Skipped {skipped} unsafe or non-video rclone entries\n")
+
+
+def queued_path(request: str, entries: Iterable[Path]) -> Path:
+    """Match an existing queue entry; never open a path supplied on the command line."""
+    requested = Path(request).absolute()
+    for entry in entries:
+        if entry == requested:
+            return entry
+    raise ValueError("Not a queued sidecar")
+
+
 def sidecar(path: Path) -> dict[str, object]:
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
-        raise ValueError("Not a regular sidecar")
+    require(not path.parent.is_symlink(), "Symlinked queue")
+    require(not path.is_symlink(), "Symlinked sidecar")
+    require(path.is_file(), "Not a regular sidecar")
+    require(path.stat().st_size <= 65536, "Oversized sidecar")
     data = json.loads(
         path.read_text(encoding="utf-8"),
         object_pairs_hook=unique_keys,
         parse_constant=reject_constant,
     )
-    if not isinstance(data, dict) or data.get("status", "pending") != "pending":
-        raise ValueError("Invalid sidecar")
+    if not isinstance(data, dict):
+        raise TypeError("Expected an object")
+    require(data.get("status", "pending") == "pending", "Not pending")
     return data
 
 
@@ -78,59 +102,65 @@ def display(data: dict[str, object], key: str) -> str:
     return value
 
 
-def candidate(path: Path, remote: str) -> None:
+def candidate_path(request: str) -> Path:
+    parent = Path(request).absolute().parent
+    for queue in (APPROVAL_ROOT / ".pending", APPROVAL_ROOT / ".approved"):
+        if parent == queue:
+            return queued_path(request, queue.glob("*.candidate.json"))
+    raise ValueError("Unknown candidate queue")
+
+
+def candidate(request: str, remote: str) -> None:
+    path = candidate_path(request)
     data = sidecar(path)
     name = video_name(data.get("filename"))
-    if (
-        path.name != name + ".candidate.json"
-        or data.get("alldebrid_path") != f"{remote}/{name}"
-    ):
-        raise ValueError("Mismatched candidate")
+    require(path.name == name + ".candidate.json", "Mismatched candidate")
+    require(data.get("alldebrid_path") == f"{remote}/{name}", "Mismatched source")
     # Only emit validated fields. The caller constructs the remote from its own root.
     sys.stdout.write(
         "\t".join((name, display(data, "size_human"), display(data, "queued_at")))
     )
 
 
-def proposal(
-    path: Path, root: Path, remote: str, folders: list[str]
-) -> dict[str, object]:
+def proposal(path: Path, remote: str, folders: tuple[str, ...]) -> dict[str, object]:
+    # A proposal can authorize only its sibling video, never an arbitrary path.
     folder = path.parent
+    require(folder.name in folders, "Unexpected upload folder")
     name = video_name(path.name.removesuffix(".proposal.json"))
     media = folder / name
-    # A proposal can authorize only its sibling video, never an arbitrary path.
-    if (
-        not path.name.endswith(".proposal.json")
-        or folder.parent != root
-        or folder.name not in folders
-        or folder.is_symlink()
-        or media.is_symlink()
-        or not media.is_file()
-        or not str(media).isprintable()
-    ):
-        raise ValueError("Invalid upload proposal path")
+    require(not media.is_symlink(), "Symlinked video")
+    require(media.is_file(), "Missing video")
+    require(str(media).isprintable(), "Unsafe upload path")
     data = sidecar(path)
-    if (
-        data.get("proposed_path") != str(media)
-        or data.get("target_remote") != f"{remote}:{folder.name}"
-        or not isinstance(data.get("duplicate_remote_match"), bool)
-    ):
-        raise ValueError("Invalid upload proposal")
+    require(data.get("proposed_path") == str(media), "Mismatched video")
+    require(data.get("target_remote") == f"{remote}:{folder.name}", "Wrong destination")
+    require(
+        isinstance(data.get("duplicate_remote_match"), bool), "Invalid duplicate flag"
+    )
     return data
 
 
-def list_proposals(root: Path, remote: str, folders: list[str]) -> None:
-    paths = sorted(root.rglob("*.proposal.json"))
+def approve(request: str, remote: str, *folders: str) -> None:
+    path = queued_path(request, REVIEW_ROOT.glob("*/*.proposal.json"))
+    data = proposal(path, remote, folders)
+    sys.stdout.write(
+        f"{data['proposed_path']}\t{data['target_remote']}\t"
+        f"{str(data['duplicate_remote_match']).lower()}"
+    )
+
+
+def list_proposals(remote: str, *folders: str) -> None:
+    paths = sorted(REVIEW_ROOT.glob("*/*.proposal.json"))
     if not paths:
         sys.stdout.write("No pending proposals.\n")
     for path in paths:
         try:
-            data = proposal(path, root, remote, folders)
+            data = proposal(path, remote, folders)
             fields = [
                 f"{key}: {display(data, key)}"
                 for key in ("proposal_id", "created_at", "original_name", "media_type")
             ]
-        except (ValueError, OSError, RecursionError):
+        except (ValueError, TypeError, OSError, RecursionError):
             sys.stderr.write("Skipping invalid upload proposal\n")
             continue
         fields.extend(
@@ -145,29 +175,17 @@ def list_proposals(root: Path, remote: str, folders: list[str]) -> None:
 
 
 def main(args: list[str]) -> int:
+    commands = {
+        "files": list_files,
+        "name": video_name,
+        "candidate": candidate,
+        "proposal": approve,
+        "list-proposals": list_proposals,
+    }
     try:
         action, *values = args
-        if action == "files":
-            list_files()
-        elif action == "name":
-            video_name(values[0])
-        elif action == "candidate":
-            candidate(Path(values[0]), values[1])
-        elif action == "proposal":
-            path, root, remote, *folders = values
-            data = proposal(
-                Path(path).absolute(), Path(root).absolute(), remote, folders
-            )
-            sys.stdout.write(
-                f"{data['proposed_path']}\t{data['target_remote']}\t"
-                f"{str(data['duplicate_remote_match']).lower()}"
-            )
-        elif action == "list-proposals":
-            root, remote, *folders = values
-            list_proposals(Path(root).absolute(), remote, folders)
-        else:
-            raise ValueError("Invalid action")
-    except (ValueError, TypeError, OSError, IndexError, RecursionError):
+        commands[action](*values)
+    except (ValueError, TypeError, OSError, KeyError, RecursionError):
         # Do not log untrusted contents, control sequences, or parser tracebacks.
         sys.stderr.write("Invalid media input\n")
         return 1

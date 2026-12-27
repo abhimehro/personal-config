@@ -76,9 +76,15 @@ detect_type() {
 check_remote_duplicate() {
 	local r="$1"
 	local n="$2"
-	local files
-	files=$(rclone lsjson "$r" --files-only --no-modtime --no-mimetype |
-		python3 "$SCRIPT_DIR/media_inputs.py" files) || return 2
+	local listing files
+	# rclone status 3 means the first upload will create the missing directory.
+	# Check the producer separately so a parser failure cannot mask its status.
+	if listing=$(rclone lsjson "$r" --files-only --no-modtime --no-mimetype); then
+		files=$(python3 "$SCRIPT_DIR/media_inputs.py" files <<<"$listing") || return 2
+	else
+		if [[ $? == 3 ]]; then return 1; fi
+		return 2
+	fi
 	grep -Fxq -- "$n" <<<"$files"
 }
 check_upload_remote() {
@@ -123,7 +129,7 @@ with Path(path).open("x", encoding="utf-8") as output:
 PY
 }
 list_pending() {
-	python3 "$SCRIPT_DIR/media_inputs.py" list-proposals "$REVIEW_DIR" "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"
+	python3 "$SCRIPT_DIR/media_inputs.py" list-proposals "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"
 }
 approve_candidate() {
 	local sidecar="$1"
@@ -133,7 +139,7 @@ approve_candidate() {
 	}
 	local proposed_path target_remote dup proposed_name sidecar_name failed_target
 	local parsed
-	if ! parsed=$(python3 "$SCRIPT_DIR/media_inputs.py" proposal "$sidecar" "$REVIEW_DIR" "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"); then
+	if ! parsed=$(python3 "$SCRIPT_DIR/media_inputs.py" proposal "$sidecar" "$CLOUD_REMOTE" "$MOVIE_DEST" "$TV_DEST"); then
 		log "Invalid upload proposal; leaving it untouched"
 		return 1
 	fi
