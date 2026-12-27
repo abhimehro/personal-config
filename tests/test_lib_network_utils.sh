@@ -21,6 +21,11 @@ case "$1" in
         ;;
     -listallhardwareports)
         printf 'Hardware Port: Wi-Fi\nDevice: en0\nEthernet Address: aa:bb:cc:dd:ee:ff\n\n'
+        case ${MOCK_PORTS_MODE:-} in
+            # Exceed the pipe buffer so an early-exiting reader breaks the writer.
+            long) printf 'Hardware Port: Ethernet\nDevice: en%s\n' {1..12000} ;;
+            error) exit 7 ;;
+        esac
         ;;
     -getairportnetwork)
         printf 'Current Wi-Fi Network: TestSSID\n'
@@ -106,8 +111,15 @@ check "list_network_services includes Wi-Fi entry" bash -c 'echo "'"$SERVICES"'"
 # --- get_wifi_interface ---
 echo ""
 echo "-- get_wifi_interface --"
-WIFI_IF=$(get_wifi_interface)
-check_output "get_wifi_interface returns en0" "en0" "$WIFI_IF"
+WIFI_IF=$(MOCK_PORTS_MODE=long get_wifi_interface) || {
+	status=$?
+	echo "FAIL: get_wifi_interface exited with status $status" >&2
+	exit "$status"
+}
+check_output "get_wifi_interface returns only the first Wi-Fi device" "en0" "$WIFI_IF"
+status=0
+MOCK_PORTS_MODE=error get_wifi_interface >/dev/null || status=$?
+check_output "get_wifi_interface propagates networksetup failure" "7" "$status"
 
 # --- get_wifi_ssid ---
 echo ""

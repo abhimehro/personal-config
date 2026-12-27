@@ -28,6 +28,8 @@ link ownership and target state before use, and verify exact-path creation.
   reject a Zsh edit in the displaced source before activating a relink.
 - [x] Merge main into #2896 without rewriting history. Retain the strict-mode
   sync fixture and verify all 11 generated plists reach `launchctl bootstrap`.
+- [x] Reproduce the CI Wi-Fi lookup failure under `pipefail`, keep the first
+  device while draining the producer, and verify real errors still propagate.
 - [ ] Confirm live `launchctl` loads on macOS after reinstalling the agents.
 
 ## #842 — GitHub Actions supply-chain hardening
