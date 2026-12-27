@@ -6,6 +6,7 @@
 - [x] Run shell regressions, Jellyfin tests, and the shell correctness gate.
 - [x] Prepare the verified branch for PR submission and AO review.
 - [x] PR #2995: simplify validation, confine sidecar reads, and test retry and first-upload behavior.
+- [x] PR #2995: replace the LAN HTTP probe with a TCP-only check and verify loopback-only credentials.
 
 # #842 — GitHub Actions supply-chain hardening
 

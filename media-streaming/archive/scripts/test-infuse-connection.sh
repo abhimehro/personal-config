@@ -28,7 +28,7 @@ echo
 
 # Test local connection
 echo "🔗 Testing Local Connection:"
-if curl --disable -fsS --netrc-file "$NETRC" http://localhost:8088/ | grep -q "<!DOCTYPE html>"; then
+if curl --disable --noproxy '*' -fsS --netrc-file "$NETRC" http://localhost:8088/ | grep -q "<!DOCTYPE html>"; then
 	echo "✅ Local connection works (http://localhost:8088)"
 else
 	echo "❌ Local connection failed"
@@ -37,9 +37,9 @@ fi
 # Test network connection
 echo
 echo "🌐 Testing Network Connection:"
-# SECURITY: Probe reachability without sending credentials across the LAN.
-if [[ -n $LOCAL_IP ]] && status=$(curl --disable -sS -o /dev/null -w '%{http_code}' "http://$LOCAL_IP:8088/") && [[ $status == 401 ]]; then
-	echo "✅ WebDAV is reachable and requires authentication"
+# SECURITY: Test only the local interface's TCP listener, without sending HTTP.
+if [[ $LOCAL_IP =~ ^[0-9]+(\.[0-9]+){3}$ ]] && nc -z -w 5 "$LOCAL_IP" 8088; then
+	echo "✅ LAN port 8088 is reachable"
 else
 	echo "❌ Network connection failed - likely firewall issue"
 fi
@@ -70,10 +70,10 @@ echo
 echo "🧪 Testing Different Connection Methods:"
 
 echo "Method 1: localhost:8088"
-curl --disable -fsS --netrc-file "$NETRC" http://localhost:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
+curl --disable --noproxy '*' -fsS --netrc-file "$NETRC" http://localhost:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
 
 echo "Method 2: 127.0.0.1:8088"
-curl --disable -fsS --netrc-file "$NETRC" http://127.0.0.1:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
+curl --disable --noproxy '*' -fsS --netrc-file "$NETRC" http://127.0.0.1:8088/ -o /dev/null && echo "✅ Works" || echo "❌ Failed"
 
 echo
 echo "🎬 INFUSE CONFIGURATION:"

@@ -200,6 +200,28 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# ---- Test 5: the LAN diagnostic must not send HTTP or credentials ----
+printf '#!/bin/bash\necho rclone\n' >"$MOCK_BIN/lsof"
+printf '#!/bin/bash\necho "State = 0"\n' >"$MOCK_BIN/sudo"
+cat >"$MOCK_BIN/nc" <<'MOCK'
+#!/bin/bash
+[[ $* == '-z -w 5 192.168.1.100 8088' ]]
+MOCK
+cat >"$MOCK_BIN/curl" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HOME/curl.log"
+echo '<!DOCTYPE html>'
+MOCK
+chmod +x "$MOCK_BIN/"{lsof,sudo,nc,curl}
+: >"$MOCK_HOME/.config/media-server/webdav.netrc"
+HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$REPO_ROOT/media-streaming/archive/scripts/test-infuse-connection.sh" >"$TEST_DIR/diagnostic.log" 2>&1
+check_grep "LAN port checked with TCP only" "LAN port 8088 is reachable" "$TEST_DIR/diagnostic.log"
+[[ $(wc -l <"$MOCK_HOME/curl.log") -eq 3 ]]
+while IFS= read -r call; do
+	[[ $call == *"--noproxy *"* && $call == *"--netrc-file "* ]]
+	[[ $call == *"http://localhost:8088/"* || $call == *"http://127.0.0.1:8088/"* ]]
+done <"$MOCK_HOME/curl.log"
+
 # ---- Summary ----
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="
