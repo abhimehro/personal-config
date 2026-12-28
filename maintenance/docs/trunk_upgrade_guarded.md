@@ -1,48 +1,52 @@
-# Guarded Trunk Upgrades
+# Guarded Trunk Upgrade Previews
 
 `trunk upgrade` bumps every enabled linter to its latest release, including
-versions held back on purpose. This repo (and the other Trunk repos under
-`~/dev`) pin `pinact` at **4.1.1** because pinact v5 rejects the single-dash
-`-format` flag that trunk plugins v1.11.0 still passes via `pinact_run.py`
-(verified 2026-11-03: pinact 5.0.2 errors `unknown flag: -format`). Trunk does
-not respect pin comments, so the pin must be re-enforced after every upgrade.
+versions held back on purpose. Repositories still on `trunk-io/plugins`
+**v1.11.0** must pin `pinact` at **4.1.1** because pinact v5 rejects the
+single-dash `-format` flag that v1.11.0 passes via `pinact_run.py`
+(verified 2026-11-03: pinact 5.0.2 errors `unknown flag: -format`). Repositories
+upgraded to `trunk-io/plugins` **v1.12.0** pass `--format` and accept pinact 5.x.
 
-## The guarded script
+## The preview-only script
+
+`maintenance/bin/trunk_upgrade_guarded.sh` delegates to
+`maintenance/bin/repo_maintenance_guard.py trunk`, serialized under
+`~/.local/state/repo-maintenance/writer.lock`. It is **preview-only**: it never
+mutates `.trunk/trunk.yaml`, prunes caches, moves branches, stages changes,
+commits, or pushes.
 
 ```bash
-# All ~/dev repos with a .trunk/trunk.yaml
+# Preview all clean top-level ~/dev repos with a .trunk/trunk.yaml
 maintenance/bin/trunk_upgrade_guarded.sh
 
-# Specific repos only
+# Preview specific clean repos
 maintenance/bin/trunk_upgrade_guarded.sh ~/dev/ctrld-sync ~/dev/personal-config
-
-# Override the pin target (e.g. when plugins finally emit --format)
-TRUNK_PINACT_VERSION=5.0.2 maintenance/bin/trunk_upgrade_guarded.sh
 ```
 
-Per repo, the script:
+Per repo, the guard:
 
-1. Requires a clean `.trunk/trunk.yaml` (no unstaged changes) unless `FORCE=1`.
-2. Runs `trunk upgrade -y --no-progress`.
-3. Reverts any `pinact` version above the pin back to the pin.
-4. Validates the config with `trunk upgrade --dry-run`.
-5. Commits **only** `.trunk/trunk.yaml` (never sweeps untracked files).
-6. Pushes to `origin HEAD` via the `gh` credential helper over HTTPS, so it
-   works even when the 1Password SSH agent is unavailable.
+1. Checks host admission (`pressure`, load, disk, swap, competing processes).
+2. Requires an independent, symlink-free, clean checkout with a tracked
+   `.trunk/trunk.yaml` (dirty checkouts are skipped with exit `3`).
+3. Runs `trunk upgrade --dry-run --no-progress`.
+4. Verifies checkout state is unchanged afterward and logs only version tags.
+
+Exit codes: `0` all previews verified, `3` incomplete batch (one or more repos
+dirty or failed), `75` temporary hold (busy, pressure, competing process, or
+deadline).
 
 Log: `~/Library/Logs/maintenance/trunk_upgrade_guarded.log`
 
-## When the pin can be lifted
+## Applying upgrades and lifting the pin
 
-Remove the pin (and the revert step) once trunk plugins emit `--format` for
-pinact. Check by upgrading the `trunk-io/plugins` ref in `.trunk/trunk.yaml` and
-running `trunk check` with pinact 5.x enabled; if it passes without the
-`unknown flag` error, the guard is obsolete.
+Review the preview output and run upgrades manually per repo. Only remove the
+`pinact@4.1.1` pin after bumping the repo's `trunk-io/plugins` ref to
+`v1.12.0` (which emits `--format`) and verifying `trunk check` passes with
+pinact 5.x.
 
 ## Related
 
 - `.trunk/trunk.yaml` carries the inline `PINACT-PIN` comment next to the
   enabled linter entry.
-- `maintenance/bin/gitnexus_auto_sync_once.sh` handles the daily auto-sync; this
-  guarded upgrade is intentionally manual (linters should not churn on a
-  schedule without review).
+- `maintenance/bin/gitnexus_auto_sync_once.sh` runs the guarded daily mirror
+  sync under the same `writer.lock`.
