@@ -104,6 +104,30 @@ def _run_release_smoke(tool: str, member: str, url: str, extension: str) -> str:
 
 
 class TestWorkflowSupplyChain(unittest.TestCase):
+    def test_orcacode_review_stays_disabled(self) -> None:
+        # A top-level SHA does not pin the composite action's dependencies (#2980).
+        blocked = re.compile(
+            r"\b(?:continuum-ai-corp/orca-code-review[@/]|orcarouter_api_key\b)",
+            re.IGNORECASE,
+        )
+        paths = (
+            path
+            for directory in ("workflows", "actions")
+            for path in (GITHUB / directory).rglob("*")
+            if path.suffix in {".yml", ".yaml"}
+        )
+        for path in sorted(paths):
+            # Scan decoded values so YAML quoting works and comments are ignored.
+            source = path.read_text(encoding="utf-8")
+            for token in yaml.scan(source, Loader=yaml.SafeLoader):
+                if isinstance(token, yaml.tokens.ScalarToken) and blocked.search(
+                    token.value
+                ):
+                    self.fail(
+                        f"{path}:{token.start_mark.line + 1}: "
+                        "OrcaCode Review requires owner review before reuse (#2980)"
+                    )
+
     def test_code_quality_watches_pin_validator_changes(self) -> None:
         path = GITHUB / "workflows/code-quality.yml"
         workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
