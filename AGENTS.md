@@ -567,6 +567,15 @@ and the responsibilities of each agent/script. Day-to-day ops:
   that `.md` workflow sources compile to `.lock.yml` (compiled files should not
   be edited by hand).
 
+## Grok God Mode guard + memory (vendored subset)
+
+Upstream [chuplung/grok-god-mode](https://github.com/chuplung/grok-god-mode) commit
+`a95b18a027b7fabaebd90b09d442a15eb1b380a0` (MIT): PreToolUse guard and shared repo
+memory only. CLI: `python3 .grok/god-mode/godmode.py` (`doctor`, `memory recall`,
+`memory add`, `learn add`). Notes live under `.grok/memory/`; session index in
+`.grok/rules/memory-index.md`. Cursor wires the guard via `.cursor/hooks/god-mode-guard.py`;
+Grok plugin hook config is `.grok/hooks/god-mode.json`. See `.grok/skills/memory/SKILL.md`.
+
 ## Repo-specific agent behavior (important excerpts from existing rules)
 
 If you are operating as an agent in this repo, align with:

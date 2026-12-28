@@ -14,6 +14,10 @@
     ],
     "beforeShellExecution": [
       {
+        "command": ".cursor/hooks/god-mode-guard.py",
+        "timeout": 5
+      },
+      {
         "command": ".cursor/hooks/dependency-health-reminder.sh",
         "matcher": "pip|npm|yarn|pnpm|uv |cargo|composer|poetry|gem |go get|bun "
       }
@@ -48,6 +52,11 @@
     ],
     "preToolUse": [
       {
+        "command": ".cursor/hooks/god-mode-guard.py",
+        "matcher": "^Shell$",
+        "timeout": 5
+      },
+      {
         "command": "/Users/speedybee/.config/deja/bin/deja-hook hook-tool",
         "matcher": "^(Shell|Write|Task)$"
       },
@@ -69,6 +78,11 @@
       }
     ],
     "beforeReadFile": [
+      {
+        "command": ".cursor/hooks/god-mode-guard.py",
+        "timeout": 5,
+        "matcher": "Read|TabRead"
+      },
       {
         "command": "'/Users/speedybee/.cursor/hooks/sonar-secrets/build-scripts/before-read-file-secrets.sh'",
         "timeout": 60,

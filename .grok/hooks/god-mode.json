@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|bash|Read|read|Edit|edit|Write|write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GROK_PLUGIN_ROOT:-${GROK_WORKSPACE_ROOT:-.}/.grok/god-mode}/godmode.py\" hook guard",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GROK_PLUGIN_ROOT:-${GROK_WORKSPACE_ROOT:-.}/.grok/god-mode}/godmode.py\" hook ledger",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GROK_PLUGIN_ROOT:-${GROK_WORKSPACE_ROOT:-.}/.grok/god-mode}/godmode.py\" hook ledger",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
