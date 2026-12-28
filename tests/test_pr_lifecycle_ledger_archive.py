@@ -1,4 +1,4 @@
-"""Unit tests for pr_lifecycle_ledger_archive selection."""
+"""Unit tests for ledger archive selection and commit sequencing."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ sys.modules["pr_lifecycle_persist"].dump_ledger = lambda *_a, **_k: ""
 sys.modules["pr_lifecycle_persist"].strip_in_memory_item_fields = lambda *_a, **_k: 0
 
 import pr_lifecycle_ledger_archive as archive  # noqa: E402
+from pr_lifecycle_github_http import OPERATOR_CONFLICT, CasError  # noqa: E402
 
 for _name in _STUB_NAMES:
     _saved = _saved_modules[_name]
@@ -208,6 +209,64 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(document["archive_format_version"], 1)
         self.assertEqual(document["source_ledger_revision"], 9)
         self.assertEqual(document["archived_at_utc"], "2026-09-21T18:00:00Z")
+
+    def test_archive_threads_parent_and_stops_on_conflict(self) -> None:
+        months = ["2026-06", "2026-07", "2026-08"]
+        parents = [char * 40 for char in "abcd"]
+        commits = [
+            {"path": f"archive/{month}.yaml", "commit_sha": sha}
+            for month, sha in zip(months, parents[1:], strict=True)
+        ]
+        for conflict in (False, True):
+            with (
+                self.subTest(conflict=conflict),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(archive, "_utc_now", return_value=NOW),
+                mock.patch.object(archive, "dump_ledger", side_effect=json.dumps),
+                mock.patch.object(archive.cas, "pointer_runtime", create=True),
+                mock.patch.object(archive, "_cas_commit_path") as commit_path,
+                mock.patch.object(archive.cas, "run_commit", create=True) as commit,
+            ):
+                ledger = {
+                    "ledger_revision": 3,
+                    "items": [_item(str(days), age_days=days) for days in (40, 60, 90)],
+                    "events": [],
+                }
+                ctx = archive.ArchiveApplyPayload(
+                    ledger, {}, tmp, 30, {"commit_sha": parents[0]}
+                )
+                if conflict:
+                    commit_path.side_effect = [
+                        commits[0],
+                        CasError(OPERATOR_CONFLICT),
+                        commits[2],
+                    ]
+                    with self.assertRaises(CasError) as raised:
+                        archive._apply_payload(ctx)
+                    self.assertEqual(raised.exception.code, OPERATOR_CONFLICT)
+                    commit.assert_not_called()
+                else:
+                    commit_path.side_effect = commits
+                    payload, result = archive._apply_payload(ctx)
+                    self.assertEqual(payload["archive_commits"], commits)
+                    commit.assert_called_once_with(
+                        Path(result["active_path"]),
+                        mock.ANY,
+                        bump_revision=False,
+                        expected_parent_sha=parents[-1],
+                    )
+
+                attempted = [call.args[1] for call in commit_path.call_args_list]
+                count = 2 if conflict else 3
+                self.assertEqual(
+                    [(entry.path, entry.expected_parent_sha) for entry in attempted],
+                    [
+                        (entry["path"], parent)
+                        for entry, parent in zip(
+                            commits[:count], parents[:count], strict=True
+                        )
+                    ],
+                )
 
 
 if __name__ == "__main__":
