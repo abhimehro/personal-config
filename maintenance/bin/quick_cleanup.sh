@@ -5,11 +5,19 @@ export HOME="${HOME:-/Users/speedybee}"
 
 # Self-contained quick cleanup script
 # Note: Using -o pipefail but NOT -e to allow graceful permission handling
+#
+# SAFETY: Honors DRY_RUN=1 (env overrides config.env). Preview deletes without
+# removing files. Recovery for aged caches/Downloads is Time Machine / backups.
+# See docs/destructive-automation-safety.md.
 set -o pipefail
 
 # Configuration
 LOG_DIR="$HOME/Library/Logs/maintenance"
 mkdir -p "$LOG_DIR"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=maintenance/lib/destructive_ops.sh
+source "$SCRIPT_DIR/../lib/destructive_ops.sh"
 
 # Basic logging
 log_info() {
@@ -24,6 +32,9 @@ log_warn() {
 	echo "$ts [WARNING] [quick_cleanup] $*" | tee -a "$LOG_DIR/quick_cleanup.log"
 }
 
+# Preserve environment DRY_RUN override before config.env may reset it.
+destructive_capture_dry_run_override
+
 # Load config
 CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../conf" && pwd)/config.env"
 if [[ -f $CONFIG_FILE ]]; then
@@ -31,7 +42,12 @@ if [[ -f $CONFIG_FILE ]]; then
 	source "$CONFIG_FILE" 2>/dev/null || true
 fi
 
+destructive_restore_dry_run_override
+
 log_info "Quick cleanup started"
+if destructive_is_dry_run; then
+	log_info "DRY_RUN=1 — preview only; no files will be deleted"
+fi
 
 CLEANED=0
 
@@ -60,7 +76,10 @@ if [[ -d "$HOME/Library/Caches" ]]; then
 			fi
 
 			if [[ $has_old_files -eq 1 ]]; then
-				if command -v fd >/dev/null 2>&1; then
+				if destructive_is_dry_run; then
+					log_info "[DRY RUN] Would clean old files in ${cache_dir##*/}"
+					((CLEANED++))
+				elif command -v fd >/dev/null 2>&1; then
 					if fd . "$cache_dir" --type f --changed-before "${CLEANUP_CACHE_DAYS:-30}d" -x rm 2>/dev/null; then
 						((CLEANED++))
 					else
@@ -83,21 +102,30 @@ log_info "Cleaning old downloads..."
 if [[ -d "$HOME/Downloads" ]]; then
 	# Count files before cleanup (handle permission errors)
 	BEFORE_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-	# shellcheck disable=SC2086  # intentional word splitting or dynamic args
 
-	# Attempt cleanup with explicit error tracking
-	if ! find "$HOME/Downloads" -type f -mtime +${CLEANUP_CACHE_DAYS:-30} -delete 2>/dev/null; then
-		log_warn "Some Downloads files could not be cleaned (permission denied)"
-	fi
+	if destructive_is_dry_run; then
+		WOULD_COUNT=$(find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -print 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
+		if ((WOULD_COUNT > 0)); then
+			log_info "[DRY RUN] Would clean $WOULD_COUNT old files from Downloads"
+			((CLEANED++))
+		elif ((BEFORE_COUNT > 0)); then
+			log_info "No old files to clean in Downloads (or all protected)"
+		fi
+	else
+		# Attempt cleanup with explicit error tracking
+		if ! find "$HOME/Downloads" -type f -mtime +"${CLEANUP_CACHE_DAYS:-30}" -delete 2>/dev/null; then
+			log_warn "Some Downloads files could not be cleaned (permission denied)"
+		fi
 
-	AFTER_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
-	CLEANED_FILES=$((BEFORE_COUNT - AFTER_COUNT))
+		AFTER_COUNT=$(find "$HOME/Downloads" -type f 2>/dev/null | wc -l | tr -d ' \n' || echo 0)
+		CLEANED_FILES=$((BEFORE_COUNT - AFTER_COUNT))
 
-	if ((CLEANED_FILES > 0)); then
-		log_info "Cleaned $CLEANED_FILES old files from Downloads"
-		((CLEANED++))
-	elif ((BEFORE_COUNT > 0)); then
-		log_info "No old files to clean in Downloads (or all protected)"
+		if ((CLEANED_FILES > 0)); then
+			log_info "Cleaned $CLEANED_FILES old files from Downloads"
+			((CLEANED++))
+		elif ((BEFORE_COUNT > 0)); then
+			log_info "No old files to clean in Downloads (or all protected)"
+		fi
 	fi
 fi
 
@@ -106,8 +134,10 @@ log_info "Cleaning temporary directories..."
 for tmp_dir in "/tmp" "$HOME/.tmp" "/var/tmp"; do
 	if [[ -d $tmp_dir ]]; then
 		# Only clean files owned by current user to avoid permission issues
-		# shellcheck disable=SC2086  # intentional word splitting or dynamic args
-		if find "$tmp_dir" -user "$(whoami)" -type f -mtime +${TMP_CLEAN_DAYS:-7} -delete 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean user temp files in $tmp_dir"
+			((CLEANED++))
+		elif find "$tmp_dir" -user "$(whoami)" -type f -mtime +"${TMP_CLEAN_DAYS:-7}" -delete 2>/dev/null; then
 			((CLEANED++))
 		else
 			log_warn "Could not clean some files in $tmp_dir (permission denied or not found)"
@@ -134,7 +164,10 @@ for browser_cache in \
 		_parent="${browser_cache%/*}"
 		CACHE_NAME="${_parent##*/}"
 		unset _parent
-		if find "$browser_cache" -type f -mtime +7 -delete 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would clean $CACHE_NAME browser cache"
+			((CLEANED++))
+		elif find "$browser_cache" -type f -mtime +7 -delete 2>/dev/null; then
 			((CLEANED++))
 		else
 			log_warn "Could not clean $CACHE_NAME cache (permission denied or browser running)"
@@ -146,7 +179,11 @@ done
 log_info "Cleaning old logs..."
 # shellcheck disable=SC2086  # intentional word splitting or dynamic args
 if [[ -d $LOG_DIR ]]; then
-	find "$LOG_DIR" -type f -name "*.log" -mtime +${LOG_RETENTION_DAYS:-60} -delete 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would clean old maintenance logs in $LOG_DIR"
+	else
+		find "$LOG_DIR" -type f -name "*.log" -mtime +"${LOG_RETENTION_DAYS:-60}" -delete 2>/dev/null || true
+	fi
 fi
 
 # 7) Quick disk space check
@@ -155,14 +192,22 @@ log_info "Current disk usage: ${DISK_USE}%"
 
 # 8) Clean up package manager caches
 if command -v brew >/dev/null 2>&1; then
-	log_info "Cleaning Homebrew cache..."
-	brew cleanup --prune=7 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run brew cleanup --prune=7"
+	else
+		log_info "Cleaning Homebrew cache..."
+		brew cleanup --prune=7 2>/dev/null || true
+	fi
 	((CLEANED++))
 fi
 
 if command -v npm >/dev/null 2>&1; then
-	log_info "Cleaning npm cache..."
-	npm cache clean --force 2>/dev/null || true
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would run npm cache clean --force"
+	else
+		log_info "Cleaning npm cache..."
+		npm cache clean --force 2>/dev/null || true
+	fi
 	((CLEANED++))
 fi
 
@@ -242,7 +287,10 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 			[[ $retain -eq 1 ]] && continue
 
-			if rm -rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker" 2>/dev/null; then
+			if destructive_is_dry_run; then
+				log_info "[DRY RUN] Would remove Trunk tool version $tool_name@$v"
+				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
+			elif rm -rf "$tool_dir$v" "$tool_dir$v.lock" "$tool_dir$v.marker" 2>/dev/null; then
 				TRUNK_REMOVED=$((TRUNK_REMOVED + 1))
 			fi
 		done
@@ -250,7 +298,11 @@ if [[ -d $TRUNK_CACHE_DIR/tools ]]; then
 
 	# Repo clones are cheap to recreate and Trunk re-clones on demand.
 	if [[ -d $TRUNK_CACHE_DIR/repos ]]; then
-		find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would prune Trunk repo clones older than 7 days"
+		else
+			find "$TRUNK_CACHE_DIR/repos" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+		fi
 	fi
 
 	TRUNK_AFTER=$(du -sk "$TRUNK_CACHE_DIR" 2>/dev/null | cut -f1 || echo "0")
@@ -289,33 +341,39 @@ if [[ -f $FISH_VARS ]]; then
 	done < <(grep -o '^SETUVAR _tide_prompt_[0-9]*' "$FISH_VARS" 2>/dev/null | sed 's/^SETUVAR //' | sort -u)
 
 	if [[ $TIDE_ORPHANS -gt 0 ]]; then
-		FISH_BEFORE=$(wc -c <"$FISH_VARS" | tr -d ' ')
-		cp -p "$FISH_VARS" "$FISH_VARS.maintenance.bak"
+		if destructive_is_dry_run; then
+			# SECURITY: dry-run must not rewrite fish_variables (preview only).
+			log_info "[DRY RUN] Would reap ${TIDE_ORPHANS} of ${TIDE_TOTAL} stale Tide prompt entries"
+			((CLEANED++))
+		else
+			FISH_BEFORE=$(wc -c <"$FISH_VARS" | tr -d ' ')
+			cp -p "$FISH_VARS" "$FISH_VARS.maintenance.bak"
 
-		# Keep only entries whose PID is still alive. A PID that has been reused
-		# by an unrelated live process is kept, which is the safe failure mode:
-		# a stale entry costs bytes, a deleted live entry costs a repaint.
-		TMP_VARS=$(mktemp)
-		while IFS= read -r line; do
-			if [[ $line =~ ^SETUVAR[[:space:]]_tide_prompt_([0-9]+): ]]; then
-				pid="${BASH_REMATCH[1]}"
-				if ps -p "$pid" -o comm= >/dev/null 2>&1; then
+			# Keep only entries whose PID is still alive. A PID that has been reused
+			# by an unrelated live process is kept, which is the safe failure mode:
+			# a stale entry costs bytes, a deleted live entry costs a repaint.
+			TMP_VARS=$(mktemp)
+			while IFS= read -r line; do
+				if [[ $line =~ ^SETUVAR[[:space:]]_tide_prompt_([0-9]+): ]]; then
+					pid="${BASH_REMATCH[1]}"
+					if ps -p "$pid" -o comm= >/dev/null 2>&1; then
+						printf '%s
+' "$line" >>"$TMP_VARS"
+					fi
+				else
 					printf '%s
 ' "$line" >>"$TMP_VARS"
 				fi
-			else
-				printf '%s
-' "$line" >>"$TMP_VARS"
-			fi
-		done <"$FISH_VARS"
+			done <"$FISH_VARS"
 
-		cat "$TMP_VARS" >"$FISH_VARS"
-		rm -f "$TMP_VARS"
-		chmod 600 "$FISH_VARS" 2>/dev/null || true
+			cat "$TMP_VARS" >"$FISH_VARS"
+			rm -f "$TMP_VARS"
+			chmod 600 "$FISH_VARS" 2>/dev/null || true
 
-		FISH_AFTER=$(wc -c <"$FISH_VARS" | tr -d ' ')
-		log_info "Reaped ${TIDE_ORPHANS} of ${TIDE_TOTAL} stale Tide prompt entries (fish_variables: ${FISH_BEFORE} -> ${FISH_AFTER} bytes)"
-		((CLEANED++))
+			FISH_AFTER=$(wc -c <"$FISH_VARS" | tr -d ' ')
+			log_info "Reaped ${TIDE_ORPHANS} of ${TIDE_TOTAL} stale Tide prompt entries (fish_variables: ${FISH_BEFORE} -> ${FISH_AFTER} bytes)"
+			((CLEANED++))
+		fi
 	else
 		log_info "Tide prompt cache clean (${TIDE_TOTAL} entries, all live)"
 	fi
@@ -337,23 +395,30 @@ fi
 # Videos/ is the wallpaper library and is NEVER touched here.
 WALLPER_CACHE="$HOME/Library/Application Support/Wallper/LockScreenCache"
 if [[ -d $WALLPER_CACHE ]]; then
-	log_info "Cleaning Wallper lock-screen cache..."
-	WALLPER_BEFORE=$(du -sk "$WALLPER_CACHE" 2>/dev/null | cut -f1 || echo "0")
-
-	# Newest-first listing; everything past the retention count is stale.
 	WALLPER_KEEP="${WALLPER_CACHE_KEEP_COUNT:-5}"
 	WALLPER_TOTAL=$(find "$WALLPER_CACHE" -type f 2>/dev/null | wc -l | tr -d " ")
 	if [[ $WALLPER_TOTAL -gt $WALLPER_KEEP ]]; then
-		find "$WALLPER_CACHE" -type f -print0 2>/dev/null | xargs -0 stat -f "%m %N" 2>/dev/null | sort -rn | tail -n +"$((WALLPER_KEEP + 1))" | cut -d" " -f2- | while IFS= read -r stale; do
-			rm -f "$stale" 2>/dev/null || true
-		done
-		((CLEANED++))
-	fi
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would trim Wallper lock-screen cache (keep $WALLPER_KEEP of $WALLPER_TOTAL)"
+			((CLEANED++))
+		else
+			log_info "Cleaning Wallper lock-screen cache..."
+			WALLPER_BEFORE=$(du -sk "$WALLPER_CACHE" 2>/dev/null | cut -f1 || echo "0")
 
-	WALLPER_AFTER=$(du -sk "$WALLPER_CACHE" 2>/dev/null | cut -f1 || echo "0")
-	WALLPER_FREED=$((WALLPER_BEFORE - WALLPER_AFTER))
-	if [[ $WALLPER_FREED -gt 0 ]]; then
-		log_info "Wallper cache: freed ${WALLPER_FREED} KB (kept newest $WALLPER_KEEP of $WALLPER_TOTAL)"
+			# Newest-first listing; everything past the retention count is stale.
+			find "$WALLPER_CACHE" -type f -print0 2>/dev/null | xargs -0 stat -f "%m %N" 2>/dev/null | sort -rn | tail -n +"$((WALLPER_KEEP + 1))" | cut -d" " -f2- | while IFS= read -r stale; do
+				rm -f "$stale" 2>/dev/null || true
+			done
+			((CLEANED++))
+
+			WALLPER_AFTER=$(du -sk "$WALLPER_CACHE" 2>/dev/null | cut -f1 || echo "0")
+			WALLPER_FREED=$((WALLPER_BEFORE - WALLPER_AFTER))
+			if [[ $WALLPER_FREED -gt 0 ]]; then
+				log_info "Wallper cache: freed ${WALLPER_FREED} KB (kept newest $WALLPER_KEEP of $WALLPER_TOTAL)"
+			else
+				log_info "Wallper cache: nothing to trim ($WALLPER_TOTAL files, keeping $WALLPER_KEEP)"
+			fi
+		fi
 	else
 		log_info "Wallper cache: nothing to trim ($WALLPER_TOTAL files, keeping $WALLPER_KEEP)"
 	fi
@@ -366,20 +431,24 @@ fi
 if [[ ${RAYCAST_STRIP_SOURCEMAPS:-1} -eq 1 ]]; then
 	RAYCAST_EXT="$HOME/.config/raycast/extensions"
 	if [[ -d $RAYCAST_EXT ]] && command -v fd >/dev/null 2>&1; then
-		MAP_BEFORE=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
-		log_info "Stripping Raycast extension source maps..."
-
-		# Only remove maps for extensions untouched in 7 days, so an extension
-		# actively being developed or reinstalled is left alone.
-		# NOTE: fd defaults to the working directory -- the search path is required.
-		fd -e map -t f --changed-before "7d" . "$RAYCAST_EXT" -x rm 2>/dev/null || true
-
-		MAP_AFTER=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
-		MAP_FREED=$((MAP_BEFORE - MAP_AFTER))
-		if [[ $MAP_FREED -gt 0 ]]; then
-			log_info "Raycast source maps: freed ${MAP_FREED} KB"
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would strip Raycast extension source maps older than 7 days"
 		else
-			log_info "Raycast source maps: none older than 7 days"
+			MAP_BEFORE=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
+			log_info "Stripping Raycast extension source maps..."
+
+			# Only remove maps for extensions untouched in 7 days, so an extension
+			# actively being developed or reinstalled is left alone.
+			# NOTE: fd defaults to the working directory -- the search path is required.
+			fd -e map -t f --changed-before "7d" . "$RAYCAST_EXT" -x rm 2>/dev/null || true
+
+			MAP_AFTER=$(du -sk "$RAYCAST_EXT" 2>/dev/null | cut -f1 || echo "0")
+			MAP_FREED=$((MAP_BEFORE - MAP_AFTER))
+			if [[ $MAP_FREED -gt 0 ]]; then
+				log_info "Raycast source maps: freed ${MAP_FREED} KB"
+			else
+				log_info "Raycast source maps: none older than 7 days"
+			fi
 		fi
 	fi
 fi
@@ -406,9 +475,14 @@ if [[ -n ${ORPHAN_AGENT_APPS:-} ]]; then
 		fi
 
 		ORPHAN_SIZE=$(du -sk "$dir" 2>/dev/null | cut -f1 || echo "0")
-		log_info "Removing orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
-		if rm -rf "$dir" 2>/dev/null; then
+		if destructive_is_dry_run; then
+			log_info "[DRY RUN] Would remove orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
 			((CLEANED++))
+		else
+			log_info "Removing orphaned agent data: $(basename "$dir") (${ORPHAN_SIZE} KB)"
+			if rm -rf "$dir" 2>/dev/null; then
+				((CLEANED++))
+			fi
 		fi
 	done
 fi
@@ -422,26 +496,31 @@ fi
 # Removal is gated on Click not running, so WebKit never holds the files open.
 CLICK_RULE_DIR="$HOME/Library/Containers/JackBogdan.Click/Data/Library/WebKit/ContentRuleLists"
 if [[ -d $CLICK_RULE_DIR ]] && ! pgrep -x Click >/dev/null 2>&1; then
-	CLICK_BEFORE=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
-	log_info "Cleaning orphaned Click ContentRuleLists..."
-
-	# Live lists carry a -<name> suffix; orphaned hashed names do not.
-	find "$CLICK_RULE_DIR" -type f -depth 1 -name "ContentRuleList[!-]*" \
-		! -name "*-" 2>/dev/null | while IFS= read -r orphan; do
-		base=$(basename "$orphan")
-		case $base in
-		*-*) ;; # named (live) list, keep
-		*) rm -f "$orphan" 2>/dev/null || true ;;
-		esac
-	done
-
-	CLICK_AFTER=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
-	CLICK_FREED=$((CLICK_BEFORE - CLICK_AFTER))
-	if [[ $CLICK_FREED -gt 0 ]]; then
-		log_info "Click rule lists: freed ${CLICK_FREED} KB"
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would clean orphaned Click ContentRuleLists"
 		((CLEANED++))
 	else
-		log_info "Click rule lists: no orphans found"
+		CLICK_BEFORE=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
+		log_info "Cleaning orphaned Click ContentRuleLists..."
+
+		# Live lists carry a -<name> suffix; orphaned hashed names do not.
+		find "$CLICK_RULE_DIR" -type f -depth 1 -name "ContentRuleList[!-]*" \
+			! -name "*-" 2>/dev/null | while IFS= read -r orphan; do
+			base=$(basename "$orphan")
+			case $base in
+			*-*) ;; # named (live) list, keep
+			*) rm -f "$orphan" 2>/dev/null || true ;;
+			esac
+		done
+
+		CLICK_AFTER=$(du -sk "$CLICK_RULE_DIR" 2>/dev/null | cut -f1 || echo "0")
+		CLICK_FREED=$((CLICK_BEFORE - CLICK_AFTER))
+		if [[ $CLICK_FREED -gt 0 ]]; then
+			log_info "Click rule lists: freed ${CLICK_FREED} KB"
+			((CLEANED++))
+		else
+			log_info "Click rule lists: no orphans found"
+		fi
 	fi
 fi
 
@@ -458,51 +537,56 @@ fi
 # happen.
 SIRI_TTS_DIR="$HOME/Library/Group Containers/group.com.apple.SiriTTS/BNNSModels"
 if [[ -d $SIRI_TTS_DIR ]] && ! pgrep -x sirittsd >/dev/null 2>&1; then
-	TTS_BEFORE=$(du -sk "$SIRI_TTS_DIR" 2>/dev/null | cut -f1 || echo "0")
-	log_info "Cleaning superseded Siri TTS model generations..."
-
-	# stat emits "mtime<TAB>path"; a tab delimiter is required because these
-	# paths contain spaces ("Group Containers"). A space delimiter would split
-	# the path and silently corrupt the keep/stale lists.
-	find "$SIRI_TTS_DIR" -type f \( -name "*.bin" -o -name "*.bnns" \) -print0 2>/dev/null |
-		xargs -0 stat -f "%m%t%N" 2>/dev/null |
-		sort -t"	" -rn |
-		awk -F"	" '
-			{
-				# Family + role key: everything before the UUID in the filename.
-				path = $2
-				file = path
-				sub(/.*\//, "", file)
-				key = file
-				sub(/_[0-9a-f]{8}-[0-9a-f]{4}.*/, "", key)
-				if (key == "") key = file
-				if (!(key in newest)) { newest[key] = path; keep[path] = 1 }
-			}
-			END {
-				for (path in keep) print path
-			}' >"$TMPDIR/siri_tts_keep.$$"
-
-	KEEP_FILE="$TMPDIR/siri_tts_keep.$$"
-	find "$SIRI_TTS_DIR" -type f \( -name "*.bin" -o -name "*.bnns" \) -print0 2>/dev/null |
-		xargs -0 stat -f "%m%t%N" 2>/dev/null |
-		sort -t"	" -rn |
-		awk -F"	" -v keepfile="$KEEP_FILE" '
-			NR == FNR { keep[$1] = 1; next }
-			{
-				if (!($2 in keep)) print $2
-			}' "$KEEP_FILE" - 2>/dev/null |
-		while IFS= read -r stale; do
-			rm -f "$stale" 2>/dev/null || true
-		done
-	rm -f "$TMPDIR/siri_tts_keep.$$"
-
-	TTS_AFTER=$(du -sk "$SIRI_TTS_DIR" 2>/dev/null | cut -f1 || echo "0")
-	TTS_FREED=$((TTS_BEFORE - TTS_AFTER))
-	if [[ $TTS_FREED -gt 0 ]]; then
-		log_info "Siri TTS models: freed ${TTS_FREED} KB (kept newest generation)"
+	if destructive_is_dry_run; then
+		log_info "[DRY RUN] Would clean superseded Siri TTS model generations"
 		((CLEANED++))
 	else
-		log_info "Siri TTS models: single generation, nothing to trim"
+		TTS_BEFORE=$(du -sk "$SIRI_TTS_DIR" 2>/dev/null | cut -f1 || echo "0")
+		log_info "Cleaning superseded Siri TTS model generations..."
+
+		# stat emits "mtime<TAB>path"; a tab delimiter is required because these
+		# paths contain spaces ("Group Containers"). A space delimiter would split
+		# the path and silently corrupt the keep/stale lists.
+		find "$SIRI_TTS_DIR" -type f \( -name "*.bin" -o -name "*.bnns" \) -print0 2>/dev/null |
+			xargs -0 stat -f "%m%t%N" 2>/dev/null |
+			sort -t"	" -rn |
+			awk -F"	" '
+				{
+					# Family + role key: everything before the UUID in the filename.
+					path = $2
+					file = path
+					sub(/.*\//, "", file)
+					key = file
+					sub(/_[0-9a-f]{8}-[0-9a-f]{4}.*/, "", key)
+					if (key == "") key = file
+					if (!(key in newest)) { newest[key] = path; keep[path] = 1 }
+				}
+				END {
+					for (path in keep) print path
+				}' >"$TMPDIR/siri_tts_keep.$$"
+
+		KEEP_FILE="$TMPDIR/siri_tts_keep.$$"
+		find "$SIRI_TTS_DIR" -type f \( -name "*.bin" -o -name "*.bnns" \) -print0 2>/dev/null |
+			xargs -0 stat -f "%m%t%N" 2>/dev/null |
+			sort -t"	" -rn |
+			awk -F"	" -v keepfile="$KEEP_FILE" '
+				NR == FNR { keep[$1] = 1; next }
+				{
+					if (!($2 in keep)) print $2
+				}' "$KEEP_FILE" - 2>/dev/null |
+			while IFS= read -r stale; do
+				rm -f "$stale" 2>/dev/null || true
+			done
+		rm -f "$TMPDIR/siri_tts_keep.$$"
+
+		TTS_AFTER=$(du -sk "$SIRI_TTS_DIR" 2>/dev/null | cut -f1 || echo "0")
+		TTS_FREED=$((TTS_BEFORE - TTS_AFTER))
+		if [[ $TTS_FREED -gt 0 ]]; then
+			log_info "Siri TTS models: freed ${TTS_FREED} KB (kept newest generation)"
+			((CLEANED++))
+		else
+			log_info "Siri TTS models: single generation, nothing to trim"
+		fi
 	fi
 fi
 

@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 #
 # Wrapper for network-common tests.
 # Canonical tests for scripts/lib/network-common.sh live in

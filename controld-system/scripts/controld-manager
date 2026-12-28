@@ -6,7 +6,7 @@
 # Author: Assistant
 # Date: 2025-10-07
 
-set -e
+set -euo pipefail
 
 # Determine script location.
 # When copied to /usr/local/bin, dirname is NOT the repo — discover via
@@ -157,10 +157,11 @@ profile_protocol_already_active() {
 	[[ -n $desired_profile && -n $desired_protocol ]] || return 1
 
 	local active_prof active_proto intended_proto fallback_flag
-	active_prof=$(grep "^PROFILE_NAME=" "$active_profile_file" 2>/dev/null | cut -d= -f2-)
-	active_proto=$(grep "^PROTOCOL=" "$active_profile_file" 2>/dev/null | cut -d= -f2-)
-	intended_proto=$(grep "^INTENDED_PROTOCOL=" "$active_profile_file" 2>/dev/null | cut -d= -f2-)
-	fallback_flag=$(grep "^FALLBACK=" "$active_profile_file" 2>/dev/null | cut -d= -f2-)
+	# A missing key must stay empty. grep's no-match status would abort under pipefail.
+	active_prof=$(grep "^PROFILE_NAME=" "$active_profile_file" 2>/dev/null | cut -d= -f2- || true)
+	active_proto=$(grep "^PROTOCOL=" "$active_profile_file" 2>/dev/null | cut -d= -f2- || true)
+	intended_proto=$(grep "^INTENDED_PROTOCOL=" "$active_profile_file" 2>/dev/null | cut -d= -f2- || true)
+	fallback_flag=$(grep "^FALLBACK=" "$active_profile_file" 2>/dev/null | cut -d= -f2- || true)
 
 	# Static fallback rewrote PROTOCOL=doh — never treat as a native match.
 	if [[ $fallback_flag == "1" ]]; then
@@ -219,8 +220,8 @@ switch_profile() {
 			return 0
 		fi
 		local active_prof active_proto
-		active_prof=$(grep "^PROFILE_NAME=" "$CONTROLD_DIR/active_profile" 2>/dev/null | cut -d= -f2-)
-		active_proto=$(grep "^PROTOCOL=" "$CONTROLD_DIR/active_profile" 2>/dev/null | cut -d= -f2-)
+		active_prof=$(grep "^PROFILE_NAME=" "$CONTROLD_DIR/active_profile" 2>/dev/null | cut -d= -f2- || true)
+		active_proto=$(grep "^PROTOCOL=" "$CONTROLD_DIR/active_profile" 2>/dev/null | cut -d= -f2- || true)
 		if [[ $active_prof == "$profile_name" && $active_proto == "$protocol" && $dig_ok -eq 0 ]]; then
 			log_warning "Profile/protocol match but health check failed. Restarting service..."
 		fi

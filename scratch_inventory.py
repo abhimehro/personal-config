@@ -4,10 +4,15 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from gh_token_env import load_gh_token_env
+from pr_reference import parse_repo_name
 from spreadsheet_safety import escape_spreadsheet_formula
 
 
 def _fetch_repo_prs(repo):
+    # SECURITY: Validate repository name to prevent option injection (CWE-88)
+    repo = parse_repo_name(repo, loc=("scratch_inventory.py", None), strict=False)
+    if not repo:
+        return []
     repo_prs = []
     env = load_gh_token_env()
     try:
@@ -52,20 +57,14 @@ def fetch_prs(repos):
 
 
 def generate_markdown(all_prs):
-    out_md = []
-    out_md.append(
-        f"# Automated PR inventory — backlog cleanup test ({datetime.date.today().isoformat()})\n"
-    )
-    out_md.append(
-        "**Preflight:** `bash scripts/preflight-gh-pr-automation.sh --config tasks/pr-review-agent.config.yaml` — **passed** (read-only).\n"
-    )
-    out_md.append(
-        "**Config:** `tasks/pr-review-agent.config.yaml` — `mode: review-and-merge`, `merge_strategy: squash`, `stale_threshold_days: 30`, `auto_fix_enabled: true`, `schedule: none`.\n"
-    )
-    out_md.append(
-        "| Repo | PR | Author (API) | Branch (head) | Category | CI rollup | Conflicts | Age (created→) | Notes |"
-    )
-    out_md.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    # ⚡ Bolt Optimization: Instantiate the list once with all elements instead of repeatedly calling .append()
+    out_md = [
+        f"# Automated PR inventory — backlog cleanup test ({datetime.date.today().isoformat()})\n",
+        "**Preflight:** `bash scripts/preflight-gh-pr-automation.sh --config tasks/pr-review-agent.config.yaml` — **passed** (read-only).\n",
+        "**Config:** `tasks/pr-review-agent.config.yaml` — `mode: review-and-merge`, `merge_strategy: squash`, `stale_threshold_days: 30`, `auto_fix_enabled: true`, `schedule: none`.\n",
+        "| Repo | PR | Author (API) | Branch (head) | Category | CI rollup | Conflicts | Age (created→) | Notes |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
 
     today_iso = datetime.date.today().isoformat()
     for pr in sorted(all_prs, key=lambda x: (x["repo"], -x["number"])):

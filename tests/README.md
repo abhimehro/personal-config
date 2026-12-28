@@ -116,7 +116,7 @@ baseline to detect regressions before merging a change:
 
 Test scripts follow these conventions:
 
-- Use `set -euo pipefail` for strict error handling.
+- Use `set -euo pipefail` for strict error handling. `tests/test_bash_strict_mode.sh` enforces that for runnable bash scripts.
 - Create a temp directory with `mktemp -d` and clean it up with
   `trap cleanup EXIT`.
 - Define `pass` / `fail` helper functions for consistent output.

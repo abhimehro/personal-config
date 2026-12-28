@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, mock_open, patch
 script_dir = Path(__file__).parent.parent / "adguard" / "scripts"
 sys.path.append(str(script_dir.resolve()))
 
-from consolidate_adblock_lists import (
+from consolidate_adblock_lists import (  # noqa: E402
     create_json_structure,
     extract_allowlist_from_file,
     extract_domains_from_rules,
@@ -18,6 +18,7 @@ from consolidate_adblock_lists import (
     run_consolidation,
     write_text_files,
 )
+from controld_rules import READ_FAILED  # noqa: E402
 
 
 class TestExtractDomainsFromRules(unittest.TestCase):
@@ -55,7 +56,7 @@ class TestLoadJsonFile(unittest.TestCase):
         with patch("sys.stdout", new_callable=unittest.mock.MagicMock):
             result = load_json_file("nonexistent_path.json")
 
-        self.assertIsNone(result)
+        self.assertIs(result, READ_FAILED)
 
     @patch("builtins.open", new_callable=mock_open, read_data="{invalid_json: 123")
     def test_json_decode_error(self, mock_file):
@@ -63,7 +64,7 @@ class TestLoadJsonFile(unittest.TestCase):
         with patch("sys.stdout", new_callable=unittest.mock.MagicMock):
             result = load_json_file("malformed_path.json")
 
-        self.assertIsNone(result)
+        self.assertIs(result, READ_FAILED)
 
     @patch("builtins.open")
     def test_permission_error(self, mock_file):
@@ -73,7 +74,7 @@ class TestLoadJsonFile(unittest.TestCase):
         with patch("sys.stdout", new_callable=unittest.mock.MagicMock):
             result = load_json_file("unreadable_path.json")
 
-        self.assertIsNone(result)
+        self.assertIs(result, READ_FAILED)
 
     @patch("builtins.open", new_callable=mock_open, read_data="")
     def test_empty_file(self, mock_file):
@@ -81,7 +82,11 @@ class TestLoadJsonFile(unittest.TestCase):
         with patch("sys.stdout", new_callable=unittest.mock.MagicMock):
             result = load_json_file("empty_path.json")
 
-        self.assertIsNone(result)
+        self.assertIs(result, READ_FAILED)
+
+    @patch("builtins.open", new_callable=mock_open, read_data="null")
+    def test_decoded_null_is_not_a_read_failure(self, mock_file: MagicMock) -> None:
+        self.assertIsNone(load_json_file("null.json"))
 
     @patch("builtins.open", new_callable=mock_open, read_data='["item1", "item2"]')
     def test_valid_json_unexpected_type(self, mock_file):
