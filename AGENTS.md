@@ -430,7 +430,7 @@ Agent-specific rules:
   `docs/pr-lifecycle-pipeline-run-retro-2026-08-20.md`. Cron session reports
   belong on the shared `pr-lifecycle-docs-YYYYMMDD` lineage (Stage 1 lands it);
   do not open a third overlapping `tasks/*` docs PR. Agent handoffs for Abhi use
-  Mem or PR Desk (see Agent-to-Abhi Handoff); Notion stays the bots' workspace.
+  Capacities or PR Desk (see Agent-to-Abhi Handoff); Notion stays the bots' workspace.
 - Always run `gh stack rebase --no-trunk` immediately before
   `gh stack submit`/`merge`; `gh stack init` with multiple branch names creates
   them off trunk in parallel, not chained, until the first rebase.
@@ -706,7 +706,7 @@ symlink destinations are never followed. To target one hash directory:
 - Ordinary human-authored PRs stay untouched by the three-stage pipeline. Stage
   3 files a one-question packet on the repo's 'PR lifecycle: needs human
   decision' GitHub issue when sticky security, HUMAN, or real platform judgment
-  is irreducible. Status and authorization still flow through PR Desk; Mem
+  is irreducible. Status and authorization still flow through PR Desk; Capacities
   Agent-to-Abhi Handoff is for essential Abhi-facing notes only (not Stage 3
   packets). Jules/Bolt/Palette file-overlap clusters are Stage 1
   canonical-pick, not human handoffs.
@@ -933,14 +933,13 @@ relationships, 298 execution flows).
 
 ## Agent-to-Abhi Handoff
 
-Notion is for bots; Abhi's inbox is Mem and PR Desk, with one Stage 3 exception.
+Notion is for bots; Abhi's inbox is Capacities and PR Desk, with one Stage 3 exception.
 
 - **Notion** is the agents-only workspace: the bots' shared memory,
   documentation hub, and bot-to-bot communication space. Keep agent
   coordination and non-packet workflow artifacts there; do not route Abhi-facing
   notes or authorization requests through Notion.
-- **Capacities — Agent-to-Abhi Handoff**
-  (<https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded>) is only for
+- **Capacities — Agent-to-Abhi Handoff** is only for
   essential notes and requests that must reach Abhi personally—genuinely
   important updates and authorization requests. Exception: Stage 3
   human-decision packets go to each repo's 'PR lifecycle: needs human decision'

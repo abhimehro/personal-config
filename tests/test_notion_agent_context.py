@@ -16,9 +16,6 @@ ENTRY_POINTS = (
     ".github/copilot-instructions.md",
 )
 MIRROR_ENTRY_POINTS = tuple(p for p in ENTRY_POINTS if p != "AGENTS.md")
-MEM_HANDOFF_COLLECTION = (
-    "https://mem.ai/collections/708f3bfd-5513-466c-83dc1c6b91223ded"
-)
 HEADING = "## Notion agent context (consult first)"
 GUIDE_URL = "https://app.notion.com/p/4107419416de81eeb956c2e482cd093b"
 
@@ -43,11 +40,10 @@ class TestNotionAgentContext(unittest.TestCase):
     def test_agents_md_documents_agent_to_abhi_handoff_split(self) -> None:
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## Agent-to-Abhi Handoff", agents)
-        self.assertIn(MEM_HANDOFF_COLLECTION, agents)
+        self.assertIn("Capacities — Agent-to-Abhi Handoff", agents)
         section = self._context("AGENTS.md")
         self.assertIn(
-            "Human handoffs for Abhi use the Mem Agent-to-Abhi Handoff collection "
-            "or PR Desk (see Agent-to-Abhi Handoff), not Notion.",
+            "Notion is dedicated exclusively to agent use.",
             section,
         )
         self.assertIn(
@@ -56,12 +52,12 @@ class TestNotionAgentContext(unittest.TestCase):
             section,
         )
         self.assertIn(
-            "Do not redirect those Stage 3 packets to Mem.",
+            "Do not redirect those handoffs to Capacities.",
             section,
         )
         self.assertIn(
             "Exception: Stage 3 human-decision packets go to each repo's "
-            "'PR lifecycle: needs human decision' GitHub issue, not Mem.",
+            "'PR lifecycle: needs human decision' GitHub issue, not Capacities.",
             " ".join(agents.split()),
         )
 
