@@ -21,7 +21,7 @@ Prefer this table over hunting through the directory.
 | `security-scan.yml`     | PR/push (ignore docs), weekly, dispatch    | TruffleHog, Gitleaks, ShellCheck (error), pip-audit, CodeQL, SBOM |
 | `dependency-review.yml` | PR → main                                  | GitHub Dependency Review Action on manifest changes               |
 | `case-collision.yml`    | PR/push main, dispatch                     | Detect case-only filename collisions (macOS vs Linux)             |
-| `mac-audit.yml`         | Paths `mac-audit/**`, weekly Mon, dispatch | ShellCheck job + macOS-14/15 audit modules                        |
+| `mac-audit.yml`         | Paths `mac-audit/**`, weekly Mon, dispatch | ShellCheck job + macOS 15/26 audit modules                        |
 
 ### PR / issue hygiene
 
@@ -42,7 +42,7 @@ Prefer this table over hunting through the directory.
 | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repository-automation-daily.yml`  | Daily cron + dispatch                            | Workflow updater, perf, QA, backlog, status report                                                                                                                                                                                    |
 | `repository-automation-weekly.yml` | Weekly cron + dispatch                           | Weekly retrospective (writes gated by input)                                                                                                                                                                                          |
-| `agentics-maintenance.yml`         | `workflow_dispatch`                              | gh-aw maintenance (disable/enable/update/upgrade)                                                                                                                                                                                     |
+| `gh-aw-maintenance.yml`            | `workflow_dispatch`                              | gh-aw maintenance (disable/enable/update/upgrade)                                                                                                                                                                                     |
 | `jules.yml`                        | `workflow_dispatch`                              | Manual Google Jules task dispatcher; user enters a task and Jules opens a PR                                                                                                                                                          |
 | `jules-pr-review.yml`              | PR opened/synchronized/reopened/ready-for-review | Automated Jules PR review with line-level comments, high-severity check failure, no auto-approval                                                                                                                                     |
 | `jules-daily-qa.yml`               | `workflow_dispatch` only (UI disabled)           | **Disabled by design.** Jules only replies on Jules-initiated PRs; Actions-created Daily QA issues get no bot engagement. Daily Jules QA runs via Jules product scheduled tasks instead. Cron removed so re-enable cannot spam repos. |
@@ -57,8 +57,28 @@ Prefer this table over hunting through the directory.
   bind through `env:` first (see `docs/AI_AGENT_SECURITY_REMEDIATION_GUIDE.md`).
 - `security-scan.yml` and `dependency-review.yml` are the supply-chain/secrets
   gates; do not remove without an explicit replacement.
+- Pin remote actions to full commit SHAs (keep the release tag in a comment).
+  Direct tool downloads must have a checked-in publisher SHA-256 and fail before
+  extraction or execution if it doesn't match. The ShellCheck and Trunk
+  installers avoid Actions caches, which unpack before the installer can verify
+  the release archive.
+  Update the version and hashes together for every supported runner platform.
+  Verify the published archives and their member names on version updates.
+  The Workflow Integrity and ShellCheck Security Scan jobs exercise the real
+  Trunk and ShellCheck installers on Linux.
+- Give uploads explicit retention. Daily and weekly automation reports use
+  14 days to cover the weekly review window; audit and security reports use 30.
 - Do not hand-edit generated gh-aw lockfiles if they reappear; edit sources and
   recompile with `gh aw compile`.
+- Use the maintained `gh-aw-maintenance.yml`. The differently named
+  `agentics-maintenance.yml` is compiler output and is not safe to activate:
+  it does not preserve the checked-in CLI checksum.
+- `.github/aw/archive/` is inactive, including its generated artifact settings.
+  Its Markdown sources pin GitHub MCP by OCI digest. To regenerate the
+  snapshots with gh-aw v0.55.0, use
+  `gh aw compile --dir .github/aw/archive --action-tag e211c855a20aa6cf9297b411466e1c382a8686db`.
+  Re-audit the generated workflows before moving anything back into
+  `.github/workflows/`.
 
 ## Local verification
 
@@ -68,6 +88,8 @@ ls .github/workflows/*.yml | wc -l   # expect 21
 
 # Actionlint if installed
 actionlint .github/workflows/*.yml
+python3 .github/scripts/validate_workflow_pins.py .github/workflows .github/actions .github/aw/archive
+python3 -m unittest tests.test_workflow_supply_chain
 
 # Repo smoke tests (unrelated to Actions runtime, but catches YAML consumers)
 make test-quick

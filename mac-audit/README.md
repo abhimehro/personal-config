@@ -21,7 +21,7 @@ mac-audit/
 ```
 
 CI lives in the repo root: `.github/workflows/mac-audit.yml` (ShellCheck on
-ubuntu + full audit on macos-14/15).
+ubuntu + full audit on macos-15/26).
 
 ## Quick Start
 
@@ -52,7 +52,7 @@ One consolidated workflow (`.github/workflows/mac-audit.yml`):
 | Job          | Trigger                                        | Runner              | Purpose            |
 | ------------ | ---------------------------------------------- | ------------------- | ------------------ |
 | `shellcheck` | Push/PR (`mac-audit/**`), weekly Mon, dispatch | ubuntu-latest       | Lint audit scripts |
-| `audit`      | Same (after ShellCheck)                        | macos-14 + macos-15 | Full audit modules |
+| `audit`      | Same (after ShellCheck)                        | macos-15 + macos-26 | Full audit modules |
 
 ### CI vs. Local checks
 

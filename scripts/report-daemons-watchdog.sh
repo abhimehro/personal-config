@@ -7,7 +7,7 @@
 # script is intentionally read-only. Its historical path is retained so existing
 # LaunchAgent installations continue to work safely.
 
-set -u
+set -euo pipefail
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
@@ -63,17 +63,25 @@ etime_to_seconds() {
 		secs=$b
 	fi
 	# Force base-10: ps may zero-pad fields (08, 09).
+	# An empty field is a syntax error, and that error exits the shell under errexit
+	# even when the caller wrote "$(fn || true)".
+	days="${days:-0}"
+	hours="${hours:-0}"
+	mins="${mins:-0}"
+	secs="${secs:-0}"
+	[[ $days =~ ^[0-9]+$ && $hours =~ ^[0-9]+$ && $mins =~ ^[0-9]+$ && $secs =~ ^[0-9]+$ ]] || return 1
 	echo $((10#$days * 86400 + 10#$hours * 3600 + 10#$mins * 60 + 10#$secs))
 }
 
 check_stuck() {
 	local name="$1"
 	local pid etime_raw cpu etime_sec role uid
-	for pid in $(pgrep -x -- "$name" 2>/dev/null); do
-		# etime = [[dd-]hh:]mm:ss on macOS; %cpu = instantaneous usage
-		read -r etime_raw cpu uid <<<"$(ps -p "$pid" -o etime=,%cpu=,uid= 2>/dev/null)"
+	for pid in $(pgrep -x -- "$name" 2>/dev/null || true); do
+		# etime = [[dd-]hh:]mm:ss on macOS; %cpu = instantaneous usage.
+		# A process that exits between pgrep and ps is not stuck.
+		read -r etime_raw cpu uid <<<"$(ps -p "$pid" -o etime=,%cpu=,uid= 2>/dev/null || true)"
 		[[ -n ${etime_raw:-} && -n ${cpu:-} ]] || continue
-		etime_sec="$(etime_to_seconds "$etime_raw")"
+		etime_sec="$(etime_to_seconds "$etime_raw" || true)"
 		[[ -n $etime_sec && $etime_sec -gt 0 ]] || continue
 
 		role="worker"
@@ -81,7 +89,7 @@ check_stuck() {
 			role="root-daemon"
 		fi
 		# Prefer args label when present (agent vs daemon).
-		case "$(ps -p "$pid" -o args= 2>/dev/null)" in
+		case "$(ps -p "$pid" -o args= 2>/dev/null || true)" in
 		*" daemon"*) role="root-daemon" ;;
 		*" agent"*) role="user-agent" ;;
 		esac

@@ -1,0 +1,11 @@
+{
+  "name": "personal-config-recap-tools",
+  "private": true,
+  "dependencies": {
+    "@agent-native/recap-cli": "0.5.120",
+    "@anthropic-ai/claude-code-linux-x64": "2.1.345",
+    "@openai/codex": "0.177.1-linux-x64",
+    "opencode-linux-x64": "1.18.3",
+    "playwright": "1.66.0"
+  }
+}

@@ -17,7 +17,7 @@
 #   bash appstoreagent-watchdog.sh --once      # same as above, explicit
 #   bash appstoreagent-watchdog.sh --status    # print current state, no action
 #
-set -uo pipefail
+set -euo pipefail
 
 PROCESS_NAME="appstoreagent"
 CPU_THRESHOLD=20     # percent; sustained above this triggers a pause
@@ -33,17 +33,25 @@ log() {
 }
 
 get_pid() {
-	pgrep -x -- "$PROCESS_NAME" 2>/dev/null | head -n1
+	# pgrep exits 1 when the process is absent, and head can SIGPIPE a hit.
+	# Both are the normal "not running" path.
+	local pid
+	pid="$(pgrep -x -- "$PROCESS_NAME" 2>/dev/null || true)"
+	printf '%s\n' "${pid%%$'\n'*}"
 }
 
 get_cpu_percent() {
 	local pid="$1"
-	ps -p "$pid" -o %cpu= 2>/dev/null | tr -d ' '
+	local cpu
+	cpu="$(ps -p "$pid" -o %cpu= 2>/dev/null | tr -d ' ' || true)"
+	printf '%s\n' "$cpu"
 }
 
 get_proc_state() {
 	local pid="$1"
-	ps -p "$pid" -o state= 2>/dev/null | tr -d ' '
+	local state
+	state="$(ps -p "$pid" -o state= 2>/dev/null | tr -d ' ' || true)"
+	printf '%s\n' "$state"
 }
 
 is_stopped_state() {
@@ -97,7 +105,8 @@ main() {
 		paused_since=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
 		elapsed=$(($(date +%s) - paused_since))
 		if [[ $elapsed -ge $COOLDOWN_SECONDS ]]; then
-			resume_process "$pid"
+			# A failed resume still ends this check with 0; the log line is the signal.
+			resume_process "$pid" || true
 		else
 			log "⏳ $PROCESS_NAME still cooling down (${elapsed}s / ${COOLDOWN_SECONDS}s)"
 		fi
