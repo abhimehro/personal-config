@@ -32,8 +32,9 @@ list_network_services() {
 
 # Return the Hardware Port device name for the first Wi-Fi interface (e.g. "en0")
 get_wifi_interface() {
+	# Drain the remaining ports so networksetup cannot fail with SIGPIPE under pipefail.
 	networksetup -listallhardwareports 2>/dev/null |
-		awk '/Wi-Fi/{found=1} found && /Device:/{print $2; exit}'
+		awk '/Wi-Fi/ {found=1} found && !printed && /Device:/ {print $2; printed=1}'
 }
 
 # Return the current Wi-Fi SSID, or empty string if not connected
