@@ -402,10 +402,10 @@ export CTRLD_GAMING_PROFILE=<Gaming-Profile-ID>
   (`~/Library/Mobile Documents/com~apple~CloudDocs/Media`) via rclone union of
   `gdrive:Media` + `onedrive:Media` (no local duplication).
 - **WebDAV server**: LaunchAgent `com.<your-home-folder>.media.webdav` runs
-  `/Users/<your-home-folder>/Library/Media/bin/start-media-server.sh` on port
+  `~/Library/Media/bin/start-media-server.sh` on port
   **8088** (read-only).
 - **Alldebrid helper**: LaunchAgent `com.<your-home-folder>.media.alldebrid`
-  mounts to `/Users/<your-home-folder>/mnt/alldebrid` and serves on **8080**.
+  mounts to `~/mnt/alldebrid` and serves on **8080**.
 - **Secrets**:
   - `~/.config/rclone/rclone.conf` (seed from
     `media-streaming/configs/rclone.conf.template`, fill via `op inject`).
@@ -665,7 +665,7 @@ escape hatch below.
 
 ```bash
 ./scripts/pin-redshift.sh           # pin redshift + refresh the block above
-./scripts/pin-redshift.sh --fetch   # also cache the bottle and record its path
+./scripts/pin-redshift.sh --fetch   # also cache the bottle and print its path
 brew list --pinned                  # confirm what is pinned
 brew unpin redshift                 # release the pin when migrating
 ```
@@ -687,14 +687,8 @@ brew install --build-from-source "$USER/local/redshift@1.12"
 
 A cached bottle is still worth keeping as a _convenience snapshot_ for a quick
 same-OS reinstall, but treat it as disposable, not as the guarantee. Its
-resolved location (populated by `--fetch`) lives outside this repo:
-
-<!-- REDSHIFT-CACHE-PATH:START -->
-
-- Cached bottle artifact (lives **outside** this repo — do not commit):
-  `/Users/speedybee/Library/Caches/Homebrew/downloads/623d419163f0150768b1328191f9fb4095d89066e4452abf965ff39f3abf095a--redshift--1.12_1.arm64_tahoe.bottle.1.tar.gz`
-
-<!-- REDSHIFT-CACHE-PATH:END -->
+resolved location varies by machine. Run `brew --cache redshift` to print it;
+do not paste that absolute path into the README.
 
 ## 🚧 Future Enhancements
 

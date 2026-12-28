@@ -30,6 +30,7 @@ import urllib.parse
 from lib.safe_http import UnsafeURLError, safe_urlopen
 
 BASE = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+USERS_ENDPOINT = "/Users"
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _USER_ALLOWED_HOSTS = [
@@ -242,7 +243,7 @@ def reset_wizard_flag() -> None:
 
 
 def ensure_admin(user: str, passwd: str) -> str:
-    code, users = http("GET", "/Users/Public")
+    code, users = http("GET", f"{USERS_ENDPOINT}/Public")
     if code == 200 and isinstance(users, list) and users:
         print(
             f"Public users already exist: {[u.get('Name') for u in users if isinstance(u, dict)]}"
@@ -288,7 +289,7 @@ def ensure_admin(user: str, passwd: str) -> str:
     print("AuthenticateByName")
     code, auth = http(
         "POST",
-        "/Users/AuthenticateByName",
+        f"{USERS_ENDPOINT}/AuthenticateByName",
         body={"Username": user, "Pw": passwd},
     )
     if code != 200 or not isinstance(auth, dict) or "AccessToken" not in auth:

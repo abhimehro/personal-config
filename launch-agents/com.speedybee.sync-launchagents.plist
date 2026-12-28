@@ -8,22 +8,22 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>-lc</string>
-        <string>exec /Users/speedybee/dev/personal-config/media-streaming/scripts/sync-launchagents.sh --prune >> /Users/speedybee/Library/Logs/sync-launchagents.log 2>&amp;1</string>
+        <string>@REPO_ROOT@/media-streaming/scripts/sync-launchagents.sh</string>
+        <string>--prune</string>
     </array>
 
     <key>RunAtLoad</key>
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/sync-launchagents.log</string>
+    <string>@HOME@/Library/Logs/sync-launchagents.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/sync-launchagents.log</string>
+    <string>@HOME@/Library/Logs/sync-launchagents.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/speedybee/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>@HOME@/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
 </dict>
 </plist>

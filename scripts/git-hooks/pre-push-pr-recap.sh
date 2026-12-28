@@ -32,8 +32,8 @@ elif [ -x "${HOME}/.local/bin/pr-recap" ]; then
 	RECAP_BIN="${HOME}/.local/bin/pr-recap"
 elif [ -x "${HOME}/.gemini/antigravity-cli/bin/pr-recap" ]; then
 	RECAP_BIN="${HOME}/.gemini/antigravity-cli/bin/pr-recap"
-elif [ -x "/Users/speedybee/dev/personal-config/scripts/pr-recap" ]; then
-	RECAP_BIN="/Users/speedybee/dev/personal-config/scripts/pr-recap"
+elif [ -x "${HOME}/dev/personal-config/scripts/pr-recap" ]; then
+	RECAP_BIN="${HOME}/dev/personal-config/scripts/pr-recap"
 fi
 
 if [ -z "${RECAP_BIN}" ] || [ ! -x "${RECAP_BIN}" ]; then

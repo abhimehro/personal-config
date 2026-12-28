@@ -136,7 +136,7 @@ pass-cli item view --vault-name "Personal" --item-title "LINEAR_API_KEY" --field
 ## 3. Configuration File (`.pr-recap.json`)
 
 The repository includes
-[`.pr-recap.json`](file:///Users/speedybee/dev/personal-config/.pr-recap.json)
+[`.pr-recap.json`](../.pr-recap.json)
 configuring team settings and secret references:
 
 ```json
@@ -188,7 +188,7 @@ pr-recap sync --issue ABHI-2516
 
 Injects `LINEAR_API_KEY` strictly for the lifetime of the `pr-recap` subprocess
 using
-[`.env.pr-recap.template`](file:///Users/speedybee/dev/personal-config/.env.pr-recap.template):
+[`.env.pr-recap.template`](../.env.pr-recap.template):
 
 ```bash
 # 1Password CLI injection

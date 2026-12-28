@@ -17,5 +17,5 @@ for s in agent-zsh agent-bash; do
 done
 echo
 echo "== login shell (should remain fish) =="
-dscl . -read /Users/speedybee UserShell 2>/dev/null || true
+dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null || true
 echo "ALL GREEN"

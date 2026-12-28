@@ -7,16 +7,16 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/media-streaming/scripts/jellyfin-daemon.sh</string>
+        <string>@REPO_ROOT@/media-streaming/scripts/jellyfin-daemon.sh</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/jellyfin.log</string>
+    <string>@HOME@/Library/Logs/jellyfin.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/jellyfin-error.log</string>
+    <string>@HOME@/Library/Logs/jellyfin-error.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

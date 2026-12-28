@@ -10,8 +10,8 @@
 	<array>
 		<string>/bin/bash</string>
 		<string>-l</string>
-		<string>-c</string>
-		<string>/Users/speedybee/Library/Maintenance/bin/run_all_maintenance.sh weekly</string>
+		<string>@HOME@/Library/Maintenance/bin/run_all_maintenance.sh</string>
+		<string>weekly</string>
 	</array>
 	<key>StartCalendarInterval</key>
 	<dict>
@@ -23,9 +23,9 @@
 		<integer>0</integer>
 	</dict>
 	<key>StandardOutPath</key>
-	<string>/Users/speedybee/Library/Logs/maintenance/maintenance_weekly.out</string>
+	<string>@HOME@/Library/Logs/maintenance/maintenance_weekly.out</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/speedybee/Library/Logs/maintenance/maintenance_weekly.err</string>
+	<string>@HOME@/Library/Logs/maintenance/maintenance_weekly.err</string>
 	<key>RunAtLoad</key>
 	<false/>
 	<key>EnvironmentVariables</key>

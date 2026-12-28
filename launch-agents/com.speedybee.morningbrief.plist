@@ -7,8 +7,8 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/speedybee/dev/personal-config/scripts/morning-brief/venv/bin/python</string>
-        <string>/Users/speedybee/dev/personal-config/scripts/morning-brief/morning-brief.py</string>
+        <string>@REPO_ROOT@/scripts/morning-brief/venv/bin/python</string>
+        <string>@REPO_ROOT@/scripts/morning-brief/morning-brief.py</string>
     </array>
 
     <key>StartCalendarInterval</key>
@@ -20,9 +20,9 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/morning-brief.out</string>
+    <string>@HOME@/Library/Logs/morning-brief.out</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/morning-brief.err</string>
+    <string>@HOME@/Library/Logs/morning-brief.err</string>
 </dict>
 </plist>
 

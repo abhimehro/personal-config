@@ -8,8 +8,7 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/bash</string>
-		<string>-c</string>
-		<string>exec /Users/speedybee/dev/personal-config/media-streaming/scripts/launch-permute.sh</string>
+		<string>@REPO_ROOT@/media-streaming/scripts/launch-permute.sh</string>
 	</array>
 	
 	<key>RunAtLoad</key>
@@ -22,10 +21,10 @@
 	<string>Interactive</string>
 	
 	<key>StandardOutPath</key>
-	<string>/Users/speedybee/Library/Logs/permute-launch.log</string>
+	<string>@HOME@/Library/Logs/permute-launch.log</string>
 	
 	<key>StandardErrorPath</key>
-	<string>/Users/speedybee/Library/Logs/permute-launch-error.log</string>
+	<string>@HOME@/Library/Logs/permute-launch-error.log</string>
 	
 	<key>EnvironmentVariables</key>
 	<dict>

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Prefer caller/test HOME; default only when unset (Linux CI must not mkdir /Users).
-export HOME="${HOME:-/Users/speedybee}"
+# Never run user-scoped cleanup without a home directory.
+: "${HOME:?HOME must name a home directory for the current user}"
 
 # Self-contained quick cleanup script
 # Note: Using -o pipefail but NOT -e to allow graceful permission handling

@@ -8,7 +8,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/speedybee/dev/personal-config/maintenance/bin/archive/protondrive_backup.sh</string>
+    <string>@REPO_ROOT@/maintenance/bin/archive/protondrive_backup.sh</string>
     <string>--run</string>
     <string>--no-delete</string>
   </array>
@@ -22,9 +22,9 @@
   </dict>
 
   <key>StandardOutPath</key>
-  <string>/Users/speedybee/Library/Logs/protondrive-backup.log</string>
+  <string>@HOME@/Library/Logs/protondrive-backup.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/speedybee/Library/Logs/protondrive-backup.log</string>
+  <string>@HOME@/Library/Logs/protondrive-backup.log</string>
 
   <key>RunAtLoad</key>
   <false/>

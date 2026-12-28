@@ -9,7 +9,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/speedybee/bin/ctrld-network-watch.sh</string>
+    <string>@HOME@/bin/ctrld-network-watch.sh</string>
   </array>
 
   <key>RunAtLoad</key>
@@ -19,9 +19,9 @@
   <true/>
 
   <key>StandardOutPath</key>
-  <string>/Users/speedybee/Public/Scripts/ctrld-watch.log</string>
+  <string>@HOME@/Public/Scripts/ctrld-watch.log</string>
 
   <key>StandardErrorPath</key>
-  <string>/Users/speedybee/Public/Scripts/ctrld-watch-error.log</string>
+  <string>@HOME@/Public/Scripts/ctrld-watch-error.log</string>
 </dict>
 </plist>

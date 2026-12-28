@@ -7,7 +7,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/speedybee/dev/personal-config/scripts/report-daemons-watchdog.sh</string>
+        <string>@REPO_ROOT@/scripts/report-daemons-watchdog.sh</string>
     </array>
     <key>RunAtLoad</key>
     <false/>
@@ -18,13 +18,13 @@
     <key>ProcessType</key>
     <string>Background</string>
     <key>StandardOutPath</key>
-    <string>/Users/speedybee/Library/Logs/report-daemons-watchdog.log</string>
+    <string>@HOME@/Library/Logs/report-daemons-watchdog.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/speedybee/Library/Logs/report-daemons-watchdog-error.log</string>
+    <string>@HOME@/Library/Logs/report-daemons-watchdog-error.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/speedybee/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>@HOME@/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
 </dict>
 </plist>

@@ -14,7 +14,7 @@
 set -Eeuo pipefail
 
 # Repository root (absolute path)
-REPO_ROOT="${REPO_ROOT:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
+REPO_ROOT="${REPO_ROOT:-"$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}"
 
 DRY_RUN=0
 for arg in "$@"; do
@@ -51,6 +51,11 @@ log() { printf '%b\n' "${BLUE}[INFO]${NC} $*"; }
 success() { printf '%b\n' "${GREEN}[OK]${NC} $*"; }
 warn() { printf '%b\n' "${YELLOW}[WARN]${NC} $*"; }
 error() { printf '%b\n' "${RED}[ERROR]${NC} $*" >&2; }
+
+if [[ ${HOME:-} != /* || $HOME == *$'\n'* || $HOME == *$'\r'* ]]; then
+	error "HOME must be a single absolute path"
+	exit 1
+fi
 
 # Ensure we're in the repo root
 if [[ ! -d $REPO_ROOT ]]; then
@@ -314,27 +319,49 @@ fi
 #   whitelist_optimize - checks skipped during optimization runs
 # Without this sync, repo whitelist fixes (e.g. the 2026-11-22 ~/.sonar
 # protection) never reach the installed Mole that actually runs.
-mole_sync_one() {
+mole_sync_one() (
 	local name="$1"
 	local src="$REPO_ROOT/configs/.config/mole/$name"
-	local dst="$HOME/.config/mole/$name"
+	local dir="$HOME/.config/mole" staged
+	local dst="$dir/$name"
 	if [[ ! -f $src ]]; then
 		warn "No Mole $name found in repo (skipping)"
 		return 0
 	fi
-	if [[ $DRY_RUN -eq 0 ]]; then
-		mkdir -p "$(dirname "$dst")"
+	if [[ $dir -ef $REPO_ROOT/configs/.config/mole || -d $dst ]]; then
+		error "Refusing to overwrite the Mole source directory or a directory at $dst"
+		return 1
 	fi
-	if [[ -f $dst ]] && cmp -s "$src" "$dst"; then
+	if [[ $DRY_RUN -eq 1 ]]; then
+		staged="$(mktemp /tmp/mole-preview.XXXXXX)"
+	else
+		mkdir -p "$dir"
+		staged="$(mktemp "$dir/.$name.XXXXXX")"
+	fi
+	trap 'rm -f "$staged"' EXIT
+
+	# Homebrew Mole can reject relative exclusions before expanding the tilde.
+	# Concatenate literal paths so spaces, ampersands and glob patterns survive.
+	if [[ $name == whitelist ]]; then
+		awk '
+			BEGIN { home = ENVIRON["HOME"]; sub(/\/+$/, "", home) }
+			index($0, "~/") == 1 { $0 = home substr($0, 2) }
+			{ print }
+		' "$src" >"$staged"
+	else
+		cp "$src" "$staged"
+	fi
+	if [[ ! -L $dst && -f $dst ]] && cmp -s "$staged" "$dst"; then
 		success "Mole $name is up to date"
 		return 0
 	fi
-	if [[ -f $dst ]]; then
+	if [[ ! -L $dst && -f $dst ]]; then
 		local local_backup
 		local_backup="${dst}.backup.$(date +%Y%m%d_%H%M%S)"
 		if [[ $DRY_RUN -eq 1 ]]; then
 			log "[DRY RUN] Would back up existing Mole $name to $local_backup"
 		else
+			local_backup="$(mktemp "$local_backup.XXXXXX")"
 			log "Backing up existing Mole $name to $local_backup"
 			cp "$dst" "$local_backup"
 		fi
@@ -344,9 +371,10 @@ mole_sync_one() {
 		success "[DRY RUN] Planned Mole $name deploy"
 		return 0
 	fi
-	cp "$src" "$dst"
+	# Rename in place instead of writing through a legacy link into the checkout.
+	mv -f "$staged" "$dst"
 	success "Deployed Mole $name from repo"
-}
+)
 
 log "Setting up Mole user config..."
 mole_sync_one whitelist

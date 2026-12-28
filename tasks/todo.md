@@ -1,4 +1,55 @@
-# #842 — GitHub Actions supply-chain hardening
+# Tasks
+
+## #844 — Portable home paths and LaunchAgents
+
+T2+S — Keep machine-specific paths out of Git without changing launchd labels,
+schedules, cleanup protections, or shell/credential-hook behavior.
+
+- [x] Inventory tracked home paths and trace all LaunchAgent install entrypoints.
+- [x] Replace hardcoded paths with consumer-appropriate home or checkout paths.
+- [x] Render and validate portable plists before installation; never copy live plists back into Git.
+- [x] Scan tracked and staged content, with no blanket fixture/archive exclusions.
+- [x] Verify custom checkout/home paths, launchd arguments, installer idempotence, and rejection of staged regressions.
+- [x] Keep the login job alive during prune and preserve Gaming Mode across plist updates.
+- [x] Verify the CI scan with the historical comment match excluded by exact line and file only.
+- [x] Fix static-analysis findings; retest a failed bootstrap retry and full-home path values.
+- [x] Verify the renderer rejects paths and symlinks outside its own checkout.
+
+### PR #2894 review follow-up
+
+- [x] Verify and classify all 13 review threads against the current head.
+- [x] Correct the scanner and renderer; add regression coverage.
+- [x] Update the install and exclusion examples and verify the Antigravity hook.
+- [x] Verify current and squash-equivalent Gitleaks results without the old fingerprint.
+- [x] Run focused tests and lint; prepare issue-by-issue reply evidence.
+- [x] Merge the latest main without rewriting the published branch.
+- [x] Test explicit migration of a legacy suspension separately from bootstrap retry.
+- [x] Base toggle on live job state and cover a stale marker after login.
+- [x] Verify LaunchAgent tests, path checks, and shell lint after the merge.
+- [x] Separate validated template loading from serialization for CodeScene;
+      check malformed roots and mismatched labels before emitting a plist.
+- [x] Block Gaming Mode restore before any job starts if an installed plist is
+      still a symlink. Verify both restore commands and the migration path.
+- [x] Reconcile the maintenance changes from main with portable templates and
+      check the actual Mole exclusions without performing cleanup.
+- [x] Check tracked symlink targets, literal path substitution, independent job
+      installs and the remaining path examples from review.
+- [x] Verify focused regressions, path guard, lint and the merged diff.
+- [x] Split the path guard, Mole and LaunchAgent tests by responsibility;
+      verify that discovery retains the same tests and assertions.
+- [x] Render home-relative Mole rules during deployment and verify the installed
+      file independently of the bundled loader, without running cleanup.
+- [x] Preserve launchd disable overrides and the login inventory; verify relative
+      invocations and update the recovery and restart instructions.
+- [x] Preflight required maintenance templates, keep Node roots intact and
+      extend both personal-path scans for shell syntax and case variants.
+- [x] Run focused tests, scan staged and tracked paths, and verify lint.
+- [x] Confirm the test result for the current PR head and reproduce the Codacy
+      warning on Mole's literal home marker.
+- [x] Preserve the exclusion parser's behavior with an escaped tilde, verify
+      all tracked rules in isolation, and rerun the CI test command and lint.
+
+## #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.
 - [x] Verify release downloads before extraction and remove installer cache restores.
@@ -8,7 +59,7 @@
 - [x] Cover workflow-script changes and fail early on non-executable recap pins.
 - [x] Run focused workflow tests, the pin validator, and the shell correctness gate.
 
-# Issue #848 — AdGuard list validation and attribution
+## Issue #848 — AdGuard list validation and attribution
 
 T3+S — Treat local Control D JSON exports as untrusted data; validate the fields
 used to generate rules without changing the output formats or vendored snapshots.
@@ -91,7 +142,7 @@ checkout paths locally, and keep draft publishing opt-in and lens-scoped.
 - [x] Merge `main` without rewriting #2898 and verify AO's exact command forms
   through the hook in interactive, local-only, and opt-in sweep contexts.
 
-# GPA-7 — Destructive automation approval boundaries (2026-12-01)
+## GPA-7 — Destructive automation approval boundaries (2026-12-01)
 
 T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 
@@ -120,7 +171,7 @@ T1+S+H — Dry-run/preview + human gates + recovery docs; public PII scrub.
 - [x] Wire `editor_cleanup.sh` through `destructive_ops.sh`; docs accuracy
 - [ ] Push Copilot/Sinatra dry-run bundle; CI + Sinatra green; `/trunk merge` on new head
 
-# ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
+## ABHI-2208 — Python 3.9 daily-QA compatibility (2026-09-24)
 
 T2 — Keep the media directory-listing module importable by the Python used in
 Linux automation while preserving its rendered HTML.
@@ -131,7 +182,7 @@ Linux automation while preserving its rendered HTML.
 - [x] Run focused and repository verification gates
 - [x] Run GitNexus change analysis and prepare a linked PR
 
-# Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
+## Exclusive docs lineage 0hk (2026-09-18, this Stage 1 session)
 
 T5 — Stage 2/3 must not think heal-forward is still Trunk-queued, and must not
 disable Stage 1 to “hand off” to Stage 2.
@@ -144,7 +195,7 @@ disable Stage 1 to “hand off” to Stage 2.
 - [ ] Push `pr-lifecycle-docs-20260918`; do **not** `/trunk merge` #2222
 - [ ] HITL paste still unproved until `HITL_PASTE_DONE`
 
-# Heal-forward cascade (2026-09-18)
+## Heal-forward cascade (2026-09-18)
 
 T2 — Stage 2/3 heal leftover Stage 1 work instead of hard-stopping.
 

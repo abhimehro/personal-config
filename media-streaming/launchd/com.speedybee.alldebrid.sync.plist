@@ -7,15 +7,14 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/bash</string>
-		<string>-c</string>
-		<string>/Users/speedybee/dev/personal-config/media-streaming/scripts/sync-alldebrid.sh</string>
+		<string>@REPO_ROOT@/media-streaming/scripts/sync-alldebrid.sh</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>StandardErrorPath</key>
-	<string>/Users/speedybee/Library/Logs/alldebrid-sync.log</string>
+	<string>@HOME@/Library/Logs/alldebrid-sync.log</string>
 	<key>StandardOutPath</key>
-	<string>/Users/speedybee/Library/Logs/alldebrid-sync.log</string>
+	<string>@HOME@/Library/Logs/alldebrid-sync.log</string>
 	<key>StartInterval</key>
 	<integer>3600</integer>
 </dict>

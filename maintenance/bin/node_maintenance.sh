@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-export HOME="/Users/speedybee"
+: "${HOME:?HOME must name a home directory for the current user}"
 
 # Self-contained Node.js maintenance script
 set -euo pipefail
@@ -117,16 +117,15 @@ else
 fi
 
 # Check for large/old node_modules directories
-if [[ -n ${REPO_SEARCH_PATHS-} ]] && [[ ${NODE_MODULES_MAX_GB:-0} -gt 0 ]]; then
+if [[ -n ${REPO_SEARCH_PATHS[0]-} ]] && [[ ${NODE_MODULES_MAX_GB:-0} -gt 0 ]]; then
 	log_info "Scanning for large node_modules directories..."
 
-	IFS=' ' read -ra SEARCH_PATHS <<<"$REPO_SEARCH_PATHS"
 	CLEANED_DIRS=0
 	# SECURITY: Use mktemp to prevent insecure predictable temporary files (CWE-377)
 	CLEANED_DIRS_FILE="$(mktemp -t 'cleaned_dirs.XXXXXX')"
 	echo "0" >"$CLEANED_DIRS_FILE"
 
-	for search_path in "${SEARCH_PATHS[@]}"; do
+	for search_path in "${REPO_SEARCH_PATHS[@]}"; do
 		if [[ -d $search_path ]]; then
 			log_info "Scanning $search_path for node_modules..."
 

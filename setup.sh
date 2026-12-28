@@ -194,29 +194,10 @@ stage_media_scripts() {
 }
 
 install_media_launchd() {
-	local launch_src="$REPO_ROOT/media-streaming/launchd"
-	local launch_dst="$HOME/Library/LaunchAgents"
-	mkdir -p "$launch_dst"
-
-	if [[ ! -d $launch_src ]]; then
-		log_warn "No media launchd definitions found at $launch_src; skipping."
-		return
-	fi
-
 	log_info "Installing media LaunchAgents..."
-	for plist in "$launch_src"/*.plist; do
-		[[ -e $plist ]] || continue
-		local base
-		base="$(basename "$plist")"
-		rm -f "$launch_dst/$base" 2>/dev/null || true
-		ln -s "$plist" "$launch_dst/$base"
-		launchctl bootout "gui/$(id -u)" "$launch_dst/$base" 2>/dev/null || true
-		if launchctl bootstrap "gui/$(id -u)" "$launch_dst/$base" 2>/dev/null; then
-			log_ok "Loaded $base"
-		else
-			log_warn "Failed to load $base (check ~/Library/Logs or Console.app)."
-		fi
-	done
+	if ! bash "$REPO_ROOT/media-streaming/scripts/sync-launchagents.sh" --media-only; then
+		log_warn "Some media LaunchAgents failed to install (see sync-launchagents output)."
+	fi
 }
 
 main() {

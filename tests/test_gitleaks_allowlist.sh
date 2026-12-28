@@ -26,6 +26,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 PASS=0
 FAIL=0
 SENTINEL='pplx_TEST_NOT_A_REAL_KEY_sentinel'
+TRUNK_SENTINEL='TEST_NOT_A_REAL_TRUNK_CREDENTIAL'
 
 pass() {
 	printf 'PASS: %s\n' "$1"
@@ -96,7 +97,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 REPO="$TEST_DIR/repo"
-mkdir -p "$REPO/docs" "$TEST_DIR/nohooks"
+mkdir -p "$REPO/docs" "$REPO/.trunk" "$TEST_DIR/nohooks"
 
 # Neutralise core.hooksPath: it is set globally on this workstation, and the
 # throwaway repo must not inherit LFS or case-collision hooks.
@@ -121,6 +122,10 @@ This document discusses secret material handling in the pipeline.
 password = '$SENTINEL'
 \`\`\`
 DOC
+
+printf '%s\n' \
+	'    # owns the credential scan, and two secret scanners on one hook means two' \
+	"password = '$TRUNK_SENTINEL'" >"$REPO/.trunk/trunk.yaml"
 
 gitq add -A >/dev/null
 gitq commit -q --no-verify -m 'gitleaks allowlist probe' >/dev/null
@@ -163,6 +168,18 @@ if grep -q '"material"' "$REPORT"; then
 	fail 'the prose word "material" is still reported as a secret'
 else
 	pass 'prose word "material" is suppressed'
+fi
+
+if grep -q '"scanners"' "$REPORT"; then
+	fail 'the exact historical Trunk comment is still reported'
+else
+	pass 'the exact historical Trunk comment is suppressed'
+fi
+
+if grep -q "$TRUNK_SENTINEL" "$REPORT"; then
+	pass 'the planted finding in the same Trunk file still fires'
+else
+	fail 'the Trunk file is no longer being scanned'
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
