@@ -110,7 +110,7 @@ lifecycle:
   schema: schemas/pr-lifecycle-ledger.schema.json
   validation_command: 'python3 scripts/validate_pr_lifecycle_artifacts.py "$RUNTIME_LEDGER_PATH"'
   cursor_dashboard_runtime: canonical-live-dashboard-reconciled-2026-08-19
-  policy_revision: "pr-lifecycle-v1.4"
+  policy_revision: "pr-lifecycle-v1.5"
   policy_inputs:
     identity_classification_revision: "2026-12-16-automation-prefixes"
     sensitive_path_taxonomy_revision: "2026-08-19"

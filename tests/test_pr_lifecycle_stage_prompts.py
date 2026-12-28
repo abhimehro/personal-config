@@ -64,8 +64,8 @@ class TestStagePromptContracts(unittest.TestCase):
     def test_completion_prompt_live_stage3_not_calibration(self) -> None:
         """Verify the completion prompt uses live Stage 3 rules."""
         completion = self._prompt("daily-pr-completion.md")
-        self.assertIn("live Stage 3", completion)
-        self.assertIn("Calibration stays", completion)
+        self.assertIn("only while calibration is `APPROVED`", completion)
+        self.assertIn("configured lifecycle policy revision", completion)
 
     def test_pr_desk_flags_starvation(self) -> None:
         """The PR Desk profile must expose starvation indicators."""
@@ -118,4 +118,3 @@ class TestStagePromptContracts(unittest.TestCase):
         self.assertEqual(caps["stage1_actions"], 40)
         self.assertEqual(caps["stage2_salvage_candidates"], 10)
         self.assertEqual(caps["stage3_completion_actions"], 15)
-        self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.4")

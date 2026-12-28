@@ -10,15 +10,14 @@ CONFIG_FILE="$REAL_HOME/.config/borders/bordersrc"
 THEMES=("pink" "cyber" "space")
 
 detect_current_theme() {
-	if grep -q "0xccFF007C" "$CONFIG_FILE" 2>/dev/null; then
-		printf 'pink'
-	elif grep -q "0xcc00FFFF" "$CONFIG_FILE" 2>/dev/null; then
-		printf 'cyber'
-	elif grep -q "0xcc4B0082" "$CONFIG_FILE" 2>/dev/null; then
-		printf 'space'
-	else
-		printf 'unknown'
-	fi
+	local active_color
+	active_color=$(awk '$1 ~ /^active_color=/ { value = $1 } END { print value }' "$CONFIG_FILE" 2>/dev/null || true)
+	case "$active_color" in
+	*0xccFF007C*) printf 'pink' ;;
+	*0xcc00FFFF*) printf 'cyber' ;;
+	*0xcc4B0082*) printf 'space' ;;
+	*) printf 'unknown' ;;
+	esac
 }
 
 CURRENT_THEME="$(detect_current_theme)"
@@ -70,8 +69,8 @@ case "$THEME" in
 esac
 
 # 1. Update the config file for persistence
-sed -i '' "s|active_color=.*|active_color=\"$ACTIVE\"|" "$CONFIG_FILE"
-sed -i '' "s|inactive_color=.*|inactive_color=\"$INACTIVE\"|" "$CONFIG_FILE"
+sed -i '' "s|^\([[:blank:]]*\)active_color=.*|\1active_color=\"$ACTIVE\"|" "$CONFIG_FILE"
+sed -i '' "s|^\([[:blank:]]*\)inactive_color=.*|\1inactive_color=\"$INACTIVE\"|" "$CONFIG_FILE"
 
 # 2. Apply the persisted config to the running daemon in place.
 # JankyBorders updates an existing instance when borders is invoked again,

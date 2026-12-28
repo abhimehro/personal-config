@@ -221,7 +221,7 @@ fifteen post-calibration actions. Use the paste-ready calibration or completion
 export in `docs/cursor-automations/exports/`; the live Cursor Dashboard is
 canonical for current trigger, connection, and enablement state. The
 Dashboard-referenced MCP set for this stage is named in the calibration and
-completion prompts (`gh` reads, Notion packets, scanners as hold evidence; `gh`
+completion prompts (`gh` reads, scanners as hold evidence; `gh`
 mutations only after ledger `APPROVED`). A wider connected workspace inventory
 is not an additional action authority. During calibration, the report-only
 prohibitions control even when a visible integration is connected. The

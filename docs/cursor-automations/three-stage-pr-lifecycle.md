@@ -133,19 +133,21 @@ stage routing. Health must flag Stage 2 starvation and unused Stage 1 slots.
 Agent-facing session docs share one `pr-lifecycle-docs-YYYYMMDD` PR per UTC day
 (see `docs/automated-pr-lifecycle.md`). Stage 1 creates that PR and later
 Trunk-merges older green lineage PRs as routine docs. Stage 2/3 push run records
-onto the same branch and never open overlapping `tasks/*` siblings. Notion stays
-packets and maintainer notes, not a second git log.
+onto the same branch and never open overlapping `tasks/*` siblings. The unblock
+executor surfaces human decisions on each repository's
+`PR lifecycle: needs human decision` issue.
 
 ## Calibration and rollback
 
 Seven successful daily Stage 3 calibration runs for `pr-lifecycle-v1.4`
 completed on 2026-08-26 (`evt-s3-20260820-calibration` through
 `evt-s3-20260826-calibration`). The maintainer approved bounded completion the
-same day (`approved_by: abhimehro` in the runtime ledger). **Disable** the
-calibration Dashboard automation (`d9d2c058-9c42-11f1-ba66-0e7d0216e441`) and
-**enable** the completion automation (`66a8e7a8-9c42-11f1-ba66-0e7d0216e441`,
-already Active as of 2026-08-31). Paste the updated Stage 1/2/3 prompts from
-this directory into those existing automations. Do not bump `policy_revision`.
+same day (`approved_by: abhimehro` in the runtime ledger). That approval does
+not carry over to `pr-lifecycle-v1.5`, which changes the identity policy. After
+the ledger reset, use the calibration Dashboard automation
+(`d9d2c058-9c42-11f1-ba66-0e7d0216e441`) and keep the completion automation
+(`66a8e7a8-9c42-11f1-ba66-0e7d0216e441`) disabled until the current policy is
+approved. Use the prompts from this directory in those existing automations.
 Disable the completion variant immediately and record `REVOKED` if a
 security-sensitive or ordinary human PR reaches a routine action, an item is
 acted on with stale anchors, a required-check source cannot be read, a state

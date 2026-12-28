@@ -6,8 +6,8 @@
 #   ./scripts/controld-status.sh
 #   fish:  ./scripts/controld-status.sh
 #
-# Verdict comes from live checks only: a running ctrld process, a port 53
-# listener owned by ctrld, and a dig reply from the listener. The status file
+# Verdict comes from live checks only: a running ctrld process, no visible
+# foreign port 53 owner, and a dig reply from the listener. The status file
 # and active_profile supply mode/profile/protocol labels only, never STATE.
 # Does not require sudo for the common WORKING case.
 
@@ -48,26 +48,23 @@ if pgrep -x -- ctrld >/dev/null 2>&1; then
 fi
 
 port53="none"
-port53_ctrld=0
+port53_foreign=0
 if command -v lsof >/dev/null 2>&1; then
 	# Unprivileged lsof cannot see root-owned sockets, so this can read "none"
 	# while ctrld is listening. The dig probe above is the deciding check.
 	# Match only sockets bound to the probed listener IP or wildcard *:53.
-	port53=$(lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk -v ip="$LISTENER" '
+	read -r port53_foreign port53 < <(lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk -v ip="$LISTENER" '
 		NR>1 {
 			name = $9
 			sub(/->.*/, "", name)
 			if (name == ip ":53" || name == "*:53" || name == "0.0.0.0:53" || name == "[::]:53") {
-				if ($1 == "ctrld") { ctrld_seen = 1 }
-				else if (other == "") { other = $1 }
+				if ($1 != "ctrld") foreign = 1
+				if (!seen[$1]++) owners = owners (owners == "" ? "" : ", ") $1
 			}
 		}
 		END {
-			if (ctrld_seen) print "ctrld"
-			else if (other != "") print other
+			print (foreign + 0), (owners == "" ? "none" : owners)
 		}' || true)
-	[[ -z $port53 ]] && port53="none"
-	[[ $port53 == ctrld ]] && port53_ctrld=1
 fi
 
 mode="unknown"
@@ -111,7 +108,7 @@ if [[ $proc_alive -eq 0 ]]; then
 	# No ctrld process. If something answers on port 53 (e.g. Colima/Lima or
 	# another root-owned resolver), DNS is not going through Control D.
 	state="STOPPED"
-elif [[ $dig_ok -eq 1 && $port53 != none && $port53_ctrld -eq 0 ]]; then
+elif [[ $port53_foreign -eq 1 ]]; then
 	# ctrld is running but another process visibly owns port 53; its reply
 	# does not prove Control D is filtering.
 	state="BROKEN"

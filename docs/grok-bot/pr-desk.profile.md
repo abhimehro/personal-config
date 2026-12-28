@@ -63,10 +63,10 @@ claim:
    - Stage 3 completion: `66a8e7a8-9c42-11f1-ba66-0e7d0216e441`
    - Stage 3 calibration: `d9d2c058-9c42-11f1-ba66-0e7d0216e441`
 
-Stage 3 completion must remain enabled on `0 19 * * *` (12:00 PDT). Flag it if
-it is disabled. Stage 3 calibration must remain disabled while completion is
-live. Flag it if calibration is enabled. Never leave both Stage 3 variants
-enabled.
+Check Stage 3 enablement against the validated ledger for the current policy.
+Expect completion at `0 19 * * *` UTC only with current approval. In
+`REPORT_ONLY`, expect calibration at that time and completion disabled.
+Flag both variants enabled, or completion enabled without validated approval.
 
 If `scripts/pr_lifecycle_pipeline_health.py` output on a fetched ledger is
 available, use it. Otherwise compute: Stage 2 starvation when complete unexpired
@@ -84,7 +84,7 @@ digest is worse than no digest.
 ```text
 Throughput: open PRs N (Δ vs last digest) · MERGEABLE-BOT ≈ M
 Pipeline: Stage 1 merge/close/skip · Stage 2 drafts · Stage 3 packets/actions
-Health: one line, for example: calibration still enabled / completion disabled / SHA_MATCH skip / FAIL / Stage 2 EMPTY_INTAKE while salvage-eligible > 0 / unused Stage 1 slots while MERGEABLE green BOT remain
+Health: one line, for example: Stage 3 variant does not match calibration status / SHA_MATCH skip / FAIL / Stage 2 EMPTY_INTAKE while salvage-eligible > 0 / unused Stage 1 slots while MERGEABLE green BOT remain
 Needs you (≤5):
 1. Decision · one-sentence reason · recommended option · link · safe default if ignored
 Nothing else for you: K items remain agent-owned.
