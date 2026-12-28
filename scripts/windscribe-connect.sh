@@ -77,6 +77,13 @@ spinner_wait() {
 	fi
 }
 
+# WINDSCRIBE DNS REQUIREMENT (manual, one-time):
+# windscribe-cli 2.25.8 on macOS has no DNS command and no DNS flag on
+# `connect`, so this script cannot set Windscribe's Connected DNS. In the
+# Windscribe app set Preferences -> Connected DNS = "Local DNS" with
+# Upstream 1 = 127.0.0.1. Otherwise Windscribe's own DNS overrides ctrld
+# while the tunnel is up and Step 3's 127.0.0.1 pin gets bypassed.
+
 # Pre-flight checks
 if [[ ! -x "$REPO_ROOT/scripts/network-mode-manager.sh" ]]; then
 	error "network-mode-manager.sh not found at $REPO_ROOT/scripts/"

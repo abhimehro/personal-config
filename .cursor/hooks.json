@@ -10,17 +10,29 @@
       {
         "command": ".cursor/hooks/run-snyk-sai.sh",
         "loop_limit": 3
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       }
     ],
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/dependency-health-reminder.sh",
         "matcher": "pip|npm|yarn|pnpm|uv |cargo|composer|poetry|gem |go get|bun "
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       }
     ],
     "beforeSubmitPrompt": [
       {
         "command": "/Users/speedybee/.config/deja/bin/deja-hook hook-prompt"
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{\"continue\":true}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{\"continue\":true}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       },
       {
         "command": "'/Users/speedybee/.cursor/hooks/sonar-secrets/build-scripts/prompt-secrets.sh'",
@@ -33,12 +45,20 @@
       {
         "command": "/Users/speedybee/.config/deja/bin/deja-hook hook-tool-after",
         "matcher": "^Shell$"
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       }
     ],
     "postToolUseFailure": [
       {
         "command": "/Users/speedybee/.config/deja/bin/deja-hook hook-tool-after",
         "matcher": "^Shell$"
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       }
     ],
     "preCompact": [
@@ -50,6 +70,10 @@
       {
         "command": "/Users/speedybee/.config/deja/bin/deja-hook hook-tool",
         "matcher": "^(Shell|Write|Task)$"
+      },
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       },
       {
         "command": "'/Users/speedybee/.cursor/hooks/sonar-secrets/build-scripts/pre-tool-use-secrets.sh'",
@@ -74,6 +98,18 @@
         "timeout": 60,
         "failClosed": false,
         "matcher": "Read|TabRead"
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{}'\"'\"' /bin/sh '\"'\"'/Users/speedybee/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'",
+        "timeout": 10
       }
     ]
   }

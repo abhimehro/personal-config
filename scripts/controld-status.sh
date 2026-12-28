@@ -6,8 +6,10 @@
 #   ./scripts/controld-status.sh
 #   fish:  ./scripts/controld-status.sh
 #
-# Reads /etc/controld/status when present (world-readable). Falls back to
-# dig + process inspection. Does not require sudo for the common WORKING case.
+# Verdict comes from live checks only: a running ctrld process, no visible
+# foreign port 53 owner, and a dig reply from the listener. The status file
+# and active_profile supply mode/profile/protocol labels only, never STATE.
+# Does not require sudo for the common WORKING case.
 
 set -euo pipefail
 
@@ -46,21 +48,36 @@ if pgrep -x -- ctrld >/dev/null 2>&1; then
 fi
 
 port53="none"
+port53_foreign=0
 if command -v lsof >/dev/null 2>&1; then
-	port53=$(lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk 'NR>1 {print $1; exit}' || echo "none")
-	[[ -z $port53 ]] && port53="none"
+	# Unprivileged lsof cannot see root-owned sockets, so this can read "none"
+	# while ctrld is listening. The dig probe above is the deciding check.
+	# Match only sockets bound to the probed listener IP or wildcard *:53.
+	read -r port53_foreign port53 < <(lsof -nP -iUDP:53 -iTCP:53 2>/dev/null | awk -v ip="$LISTENER" '
+		NR>1 {
+			name = $9
+			sub(/->.*/, "", name)
+			if (name == ip ":53" || name == "*:53" || name == "0.0.0.0:53" || name == "[::]:53") {
+				if ($1 != "ctrld") foreign = 1
+				if (!seen[$1]++) owners = owners (owners == "" ? "" : ", ") $1
+			}
+		}
+		END {
+			print (foreign + 0), (owners == "" ? "none" : owners)
+		}' || true)
 fi
 
 mode="unknown"
 profile="unknown"
 protocol="unknown"
+# state is decided by live checks below. STATE from the status file is
+# deliberately not loaded, so a stale file can never report WORKING.
 state="UNKNOWN"
 fallback=""
 
 if [[ -r $STATUS_FILE ]]; then
 	# shellcheck disable=SC1090
 	source "$STATUS_FILE" 2>/dev/null || true
-	state="${STATE:-$state}"
 	mode="${MODE:-$mode}"
 	profile="${PROFILE:-$profile}"
 	protocol="${PROTOCOL:-$protocol}"
@@ -87,11 +104,17 @@ if [[ $mode == "unknown" ]]; then
 	fi
 fi
 
-if [[ $dig_ok -eq 1 && $proc_alive -eq 1 ]]; then
-	state="WORKING"
-elif [[ $dig_ok -eq 0 && $proc_alive -eq 1 ]]; then
+if [[ $proc_alive -eq 0 ]]; then
+	# No ctrld process. If something answers on port 53 (e.g. Colima/Lima or
+	# another root-owned resolver), DNS is not going through Control D.
+	state="STOPPED"
+elif [[ $port53_foreign -eq 1 ]]; then
+	# ctrld is running but another process visibly owns port 53; its reply
+	# does not prove Control D is filtering.
 	state="BROKEN"
-elif [[ $dig_ok -eq 0 && $proc_alive -eq 0 ]]; then
+elif [[ $dig_ok -eq 1 ]]; then
+	state="WORKING"
+else
 	state="BROKEN"
 fi
 
@@ -105,8 +128,10 @@ esac
 echo "=== Control D status ==="
 if [[ $state == "WORKING" ]]; then
 	echo "Verdict:  WORKING"
+elif [[ $state == "STOPPED" ]]; then
+	echo "Verdict:  STOPPED (ctrld not running; DNS is not going through Control D)"
 else
-	echo "Verdict:  BROKEN (or not running)"
+	echo "Verdict:  BROKEN (running but not answering, or port 53 is owned by another process)"
 fi
 echo "Mode:     $mode_plain"
 echo "Profile:  $profile  protocol=$protocol"
@@ -119,7 +144,9 @@ if [[ -n $proc_cmd ]]; then
 else
 	echo "Process:  (not running)"
 fi
-if [[ -r $STATUS_FILE ]]; then
+if [[ -r $STATUS_FILE ]] && grep -q '^STATE=WORKING' "$STATUS_FILE" && [[ $state != "WORKING" ]]; then
+	echo "Status file: $STATUS_FILE is stale (says WORKING, live checks disagree)"
+elif [[ -r $STATUS_FILE ]]; then
 	echo "Status file: $STATUS_FILE (readable)"
 elif [[ -e $STATUS_FILE ]]; then
 	echo "Status file: $STATUS_FILE (exists but not readable — run repair once as root)"

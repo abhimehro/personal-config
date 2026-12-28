@@ -3,8 +3,7 @@
 # Unit tests for maintenance/bin/google_drive_backup.sh
 # Mocks date; verifies dry-run behavior, fail-secure exclusion
 # fallback, Monday skip, and argument handling.
-# NOTE: google_drive_backup.sh calls /usr/bin/rsync directly (absolute path),
-# so rsync cannot be intercepted via PATH mocking; tests use --dry-run instead.
+# Exercise a temporary copy with isolated config and fake xattr/rsync binaries.
 
 set -euo pipefail
 
@@ -63,7 +62,28 @@ chmod +x "$MOCK_BIN/date_monday"
 
 # ---- shared mock home ----
 MOCK_HOME="$TEST_DIR/home"
-mkdir -p "$MOCK_HOME"
+MOCK_HOME="$(cd "$TEST_DIR" && pwd -P)/home"
+export HOME="$MOCK_HOME"
+unset GDRIVE_ROOT GOOGLE_DRIVE_BACKUP_DEST MAINTENANCE_HOME FORCE_RUN
+cloud="$HOME/Library/CloudStorage"
+account="$cloud/GoogleDrive-test"
+target="$account/My Drive/HomeBackup"
+mkdir -p "$target" "$HOME/Documents" "$HOME/.config" "$TEST_DIR/bin" "$TEST_DIR/conf"
+export CALLS="$TEST_DIR/calls"
+cat >"$MOCK_BIN/xattr" <<'MOCK'
+#!/bin/bash
+[[ $1 != "${NO_MARKER:-}" ]] || exit 1
+echo 'com.google.drivefs.item-id#S'
+MOCK
+cat >"$MOCK_BIN/rsync" <<'MOCK'
+#!/bin/bash
+echo "$*" >>"$CALLS"
+exit "${MOCK_RC:-0}"
+MOCK
+chmod +x "$MOCK_BIN/xattr" "$MOCK_BIN/rsync"
+sed -e "s|/usr/bin/xattr|$MOCK_BIN/xattr|g" -e "s|/usr/bin/rsync|$MOCK_BIN/rsync|g" "$SCRIPT" >"$TEST_DIR/bin/backup.sh"
+SCRIPT="$TEST_DIR/bin/backup.sh"
+if grep -Eq '/usr/bin/(rsync|xattr)' "$SCRIPT"; then exit 1; fi
 
 # ---- Test 1: --help exits 0 ----
 check_exit "--help exits 0" 0 \
@@ -156,6 +176,33 @@ else
 	cat "$TEST_DIR/t7.log"
 	FAIL=$((FAIL + 1))
 fi
+
+# Production flags against a sandbox only; invalid paths must not reach rsync.
+export FORCE_RUN=1
+: >"$CALLS"
+check_exit "no destination marker" 1 env NO_MARKER="$target" /bin/bash "$SCRIPT" --run --no-delete
+check_exit "no parent marker" 1 env NO_MARKER="$account/My Drive" /bin/bash "$SCRIPT" --run --no-delete
+check_exit "missing destination" 1 /bin/bash "$SCRIPT" --run --no-delete --dest "$target/missing"
+[[ ! -e $target/missing ]]
+check_exit "outside provider" 1 env GOOGLE_DRIVE_BACKUP_DEST="$HOME/Documents" /bin/bash "$SCRIPT" --run --no-delete
+check_exit "traversal" 1 /bin/bash "$SCRIPT" --dest "$target/../HomeBackup"
+ln -s "$target" "$account/My Drive/alias"
+check_exit "symlink" 1 /bin/bash "$SCRIPT" --dest "$account/My Drive/alias"
+check_exit "missing account" 1 env GDRIVE_ROOT="$cloud/GoogleDrive-absent" /bin/bash "$SCRIPT"
+mkdir -p "$cloud/GoogleDrive-second"
+check_exit "ambiguous discovery" 1 /bin/bash "$SCRIPT"
+[[ ! -s $CALLS ]]
+# shellcheck disable=SC2016 # $HOME expands when google_drive_backup.sh sources config.env
+echo 'GDRIVE_ROOT="$HOME/Library/CloudStorage/GoogleDrive-test"' >"$TEST_DIR/conf/config.env"
+check_exit "configured account wins" 0 /bin/bash "$SCRIPT" --run --light --no-delete
+[[ $(wc -l <"$CALLS") -eq 2 ]]
+grep -Fq "$target/" "$CALLS"
+if grep -Eq -- '--delete| -E ' "$CALLS"; then exit 1; fi
+check_exit "environment overrides config" 1 env GDRIVE_ROOT="$cloud/GoogleDrive-absent" /bin/bash "$SCRIPT"
+mkdir -p "$cloud/GoogleDrive-second/My Drive/OtherBackup"
+check_exit "explicit Drive destination validates against its own account" 0 /bin/bash "$SCRIPT" --dest "$cloud/GoogleDrive-second/My Drive/OtherBackup" --dry-run --no-delete
+check_exit "explicit local destination" 0 /bin/bash "$SCRIPT" --dest "$HOME/Documents" --dry-run --no-delete
+check_exit "partial transfer fails" 1 env MOCK_RC=23 /bin/bash "$SCRIPT" --run --full --no-delete
 
 # ---- Summary ----
 echo ""

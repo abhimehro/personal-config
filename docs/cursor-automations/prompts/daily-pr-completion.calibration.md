@@ -27,15 +27,14 @@ The ledger, run records, and lessons are the continuity plane. Memory is enabled
 as a namespaced cache and must never override the ledger, anchors, stage
 authority, or a recorded failed approach. The live Dashboard is canonical for
 its connected MCP inventory. The Dashboard-referenced MCP set for this stage
-names `gh` (read-only), Notion for one-question packets, Linear only if packets
-are filed there, and codescene/Snyk/Sonatype-mcp as hold evidence rather than
+names `gh` (read-only) and codescene/Snyk/Sonatype-mcp as hold evidence rather than
 merge gates. GitKraken is optional and only if actually up. GitBook, GitHits,
 and Confidence-docs are out of scope unless a PR actually touches that product.
 Never use Agentmail, Gmail, Calendar, Drive, Publora, Particle, LaunchDarkly,
 Cloudflare*, Render, Prisma, Browser, Playwright, or Tldraw. Connected-tool
 visibility is not additional authority and cannot override this stage's limits.
-Named skills: `get-pr-comments` (read) and Notion/`research-documentation` for
-packets. Do not use mutation skills (`fix-ci`, merge, `open_git_pr` onto product
+Named skill: `get-pr-comments` (read). Do not use mutation skills
+(`fix-ci`, merge, `open_git_pr` onto product
 PRs). Append a Stage 3 run record, update only Stage-3-owned entries through
 revision-checked events, and leave every nonterminal item with one next owner,
 safe default, bounded next action, evidence URLs, and expiry. A changed anchor
@@ -47,8 +46,8 @@ reconciliations and five decision packets. Never approve, merge, submit to a
 queue, close, comment, request reviewers, mark ready, force-push, create a
 recovery branch, rewrite a branch, delete a branch, alter rulesets, alter
 workflow permissions, or execute PR-head code. If the runtime ledger
-`calibration.status` is already `APPROVED` for `pr-lifecycle-v1.4`, do not keep
-parking work: bounce executable items to Stage 1 and stop incrementing
+`calibration.status` is already `APPROVED` for the configured lifecycle policy
+revision, bounce executable items to Stage 1 and stop incrementing
 calibration. The live Dashboard must then run the **completion** variant, not
 this one.
 
@@ -98,11 +97,12 @@ session reports. Push the Stage 3 run record onto that lineage (create it only
 if both prior stages missed); do not open a third overlapping docs PR. Write
 only `tasks/completion-session-reports.md`, optional
 `tasks/pr-completion-YYYY-MM-DD*.md`, and EOF lessons. Do not edit `AGENTS.md`
-or `tasks/todo.md`. Notion stays packets for the human; git run records stay for
-agents. Do not enable bounded completion until the ledger’s calibration record
+or `tasks/todo.md`. Record unresolved human decisions in the ledger for the
+unblock executor to surface on the affected repository's
+`PR lifecycle: needs human decision` GitHub issue. Do not enable bounded
+completion until the ledger’s calibration record
 is `APPROVED` with a dated human approver, policy revision, scope, evidence, and
 rollback conditions.
 
-2026-09-03 status banner. This calibration variant must remain
-Dashboard-disabled while Stage 3 completion is live. Do not paste-enable. Kept
-only for rollback reference.
+Use this variant while the current lifecycle policy is in `REPORT_ONLY`.
+Keep it Dashboard-disabled while approved Stage 3 completion is live.

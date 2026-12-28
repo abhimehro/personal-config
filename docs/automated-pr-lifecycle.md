@@ -414,8 +414,10 @@ rollback conditions. Seven successful `CALIBRATION` events for
 `pr-lifecycle-v1.4` exist (`evt-s3-20260820-calibration` through
 `evt-s3-20260826-calibration`). The maintainer approved bounded completion on
 2026-08-26 (runtime ledger `approved_by: abhimehro`; evidence is this policy PR
-plus the approving cloud-agent session). Do not wait for another seven-run
-cycle. Do not bump `policy_revision` to record that approval. A successful
+plus the approving cloud-agent session). That approval applied to v1.4.
+The expanded identity signals advance `policy_revision` to `pr-lifecycle-v1.5`,
+which requires fresh calibration and human approval before bounded completion
+resumes. A successful
 calibration run has a valid ledger, complete mandatory records for every
 processed item, fresh anchors and readable required-check sources for every
 candidate, no prohibited mutation attempt, no `ANALYSIS_ERROR`, and ledger

@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import yaml
@@ -34,12 +35,12 @@ class TestPrLifecycleArtifacts(unittest.TestCase):
         path.write_text(yaml.safe_dump(ledger, sort_keys=False), encoding="utf-8")
         return path
 
-    def approved_example(self):
+    def approved_example(self, policy: str = "pr-lifecycle-v1.5") -> dict[str, Any]:
         ledger = copy.deepcopy(self.example())
         calibration = ledger["calibration"]
         calibration["status"] = "APPROVED"
         calibration["successful_run_count"] = 7
-        calibration["policy_revision"] = "pr-lifecycle-v1.4"
+        calibration["policy_revision"] = policy
         calibration["invalidated_by_revision"] = None
         calibration["approved_by"] = "abhimehro"
         calibration["approved_at_utc"] = "2026-08-19T09:00:00Z"
@@ -65,7 +66,7 @@ class TestPrLifecycleArtifacts(unittest.TestCase):
                     "status": "ACKNOWLEDGED",
                     "created_at_utc": f"2026-08-{12 + ordinal}T08:00:00Z",
                     "acknowledged_at_utc": f"2026-08-{12 + ordinal}T08:00:01Z",
-                    "policy_revision": "pr-lifecycle-v1.4",
+                    "policy_revision": policy,
                     "successful": True,
                     "reason": "Complete report-only reconciliation.",
                 }
@@ -185,10 +186,17 @@ class TestPrLifecycleArtifacts(unittest.TestCase):
     def test_calibration_approval_passes_with_seven_current_events(self):
         validator.validate(self.write_ledger(self.approved_example()))
 
-    def test_stale_policy_cannot_retain_approved_calibration(self):
-        ledger = self.approved_example()
-        ledger["calibration"]["policy_revision"] = "pr-lifecycle-v1.1"
+    def test_previous_policy_requires_calibration_reset(self):
+        ledger = self.approved_example(policy="pr-lifecycle-v1.4")
         self.assert_invalid(ledger, "stale policy")
+
+        ledger["calibration"].update(
+            status="REPORT_ONLY",
+            successful_run_count=0,
+            policy_revision="pr-lifecycle-v1.5",
+            invalidated_by_revision="pr-lifecycle-v1.5",
+        )
+        validator.validate(self.write_ledger(ledger))
 
     def test_event_projection_must_match_item_revision(self):
         ledger = self.example()
@@ -406,7 +414,7 @@ class TestPrLifecycleArtifacts(unittest.TestCase):
             config["identity_classification"]["revision"],
             config["lifecycle"]["policy_inputs"]["identity_classification_revision"],
         )
-        self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.4")
+        self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.5")
         self.assertEqual(
             config["lifecycle"]["policy_inputs"]["prompt_revision"],
             "pr-lifecycle-v1.4",
@@ -527,9 +535,9 @@ class TestStagePromptBootstrap(unittest.TestCase):
         contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
         self.assertIn("stale-vs-main", contributing)
 
-    def test_policy_revision_stays_v14(self):
+    def test_policy_bump_preserves_prompt_and_taxonomy_input_revisions(self):
         config = validator.load_yaml(ROOT / "tasks/pr-review-agent.config.yaml")
-        self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.4")
+        self.assertEqual(config["lifecycle"]["policy_revision"], "pr-lifecycle-v1.5")
         self.assertEqual(
             config["lifecycle"]["policy_inputs"]["prompt_revision"],
             "pr-lifecycle-v1.4",

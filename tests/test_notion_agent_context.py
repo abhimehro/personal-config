@@ -28,6 +28,7 @@ class TestNotionAgentContext(unittest.TestCase):
         self.assertEqual(len(headings), 1, f"{path}: expected one context section")
         remainder = text[headings[0].end() :]
         section = re.split(r"^#{1,2} ", remainder, maxsplit=1, flags=re.MULTILINE)[0]
+        section = section.rstrip().removesuffix("<!-- verity-memory:start -->")
         return " ".join(section.split())
 
     def test_mirror_entry_points_publish_the_same_guidance(self) -> None:

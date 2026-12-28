@@ -9,6 +9,11 @@ Include ~/.ssh/config.local
 # Uses 1Password SSH agent for key management
 # SECURITY: Pinning IdentityFile prevents agent key-spray and reduces
 # Touch ID re-prompting in IDE background terminals (Lesson 0i).
+#
+# IdentityFile names the PUBLIC key on purpose: 1Password matches it to the
+# vault key and signs with the agent, so no private key ever touches disk.
+# OpenSSH still tries to load that file as a private key and prints
+# "Permissions 0644 ... are too open" for it when agent authentication fails.
 Host github.com
     HostName github.com
     User git
