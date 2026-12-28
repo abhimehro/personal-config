@@ -534,3 +534,16 @@ role. Ensure block-level elements like p are not wrapped in inline span elements
 to avoid generating invalid HTML. **Action:** Always verify the HTML tag context
 and apply role="status" to a semantically appropriate inner element for empty
 states instead of blindly adding it to the outermost container.
+
+## 2026-10-16 - Responsive and Accessible HTML Tables
+
+**Learning:** When generating data-heavy HTML tables in reports, narrow
+viewports can cause data clipping. Furthermore, simply adding `overflow-x: auto`
+to a wrapping element isn't enough for keyboard accessibility, as keyboard users
+won't be able to scroll the table if it's not focusable. **Action:** Always wrap
+`<table>` elements in a scrollable container
+(`<div class="table-container" tabindex="0" aria-label="Data table">`) with CSS
+`overflow-x: auto` to prevent data clipping and ensure horizontal scrolling is
+keyboard accessible. Use a generic `aria-label` for the wrapper rather than
+duplicating the table's specific label/heading to avoid redundant screen reader
+announcements.
