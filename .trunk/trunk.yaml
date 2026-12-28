@@ -41,11 +41,12 @@ lint:
   enabled:
     - grype@0.122.1
     # pinact v5 rejects single-dash -format; trunk plugins v1.11.0 still pass
-    # -format via pinact_run.py. Stay on 4.1.1 until plugins emit --format.
-    # Verified 2026-11-03: pinact 5.0.2 errors "unknown flag: -format".
+    # -format via pinact_run.py. Stay on 4.1.1 until plugins ref is bumped to
+    # v1.12.0 (which emits --format). Verified 2026-11-03: pinact 5.0.2 errors
+    # "unknown flag: -format" under plugins v1.11.0.
     # PINACT-PIN: trunk upgrade ignores this comment and bumps past 4.1.1.
-    # Always revert to pinact@4.1.1 after upgrading; use
-    # maintenance/bin/trunk_upgrade_guarded.sh which enforces this pin.
+    # maintenance/bin/trunk_upgrade_guarded.sh is preview-only (--dry-run) and
+    # does NOT auto-upgrade or revert pins; apply pins manually when upgrading.
     - pinact@4.1.1
     - actionlint@1.7.12
     - bandit@1.9.4
