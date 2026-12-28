@@ -21,6 +21,9 @@ on:
       - "tasks/pr-review-agent.config.yaml"
       - "tasks/pr-lifecycle-ledger.example.yaml"
       - ".github/workflows/code-quality.yml"
+      - "requirements.txt"
+      - "requirements-ci.txt"
+      - "requirements-ci-*.txt"
       # Run supply-chain contracts when any of their inputs change.
       - ".github/workflows/**"
       - ".github/actions/**"
@@ -167,7 +170,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python quality tools
-        run: pip install radon ruff bandit
+        run: >-
+          python -m pip install --only-binary=:all: --require-hashes
+          -c requirements-ci.txt -r requirements-ci-lint.txt -r requirements-ci-radon.txt
 
       - name: Check Python complexity (cyclomatic)
         run: |
@@ -227,7 +232,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install security scanners
-        run: pip install ruff bandit
+        run: >-
+          python -m pip install --only-binary=:all: --require-hashes
+          -c requirements-ci.txt -r requirements-ci-lint.txt
 
       - name: Ruff shell/subprocess rules (S602, S605)
         run: ruff check . --select S602,S605
@@ -259,8 +266,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify the CI wheel locks match the shared requirements
+        run: python -m unittest tests.test_dependency_pins
+
+      - name: Verify scheduled automation wheels before the next run
+        run: >-
+          python -m pip download --only-binary=:all: --require-hashes
+          --python-version 3.13 --dest "${{ runner.temp }}/automation-wheels"
+          -c requirements.txt -r requirements-ci-yaml.txt -r requirements-ci-schema.txt
+          -r requirements-ci-http.txt
+
       - name: Install dependencies for tests
-        run: if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install "pyyaml==6.0.3"; fi
+        run: >-
+          python -m pip install --only-binary=:all: --require-hashes
+          -r requirements-ci-tests.txt -r requirements.txt
 
       - name: Validate PR lifecycle source artifacts
         run: |
