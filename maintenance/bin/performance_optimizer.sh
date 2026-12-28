@@ -624,7 +624,7 @@ generate_performance_report() {
     
     <section class="section" aria-labelledby="perf-metrics-heading" role="region">
         <h2 id="perf-metrics-heading"><span aria-hidden="true">📊</span> Current Performance Metrics</h2>
-        <div class="table-container" tabindex="0" role="region" aria-label="Data table">
+        <div class="table-container" tabindex="0" aria-label="Data table">
             <table aria-label="Performance Metrics">
                 <tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Status</th></tr>
 EOF

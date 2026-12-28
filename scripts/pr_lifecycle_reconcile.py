@@ -29,7 +29,7 @@ import pr_lifecycle_ledger as ledger_mod
 import pr_lifecycle_ledger_cas as cas
 import pr_lifecycle_reconcile_guards as guards
 from pr_identity import classify_pr_identity, identity_policy_from_config
-from pr_lifecycle_config import validate_config
+from pr_lifecycle_config import normalize_exclusions, validate_config
 from pr_lifecycle_github_http import OPERATOR_CONFLICT, CasError
 from pr_lifecycle_open_inventory import list_open_prs
 from pr_lifecycle_persist import dump_ledger, strip_in_memory_item_fields
@@ -43,6 +43,15 @@ STALE_COMMENT = (
     "packet_expiry_close_days with no REVIEW_SECURITY hold "
     "(policy 2026-09-21). Re-open or comment if this should stay open."
 )
+
+
+@dataclass(frozen=True)
+class StalePolicy:
+    """Inputs shared across stale-item classification."""
+
+    expiry_days: int
+    now: datetime
+    exclusions: frozenset[tuple[str | None, int]] = frozenset()
 
 
 def _utc_now() -> datetime:
@@ -86,7 +95,7 @@ def _gh_pr_view(repo: str, pr: int) -> dict[str, Any] | None:
         "--repo",
         repo,
         "--json",
-        "state,mergedAt,closedAt,headRefOid,url,mergedBy,labels",
+        "state,mergedAt,closedAt,headRefOid,headRefName,title,url,mergedBy,labels",
     ]
     try:
         completed = subprocess.run(
@@ -157,6 +166,25 @@ def _gh_pr_files(repo: str, pr_num: int) -> list[str] | None:
     if not paths or len(paths) >= 3000:
         return None
     return paths
+
+
+def _gh_pr_diff(repo: str, pr_num: int) -> str | None:
+    """Fetch the PR's unified diff via gh CLI.
+
+    Return None on process launch errors, a 60-second timeout, a nonzero exit
+    status, or empty output (an open PR always changes at least one file, so
+    empty output is untrusted evidence); otherwise return stdout.
+    """
+    cmd = ["gh", "pr", "diff", str(pr_num), "--repo", repo]
+    try:
+        completed = subprocess.run(  # nosec B603
+            cmd, check=False, capture_output=True, text=True, timeout=60
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return None
+    return completed.stdout
 
 
 def _item_age_days(item: dict[str, Any], now: datetime) -> float | None:
@@ -355,7 +383,10 @@ def _classify_sha_drift(
 
 
 def _classify_stale(
-    item: dict[str, Any], *, expiry_days: int, now: datetime, key: str
+    item: dict[str, Any],
+    *,
+    key: str,
+    policy: StalePolicy,
 ) -> dict[str, Any] | None:
     """Return a stale-close action for an expired eligible bot packet."""
     stale_candidate = (
@@ -365,19 +396,24 @@ def _classify_stale(
     )
     if not stale_candidate:
         return None
-    age = _item_age_days(item, now)
-    if age is None or age <= expiry_days:
+    if guards.stale_close_hold_reason(item, policy.exclusions) is not None:
         return None
+    age = _item_age_days(item, policy.now)
+    if age is None or age <= policy.expiry_days:
+        return None
+    age_label = str(round(age, 1))
     return {
         "action": "CLOSE_STALE",
         "key": key,
         "to_state": "TERMINAL",
         "disposition": "CLOSED_STALE",
         "reason": (
-            f"WAITING_HUMAN BOT non-REVIEW_SECURITY age={age:.1f}d > {expiry_days}d"
+            f"WAITING_HUMAN BOT non-REVIEW_SECURITY age={age_label}d "
+            f"> {policy.expiry_days}d"
         ),
         "repository": item.get("repository"),
         "pr": item.get("pr"),
+        "head_sha": item.get("head_sha"),
     }
 
 
@@ -432,12 +468,52 @@ def _path_backfill_action(
     }
 
 
+def _security_tag_reconcile_action(
+    item: dict[str, Any], live: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Plan reclassification for an open, nonterminal BOT PR lacking backing.
+
+    Return None for forced holds, head/base drift, missing changed paths,
+    security backing, or a failed or empty diff lookup. Prefer the item's diff, then the live PR's diff,
+    fetching via gh only when both are None. Do not mutate the item or PR.
+    """
+    if not (
+        isinstance(live, dict)
+        and str(live.get("state") or "").upper() == "OPEN"
+        and item.get("lifecycle_state") != "TERMINAL"
+        and item.get("author_type") == "BOT"
+        and item.get("classification") == "SECURITY"
+        # SECURITY: live Sentinel persona or sentinel/ branch is a forced hold.
+        and not guards.is_forced_security_hold(guards.sentinel_record(item, live))
+        and not _drift_fields(item, live)[2]
+    ):
+        return None
+    paths = item.get("changed_paths")
+    if not isinstance(paths, list) or not paths:
+        return None
+    if guards.has_path_security_backing(paths):
+        return None
+    diff_text = item.get("diff_text")
+    if diff_text is None:
+        diff_text = live.get("diff_text")
+    if diff_text is None:
+        repo = str(item.get("repository") or "")
+        pr_num = item.get("pr")
+        if not repo or not _positive_pr_number(pr_num):
+            return None
+        diff_text = _gh_pr_diff(repo, int(pr_num))
+        if diff_text is None:
+            return None
+    if not str(diff_text).strip():
+        return None
+    return guards.evaluate_security_tag_reconcile(item, diff_text=str(diff_text))
+
+
 def classify_item(
     item: dict[str, Any],
     live: dict[str, Any] | None,
     *,
-    expiry_days: int,
-    now: datetime,
+    policy: StalePolicy,
 ) -> dict[str, Any] | None:
     """Return a proposed action, or None when no change is needed."""
     if item.get("lifecycle_state") == "TERMINAL":
@@ -456,7 +532,7 @@ def classify_item(
     if live_state in {"MERGED", "CLOSED"}:
         return _classify_live_terminal(item, live, key)
     return _classify_sha_drift(item, live, key) or _classify_stale(
-        item, expiry_days=expiry_days, now=now, key=key
+        item, key=key, policy=policy
     )
 
 
@@ -586,12 +662,23 @@ def _prepare_live_head(
         raise ReconcileSkip("anchor_key_taken")
 
 
+def _keep_sentinel_marker(item: dict[str, Any], text: str) -> str:
+    """Keep a stamped Sentinel hold when another action rewrites next_action."""
+    prior = str(item.get("next_action") or "")
+    if guards.SENTINEL_HOLD_MARKER not in prior:
+        return text
+    if guards.SENTINEL_HOLD_MARKER in text:
+        return text
+    return f"{text} {guards.SENTINEL_HOLD_MARKER} remains in effect."
+
+
 def _apply_drift_fields(item: dict[str, Any], action: dict[str, Any]) -> None:
     live_head = action.get("live_head_sha")
     # Head moves only via _rekey_item_head so the key still ends with head_sha.
     if live_head and live_head == item.get("head_sha"):
-        item["next_action"] = (
-            f"Re-anchor intake to live head {live_head}; prior evidence void."
+        item["next_action"] = _keep_sentinel_marker(
+            item,
+            f"Re-anchor intake to live head {live_head}; prior evidence void.",
         )
     live_base = action.get("live_base_sha")
     if live_base:
@@ -610,8 +697,9 @@ def _reanchor_item(
     if live_base:
         item["base_sha"] = live_base
     item["updated_at_utc"] = _utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
-    item["next_action"] = (
-        f"Re-anchored to live head {item.get('head_sha')}; prior evidence void."
+    item["next_action"] = _keep_sentinel_marker(
+        item,
+        f"Re-anchored to live head {item.get('head_sha')}; prior evidence void.",
     )
     ledger["ledger_revision"] = int(ledger.get("ledger_revision") or 0) + 1
     return {"event_id": None}
@@ -622,7 +710,12 @@ def apply_action_to_ledger(
     item: dict[str, Any],
     action: dict[str, Any],
 ) -> dict[str, Any]:
-    """Apply an action in memory and return the appended transition event."""
+    """Apply an action to the item and ledger in memory.
+
+    Return the appended transition event, or {"event_id": None} for an
+    in-place action that leaves item revision unchanged. ReconcileSkip
+    propagates when an anchor is blocked or an in-place action has no work.
+    """
     _prepare_live_head(ledger, item, action)
     if action.get("action") == "REANCHOR_HEAD":
         return _reanchor_item(ledger, item, action)
@@ -630,6 +723,11 @@ def apply_action_to_ledger(
         return _note_observed_terminal(ledger, item, action)
     if action.get("action") == "BACKFILL_PATHS":
         return _backfill_item_paths(ledger, item, action)
+    if action.get("action") in {
+        "RECLASSIFY_TITLE_SECURITY",
+        "HOLD_SENTINEL_SECURITY",
+    }:
+        return _apply_recorded_security_action(ledger, item, action)
     to_state = action["to_state"]
     kind = "TERMINAL" if to_state == "TERMINAL" else "HANDOFF"
     event = build_transition_event(item, action, kind=kind)
@@ -695,16 +793,170 @@ def _backfill_item_paths(
     return {"event_id": None}
 
 
+def _reclassify_title_security_item(
+    ledger: dict[str, Any], item: dict[str, Any], action: dict[str, Any]
+) -> dict[str, Any]:
+    """Apply a prevalidated security reclassification to the item in place.
+
+    Replace classification and sensitive paths from the action, defaulting
+    to REFACTOR and no paths. If requested, reset REVIEW_SECURITY to
+    PASS_ROUTINE with routine risk and follow-up guidance. Advance only the
+    ledger revision, leaving item revision and timestamp unchanged, and
+    return {"event_id": None}. Raise ReconcileSkip if already non-SECURITY.
+    """
+    if item.get("classification") != "SECURITY":
+        raise ReconcileSkip("reclassify_noop")
+    to_cls = str(action.get("to_classification") or "REFACTOR")
+    item["classification"] = to_cls
+    item["sensitive_paths"] = list(action.get("sensitive_paths") or [])
+    if (
+        action.get("clear_review_security")
+        and item.get("guardrail_outcome") == "REVIEW_SECURITY"
+    ):
+        item["guardrail_outcome"] = "PASS_ROUTINE"
+        item["guardrail_evidence"] = None
+        item["risk_class"] = "ROUTINE"
+        item["guardrail_source"] = "path_eval"
+        item["safe_default"] = "Leave open; eligible for Stage 1 routine evaluation."
+        item["next_action"] = (
+            "Stage 1: title-only security tag cleared by reconcile "
+            "(no sensitive path or diff backing)."
+        )
+    ledger["ledger_revision"] = int(ledger.get("ledger_revision") or 0) + 1
+    return {"event_id": None}
+
+
+def _apply_recorded_security_action(
+    ledger: dict[str, Any], item: dict[str, Any], action: dict[str, Any]
+) -> dict[str, Any]:
+    """Apply a title reclassify or a Sentinel hold without a new transition."""
+    if action.get("action") == "RECLASSIFY_TITLE_SECURITY":
+        return _reclassify_title_security_item(ledger, item, action)
+    return _hold_sentinel_security_item(ledger, item, action)
+
+
+def _sentinel_already_held(item: dict[str, Any]) -> bool:
+    """Return whether a Sentinel item is already a fixed REVIEW_SECURITY hold."""
+    if item.get("guardrail_outcome") != "REVIEW_SECURITY":
+        return False
+    next_action = str(item.get("next_action") or "")
+    return (
+        guards.SENTINEL_HOLD_MARKER in next_action
+        or item.get("guardrail_source") in {"review", "human", "octopus"}
+        or item.get("current_owner") in {"human", "stage2", "stage3"}
+        or item.get("risk_class") == "HUMAN_REVIEW"
+    )
+
+
+_SENTINEL_REPLACEABLE_OUTCOMES = {None, "NOT_RUN", "PASS_ROUTINE", "REVIEW_SECURITY"}
+
+
+def _sentinel_hold_eligible(item: dict[str, Any], live: dict[str, Any] | None) -> bool:
+    """Return whether this open BOT item may receive a Sentinel hold."""
+    if item.get("lifecycle_state") == "TERMINAL":
+        return False
+    if item.get("author_type") != "BOT":
+        return False
+    if item.get("guardrail_outcome") not in _SENTINEL_REPLACEABLE_OUTCOMES:
+        return False
+    if not isinstance(live, dict):
+        return False
+    if str(live.get("state") or "").upper() != "OPEN":
+        return False
+    if not guards.is_sentinel_security_pr(guards.sentinel_record(item, live)):
+        return False
+    return not _sentinel_already_held(item)
+
+
+def _sentinel_hold_action(
+    item: dict[str, Any], live: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Plan a fixed REVIEW_SECURITY hold for an open Sentinel persona or branch."""
+    if not _sentinel_hold_eligible(item, live):
+        return None
+    return {
+        "action": "HOLD_SENTINEL_SECURITY",
+        "key": str(item.get("key") or ""),
+        "repository": str(item.get("repository") or ""),
+        "pr": item.get("pr"),
+        "reason": (
+            "Jules Sentinel persona or sentinel/ branch is a fixed "
+            "REVIEW_SECURITY hold; title-only reconcile cannot clear it"
+        ),
+    }
+
+
+def _sentinel_apply_skip(item: dict[str, Any]) -> str | None:
+    """Return why a planned Sentinel hold must not be stamped."""
+    if item.get("lifecycle_state") == "TERMINAL":
+        return "sentinel_hold_terminal"
+    if item.get("guardrail_outcome") not in _SENTINEL_REPLACEABLE_OUTCOMES:
+        return "sentinel_hold_frozen"
+    prior = str(item.get("next_action") or "")
+    if item.get("guardrail_outcome") != "REVIEW_SECURITY":
+        return None
+    if guards.SENTINEL_HOLD_MARKER not in prior:
+        return None
+    return "sentinel_hold_noop"
+
+
+def _hold_sentinel_security_item(
+    ledger: dict[str, Any], item: dict[str, Any], action: dict[str, Any]
+) -> dict[str, Any]:
+    """Stamp REVIEW_SECURITY for a Sentinel PR without a lifecycle transition."""
+    del action
+    skip = _sentinel_apply_skip(item)
+    if skip is not None:
+        raise ReconcileSkip(skip)
+    prior = str(item.get("next_action") or "").strip()
+    marker = (
+        f"{guards.SENTINEL_HOLD_MARKER}: Jules Sentinel persona or sentinel/ "
+        "branch stays REVIEW_SECURITY; title-only reconcile cannot clear it."
+    )
+    item["guardrail_outcome"] = "REVIEW_SECURITY"
+    # SECURITY: HUMAN_REVIEW is a recorded human hold. Do not downgrade it.
+    if item.get("risk_class") != "HUMAN_REVIEW":
+        item["risk_class"] = "SENSITIVE"
+    item["next_action"] = marker if not prior else f"{marker} Prior: {prior}"
+    ledger["ledger_revision"] = int(ledger.get("ledger_revision") or 0) + 1
+    return {"event_id": None}
+
+
+def _stale_close_preflight(
+    action: dict[str, Any], repository: str, pr_number: int
+) -> str | None:
+    if not repository or not pr_number:
+        return "skip github close: missing repository/pr"
+    live = _gh_pr_view(repository, pr_number)
+    if live is None:
+        return "skip github close: live PR view unavailable"
+    if str(live.get("state") or "").upper() != "OPEN":
+        return "skip github close: live PR is not OPEN"
+    if live.get("headRefOid") != action.get("head_sha"):
+        return "skip github close: live head SHA changed"
+    return None
+
+
 def _close_stale_github(action: dict[str, Any]) -> tuple[list[str], bool]:
     """Close the stale PR on GitHub; confirm only when a re-read shows CLOSED."""
     repo = str(action.get("repository") or "")
-    pr = int(action.get("pr") or 0)
+    pr_number = int(action.get("pr") or 0)
     steps: list[str] = []
-    if not repo or not pr:
-        steps.append("skip github close: missing repository/pr")
+    preflight = _stale_close_preflight(action, repo, pr_number)
+    if preflight is not None:
+        steps.append(preflight)
         return steps, False
     comment = subprocess.run(
-        ["gh", "pr", "comment", str(pr), "--repo", repo, "--body", STALE_COMMENT],
+        [
+            "gh",
+            "pr",
+            "comment",
+            str(pr_number),
+            "--repo",
+            repo,
+            "--body",
+            STALE_COMMENT,
+        ],
         check=False,
         capture_output=True,
         text=True,
@@ -712,7 +964,16 @@ def _close_stale_github(action: dict[str, Any]) -> tuple[list[str], bool]:
     )
     steps.append(f"comment exit={comment.returncode}")
     label = subprocess.run(
-        ["gh", "pr", "edit", str(pr), "--repo", repo, "--add-label", STALE_LABEL],
+        [
+            "gh",
+            "pr",
+            "edit",
+            str(pr_number),
+            "--repo",
+            repo,
+            "--add-label",
+            STALE_LABEL,
+        ],
         check=False,
         capture_output=True,
         text=True,
@@ -720,7 +981,7 @@ def _close_stale_github(action: dict[str, Any]) -> tuple[list[str], bool]:
     )
     steps.append(f"label exit={label.returncode}")
     close = subprocess.run(
-        ["gh", "pr", "close", str(pr), "--repo", repo],
+        ["gh", "pr", "close", str(pr_number), "--repo", repo],
         check=False,
         capture_output=True,
         text=True,
@@ -729,9 +990,11 @@ def _close_stale_github(action: dict[str, Any]) -> tuple[list[str], bool]:
     steps.append(f"close exit={close.returncode}")
     if close.returncode != 0:
         return steps, False
-    live = _gh_pr_view(repo, pr)
+    live = _gh_pr_view(repo, pr_number)
     confirmed = (
-        isinstance(live, dict) and str(live.get("state") or "").upper() == "CLOSED"
+        isinstance(live, dict)
+        and str(live.get("state") or "").upper() == "CLOSED"
+        and live.get("headRefOid") == action.get("head_sha")
     )
     steps.append(f"confirm={'closed' if confirmed else 'unconfirmed'}")
     return steps, confirmed
@@ -823,12 +1086,17 @@ def collect_actions(
 ) -> list[dict[str, Any]]:
     """Collect reconciliation actions for ledger items in item order."""
     clock = now or _utc_now()
-    expiry = _expiry_days(config)
+    unblock = (config.get("lifecycle") or {}).get("unblock") or {}
+    policy = StalePolicy(
+        expiry_days=_expiry_days(config),
+        now=clock,
+        exclusions=normalize_exclusions(unblock.get("exclusions")),
+    )
     # Duplicate termination runs first so a loser is not also backfilled.
     items = ledger.get("items") or []
     actions, dup_losers = _duplicate_terminal_actions(items)
     for item in _live_items(items, dup_losers):
-        actions.extend(_action_for_item(item, expiry, clock))
+        actions.extend(_action_for_item(item, policy))
         if limit is not None and len(actions) >= limit:
             del actions[limit:]
             break
@@ -842,7 +1110,9 @@ def build_intake_item(
 
     Use normalized inventory fields and policy to classify the author. Start
     at revision zero with UNKNOWN risk and NOT_RUN guardrails; do not modify
-    the PR or ledger. Missing required inventory fields raise KeyError.
+    the PR or ledger. Infer classification from supplied changed paths and diff,
+    and sensitive classes from paths; title keywords alone do not imply SECURITY.
+    Missing required inventory fields raise KeyError.
     """
     verdict = classify_pr_identity(live, policy)
     author = {
@@ -863,6 +1133,18 @@ def build_intake_item(
     pr = int(live["number"])
     head_sha = str(live["headRefOid"])
     url = str(live["url"])
+    raw_paths = live.get("changed_paths")
+    changed_paths = (
+        sorted(
+            {str(p).strip() for p in raw_paths if isinstance(p, str) and str(p).strip()}
+        )
+        if isinstance(raw_paths, list)
+        else []
+    )
+    classification = guards.infer_pr_classification(
+        {**live, "changed_paths": changed_paths},
+        diff_text=live.get("diff_text"),
+    )
     return {
         "key": f"{repository}#{pr}@{head_sha}",
         "repository": repository,
@@ -872,10 +1154,10 @@ def build_intake_item(
         "head_sha": head_sha,
         "author": author,
         "author_type": verdict.author_type,
-        "classification": "UNKNOWN",
+        "classification": classification,
         "risk_class": "UNKNOWN",
-        "sensitive_paths": [],
-        "changed_paths": [],
+        "sensitive_paths": guards.sticky_sensitive_classes(changed_paths),
+        "changed_paths": changed_paths,
         "guardrail_outcome": "NOT_RUN",
         "lifecycle_state": "STAGE1_INTAKE",
         "current_owner": "stage1",
@@ -1051,10 +1333,13 @@ def _ingest_action(
     }
 
 
-def _action_for_item(item: Any, expiry: int, clock: datetime) -> list[dict[str, Any]]:
-    """Look up and classify one nonterminal item; return 0-2 planned actions."""
-    # A changed-paths backfill rides alongside the primary action so the
-    # guardrail evaluator can adjudicate the item on evidence next pass.
+def _action_for_item(
+    item: Any,
+    policy: StalePolicy,
+) -> list[dict[str, Any]]:
+    """Look up and classify one nonterminal item; return planned actions."""
+    # Data-only actions (path backfill and title-only security tag clearing)
+    # ride alongside the primary action so guardrails evaluate real evidence.
     if not isinstance(item, dict):
         return []
     if item.get("lifecycle_state") == "TERMINAL":
@@ -1062,11 +1347,21 @@ def _action_for_item(item: Any, expiry: int, clock: datetime) -> list[dict[str, 
     repo = str(item.get("repository") or "")
     pr = item.get("pr")
     live = _gh_pr_view(repo, int(pr)) if repo and pr else None
-    primary = classify_item(item, live, expiry_days=expiry, now=clock)
+    primary = classify_item(item, live, policy=policy)
     actions = [primary] if primary is not None else []
     backfill = _path_backfill_action(item, live)
     if backfill is not None:
         actions.append(backfill)
+    reclassify = _security_tag_reconcile_action(item, live)
+    if reclassify is not None:
+        actions.append(reclassify)
+    sentinel_hold = _sentinel_hold_action(item, live)
+    if sentinel_hold is not None:
+        # SECURITY: do not stale-close a PR this pass is about to hold.
+        actions = [
+            action for action in actions if action.get("action") != "CLOSE_STALE"
+        ]
+        actions.append(sentinel_hold)
     return actions
 
 
@@ -1353,3 +1648,7 @@ if __name__ == "__main__":
 # Aliases
 classify_item = classify_item
 collect_actions = collect_actions
+infer_pr_classification = guards.infer_pr_classification
+has_security_backing = guards.has_security_backing
+evaluate_security_tag_reconcile = guards.evaluate_security_tag_reconcile
+reconcile_security_tagging_summary = guards.reconcile_security_tagging_summary

@@ -18,6 +18,17 @@ AUTOMATION_SCRIPTS = (
 )
 
 
+def _run_close_prs(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run close_prs.sh once so confirmation/dry-run tests share one invocation shape."""
+    return subprocess.run(
+        ["bash", str(ROOT / "close_prs.sh"), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class TestPrAutomationScripts(unittest.TestCase):
     def test_scripts_do_not_source_external_env_files(self) -> None:
         for script in AUTOMATION_SCRIPTS:
@@ -35,14 +46,15 @@ class TestPrAutomationScripts(unittest.TestCase):
                 self.assertNotRegex(content, r"(?m)^\s*\.\s+\S")
 
     def test_close_prs_requires_confirmation(self) -> None:
-        result = subprocess.run(
-            ["bash", str(ROOT / "close_prs.sh")],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
+        result = _run_close_prs()
         self.assertEqual(result.returncode, 1)
         self.assertIn("--yes", result.stderr)
+
+    def test_close_prs_dry_run_previews_without_gh(self) -> None:
+        result = _run_close_prs("--dry-run")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("[DRY RUN]", result.stdout)
+        self.assertIn("Would close", result.stdout)
 
     def test_close_prs_reaches_pr_close_logic(self) -> None:
         """Stub gh on PATH and prove close_prs.sh runs all twelve closures."""
@@ -89,8 +101,47 @@ class TestPrAutomationScripts(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_fix_drafts_defaults_to_dry_run(self) -> None:
+        env = os.environ.copy()
+        env.pop("BASH_ENV", None)
+        # Preview must not require gh on PATH.
+        env["PATH"] = "/usr/bin:/bin"
+        result = subprocess.run(
+            [
+                "bash",
+                str(ROOT / "fix_drafts.sh"),
+                "owner/repo",
+                "123",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("[DRY RUN]", result.stdout)
+        self.assertIn("Re-run with --yes", result.stdout)
+
+    def test_fix_drafts_dry_run_wins_over_yes(self) -> None:
+        """--dry-run --yes must preview, never merge (order-independent)."""
+        for args in (
+            ("--dry-run", "--yes", "owner/repo", "123"),
+            ("--yes", "--dry-run", "owner/repo", "123"),
+        ):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    ["bash", str(ROOT / "fix_drafts.sh"), *args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("[DRY RUN]", result.stdout)
+                self.assertNotIn("Marking owner/repo#123 ready", result.stdout)
+
     def test_fix_drafts_accepts_repo_pr_pairs(self) -> None:
-        """Stub gh and prove fix_drafts.sh processes REPO PR pairs."""
+        """Stub gh and prove fix_drafts.sh processes REPO PR pairs with --yes."""
         tmp = tempfile.mkdtemp()
         try:
             log = Path(tmp) / "gh_calls.log"
@@ -117,6 +168,7 @@ class TestPrAutomationScripts(unittest.TestCase):
                 [
                     "bash",
                     str(ROOT / "fix_drafts.sh"),
+                    "--yes",
                     "owner/repo",
                     "123",
                     "owner/repo2",
@@ -132,7 +184,8 @@ class TestPrAutomationScripts(unittest.TestCase):
                 raise AssertionError(
                     f"rc={result.returncode} PATH={env['PATH']!r} "
                     f"BASH_ENV={env.get('BASH_ENV')!r} "
-                    f"log_exists={log.exists()}"
+                    f"log_exists={log.exists()} "
+                    f"stdout={result.stdout!r} stderr={result.stderr!r}"
                 )
             calls = log.read_text(encoding="utf-8")
             self.assertEqual(calls.count("pr ready "), 2)

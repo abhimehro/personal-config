@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 # Setup mock environment
 TEST_DIR=$(mktemp -d)

@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # Quick Windscribe + Control D Integration Test
 # LEGACY: older test harness; for reference only.
@@ -21,7 +22,7 @@ fi
 # Check VPN connection
 echo
 echo "🔍 Checking VPN Status..."
-vpn_interface=$(ifconfig | grep -A1 "utun" | grep "inet " | head -1)
+vpn_interface=$(ifconfig | grep -A1 "utun" | grep "inet " | head -1 || true)
 if [[ -n $vpn_interface ]]; then
 	echo "✅ VPN interface: CONNECTED"
 	echo "   $vpn_interface"
@@ -33,7 +34,7 @@ fi
 # Test DNS filtering
 echo
 echo "🛡️  Testing DNS Filtering..."
-blocked_result=$(dig doubleclick.net +short 2>/dev/null)
+blocked_result=$(dig doubleclick.net +short 2>/dev/null || true)
 if [[ $blocked_result == "127.0.0.1" ]]; then
 	echo "✅ Ad blocking: ACTIVE (doubleclick.net → 127.0.0.1)"
 else
@@ -41,7 +42,7 @@ else
 fi
 
 # Test normal DNS resolution
-normal_result=$(dig google.com +short 2>/dev/null | head -1)
+normal_result=$(dig google.com +short 2>/dev/null | head -1 || true)
 if [[ -n $normal_result && $normal_result != "127.0.0.1" ]]; then
 	echo "✅ Normal DNS: WORKING (google.com → $normal_result)"
 else
@@ -52,11 +53,11 @@ fi
 if [[ -n $vpn_interface ]]; then
 	echo
 	echo "🌍 Checking IP Location..."
-	location_info=$(curl -s --max-time 10 https://ipinfo.io/json 2>/dev/null)
+	location_info=$(curl -s --max-time 10 https://ipinfo.io/json 2>/dev/null || true)
 	if [[ -n $location_info ]]; then
-		city=$(echo "$location_info" | grep -o '"city": "[^"]*"' | cut -d'"' -f4)
-		country=$(echo "$location_info" | grep -o '"country": "[^"]*"' | cut -d'"' -f4)
-		org=$(echo "$location_info" | grep -o '"org": "[^"]*"' | cut -d'"' -f4)
+		city=$(echo "$location_info" | grep -o '"city": "[^"]*"' | cut -d'"' -f4 || true)
+		country=$(echo "$location_info" | grep -o '"country": "[^"]*"' | cut -d'"' -f4 || true)
+		org=$(echo "$location_info" | grep -o '"org": "[^"]*"' | cut -d'"' -f4 || true)
 		echo "✅ VPN location: $city, $country ($org)"
 	else
 		echo "❌ Could not check location"
