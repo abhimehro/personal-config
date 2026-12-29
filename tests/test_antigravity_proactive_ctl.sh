@@ -3104,6 +3104,99 @@ PYTEST
 git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_NEW_SYM}" >/dev/null 2>&1 || rm -rf "${WT_HARD_NEW_SYM}"
 git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
 
+# (18) OCR primary HTTP 402 automatically falls back to configured OpenRouter provider/model
+S18_BIN="${TEST_DIR}/s18-ocr-bin"
+mkdir -p "${S18_BIN}" "${S16_HARD_HOME}/.opencodereview"
+S18_OCR_LOG="${TEST_DIR}/s18-ocr-calls.log"
+cat >"${S16_HARD_HOME}/.opencodereview/config.json" <<'EOF'
+{
+  "provider": "mistral",
+  "model": "zai-glm-5-3-flash",
+  "providers": {
+    "mistral": {"api_key": "fake-primary-placeholder", "model": "zai-glm-5-3-flash"},
+    "openrouter": {"api_key": "fake-fallback-placeholder", "model": "deepseek/deepseek-v4.1-flash-1214"}
+  }
+}
+EOF
+chmod 600 "${S16_HARD_HOME}/.opencodereview/config.json"
+cat >"${S18_BIN}/ocr" <<MOCK
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${S18_OCR_LOG}"
+if [[ "\${1:-}" == "delegate" ]]; then
+	echo '{"files":[]}'
+	exit 0
+fi
+if [[ "\${1:-}" == "review" ]]; then
+	if [[ "\$*" == *"--provider openrouter"* ]] && [[ "\$*" == *"--model deepseek/deepseek-v4.1-flash-1214"* ]]; then
+		out_path=""
+		prev=""
+		for a in "\$@"; do
+			if [[ "\$prev" == "--output" ]]; then out_path="\$a"; fi
+			prev="\$a"
+		done
+		printf '{"status":"completed","comments":[]}\n' >"\${out_path}"
+		exit 0
+	fi
+	echo 'Error: 402 Payment Required billing_api_budget_exhausted' >&2
+	exit 1
+fi
+exit 0
+MOCK
+chmod +x "${S18_BIN}/ocr"
+cat >"${S18_BIN}/gitnexus" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "status" ]]; then
+	printf '\n  GitNexus Status (1.7.0-rc.1)\n'
+	printf '{"index":{"commit":"abc","capabilities":{"graph":{"status":"available"},"fts":{"status":"available"}},"graphIncompleteReasons":[],"runnerIdentityStatus":"stale-or-unknown"},"current":{"commit":"abc"},"status":"stale"}\n'
+	exit 0
+fi
+if [[ "\${1:-}" == "analyze" ]]; then
+	echo "SHOULD_NOT_ANALYZE" >>"${S18_OCR_LOG}"
+	exit 1
+fi
+if [[ "\${1:-}" == "impact" ]]; then
+	echo '{"risk":"LOW"}'
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S18_BIN}/gitnexus"
+WT_S18="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s18_fn():\n    return 7\n' >"${WT_S18}/src/s18.py"
+git -C "${WT_S18}" add src/s18.py
+git -C "${WT_S18}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s18_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S18}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-04-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-04 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S18}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-04-ctrld-sync.md"
+PATH="${S18_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge falls back to openrouter on 402 and skips analyze on runnerIdentityStatus drift" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-04 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records JUDGE_PASS_ROUTINE with ocr_fallback_used=True and no unnecessary analyze" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S18}" "${S18_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["verdict"] == "JUDGE_PASS_ROUTINE", w[0]
+assert w[0]["tier1"]["gitnexus_degraded"] is False, w[0]
+assert w[0]["tier2"]["ocr_review"] == "completed", w[0]
+assert w[0]["tier2"]["ocr_fallback_used"] is True, w[0]
+assert w[0]["tier2"]["ocr_provider_used"] == "openrouter:deepseek/deepseek-v4.1-flash-1214", w[0]
+assert w[0]["tier2"]["ocr_primary_error"] == "billing_exhausted_402", w[0]
+log = pathlib.Path(sys.argv[3]).read_text()
+assert "SHOULD_NOT_ANALYZE" not in log, log
+assert "--provider openrouter --model deepseek/deepseek-v4.1-flash-1214" in log, log
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S18}" >/dev/null 2>&1 || rm -rf "${WT_S18}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
 echo ""
 echo "Summary: PASS=${PASS} FAIL=${FAIL}"
 [[ ${FAIL} -eq 0 ]]

@@ -819,6 +819,62 @@ cmd_doctor() {
 		target_repos=("ctrld-sync")
 	fi
 
+	# GitNexus & OCR infrastructure diagnostics (never prints API keys/secrets).
+	local gn_pnpm="${HOME}/Library/pnpm/bin/gitnexus"
+	local gn_cli_state="absent"
+	if [[ -x ${gn_pnpm} ]]; then
+		local gn_ver=""
+		gn_ver="$("${gn_pnpm}" --version 2>/dev/null | head -n 1 || echo "unknown")"
+		gn_cli_state="ok"
+		echo "gitnexus_cli=ok (${gn_ver})"
+	else
+		echo "gitnexus_cli=absent"
+	fi
+	if [[ -x ${gn_pnpm} ]] && { [[ -e "/opt/homebrew/bin/gitnexus" ]] || [[ -d "/opt/homebrew/lib/node_modules/gitnexus" ]]; }; then
+		if [[ ${fix_mode} -eq 1 ]] && command -v npm >/dev/null 2>&1; then
+			if npm uninstall -g gitnexus >/dev/null 2>&1; then
+				echo "gitnexus_shadow_npm=REMOVED"
+			else
+				echo "gitnexus_shadow_npm=CONFLICT"
+				doctor_ok=0
+			fi
+		else
+			echo "gitnexus_shadow_npm=CONFLICT"
+			doctor_ok=0
+		fi
+	else
+		echo "gitnexus_shadow_npm=none"
+	fi
+	if command -v ocr >/dev/null 2>&1; then
+		echo "ocr_cli=ok"
+		python3 - "${HOME}/.opencodereview/config.json" <<'PY' || true
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+if not p.is_file() or p.is_symlink():
+    print("ocr_config=absent")
+    sys.exit(0)
+try:
+    d = json.loads(p.read_text(encoding="utf-8"))
+except Exception:
+    print("ocr_config=invalid")
+    sys.exit(0)
+active = str(d.get("provider") or "unset")
+model = str(d.get("model") or "unset")
+providers = d.get("providers") if isinstance(d.get("providers"), dict) else {}
+fb_ready = False
+if active != "openrouter":
+    or_cfg = providers.get("openrouter")
+    fb_ready = isinstance(or_cfg, dict) and bool(or_cfg.get("api_key"))
+else:
+    m_cfg = providers.get("mistral")
+    fb_ready = isinstance(m_cfg, dict) and bool(m_cfg.get("api_key"))
+print(f"ocr_primary={active}:{model}")
+print(f"ocr_fallback={'ready' if fb_ready else 'none'}")
+PY
+	else
+		echo "ocr_cli=absent"
+	fi
+
 	local r=""
 	for r in "${target_repos[@]}"; do
 		local repo_dir="${HOME}/dev/${r}"
@@ -868,6 +924,53 @@ cmd_doctor() {
 		esac
 
 		echo "repo_${r}=${repo_status}"
+		if [[ ${gn_cli_state} == "ok" ]] && [[ ${r} != "repoprompt-ce" ]]; then
+			local gn_repo_state=""
+			gn_repo_state="$(
+				python3 - "${gn_pnpm}" "${repo_dir}" <<'PY'
+import json, subprocess, sys
+gn_bin, rdir = sys.argv[1], sys.argv[2]
+try:
+    head = subprocess.check_output(["git", "-C", rdir, "rev-parse", "HEAD"], text=True, timeout=10, stderr=subprocess.DEVNULL).strip()
+except Exception:
+    head = ""
+try:
+    proc = subprocess.run([gn_bin, "status", "--json"], cwd=rdir, capture_output=True, text=True, timeout=20, check=False)
+except Exception:
+    print("UNKNOWN")
+    sys.exit(0)
+blob = (proc.stdout or "") + "\n" + (proc.stderr or "")
+if "not indexed" in blob.lower() or '"error":"not-indexed"' in blob.lower().replace(" ", ""):
+    print("UNINDEXED")
+    sys.exit(0)
+brace = (proc.stdout or "").find("{")
+if brace == -1:
+    print("UNKNOWN")
+    sys.exit(0)
+try:
+    st = json.loads(proc.stdout[brace:])
+except ValueError:
+    print("UNKNOWN")
+    sys.exit(0)
+idx = st.get("index") if isinstance(st.get("index"), dict) else {}
+idx_commit = str(idx.get("commit") or "")
+reasons = idx.get("incompleteReasons") or []
+g_reasons = idx.get("graphIncompleteReasons") or []
+caps = idx.get("capabilities") if isinstance(idx.get("capabilities"), dict) else {}
+if not idx_commit or caps.get("graph", {}).get("status") != "available":
+    print("UNINDEXED")
+elif head and idx_commit != head:
+    print("COMMIT_STALE")
+elif g_reasons:
+    print("GRAPH_INCOMPLETE")
+elif "embedding-job-pending" in reasons:
+    print("EMBEDDING_PENDING")
+else:
+    print("CURRENT")
+PY
+			)" || gn_repo_state="UNKNOWN"
+			echo "gitnexus_repo_${r}=${gn_repo_state}"
+		fi
 		if [[ ${pf_rc} -eq 7 ]]; then
 			local rem_line=""
 			rem_line="$(printf '%s\n' "${pf_out}" | grep -E '^remediation=' | head -n 1 || true)"
@@ -1091,7 +1194,7 @@ triage_prompt = (
     f"(2) If no digest exists, run `{ctl_sh} audit-missed --date \"$SWEEP_DATE\" --repo {repo_name} --cron {quoted_cron}` once (if it outputs SWEEP_IN_PROGRESS, defer cleanly without writing MISSED). "
     f"(3) Run `{ctl_sh} judge --repo {repo_name} --date \"$SWEEP_DATE\" --cron {quoted_cron} --local-tier2` to evaluate all UNJUDGED "
     "candidate worktrees across Tier 1 (merge-tree, check-collisions, ocr delegate preview, gitnexus-review) and Tier 2 "
-    "(local ocr review with Mistral egress; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), "
+    "(local ocr review with Mistral primary / OpenRouter fallback API egress; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), "
     "run base-check automatically on any provisional GATE_FAILURE verify failure not already decided by the policy probe, retire JUDGE_REJECT regressions, transition "
     "JUDGE_PASS_ROUTINE / JUDGE_ESCALATE_HUMAN worktrees to JUDGED, auto-expire >7d JUDGED worktrees on disk, and append "
     "0600 receipts to judge-shadow-ledger.jsonl. "
@@ -1164,6 +1267,7 @@ triage_doc = {
             "command(gitnexus)",
             "command(git -C)",
             "execute_url(api.mistral.ai)",
+            "execute_url(openrouter.ai)",
         ],
     },
 }
@@ -2434,12 +2538,13 @@ RISK_ORDER = {"NONE": 0, "UNKNOWN": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITIC
 EXPIRE_DATE = (dt.date.fromisoformat(sweep_date) + dt.timedelta(days=max_age_days)).isoformat()
 
 
-def run_bounded(cmd, cwd=None, timeout_s=60):
+def run_bounded(cmd, cwd=None, timeout_s=60, env=None):
     proc = None
     try:
         proc = subprocess.Popen(
             cmd,
             cwd=str(cwd) if cwd else None,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -3098,6 +3203,66 @@ def count_symbol_test_references(wt_dir, symbols):
     return refs
 
 
+def classify_ocr_error(rc, out_text, err_text):
+    """Return a concise, secret-free OCR error code."""
+    if rc == 124:
+        return "timeout"
+    blob = f"{out_text or ''}\n{err_text or ''}".lower()
+    if "402" in blob or "payment required" in blob or "billing_api_budget_exhausted" in blob or "budget" in blob and "used up" in blob:
+        return "billing_exhausted_402"
+    if "429" in blob or "rate limit" in blob or "rate-limit" in blob or "too many requests" in blob:
+        return "rate_limited_429"
+    if "401" in blob or "unauthorized" in blob or "incorrect api key" in blob or "invalid api key" in blob:
+        return "auth_failed_401"
+    if rc == 0:
+        return "parse_failed"
+    return f"exit_{rc}"
+
+
+def resolve_ocr_fallback():
+    """Return (provider, model) fallback without ever printing or returning API keys."""
+    env_prov = (os.environ.get("PROACTIVE_OCR_FALLBACK_PROVIDER") or "").strip()
+    env_model = (os.environ.get("PROACTIVE_OCR_FALLBACK_MODEL") or "").strip()
+    if env_prov and env_model:
+        return env_prov, env_model
+    cfg_path = pathlib.Path.home() / ".opencodereview" / "config.json"
+    if not cfg_path.is_file() or cfg_path.is_symlink():
+        return None
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(cfg, dict):
+        return None
+    active = str(cfg.get("provider") or "").strip().lower()
+    providers = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
+    if active != "openrouter":
+        or_cfg = providers.get("openrouter")
+        if isinstance(or_cfg, dict) and str(or_cfg.get("api_key") or "").strip():
+            fb_model = str(or_cfg.get("model") or "").strip() or "deepseek/deepseek-v4.1-flash-1214"
+            return "openrouter", fb_model
+    else:
+        m_cfg = providers.get("mistral")
+        if isinstance(m_cfg, dict) and str(m_cfg.get("api_key") or "").strip():
+            fb_model = str(m_cfg.get("model") or "").strip() or "zai-glm-5-3-flash"
+            return "mistral", fb_model
+    return None
+
+
+def parse_gitnexus_status_json(raw_text):
+    """Parse `gitnexus status --json` stripping any leading banner lines."""
+    if not raw_text:
+        return None
+    brace = raw_text.find("{")
+    if brace == -1:
+        return None
+    try:
+        data = json.loads(raw_text[brace:])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def parse_ocr_review(raw_text):
     counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
     if not raw_text.strip():
@@ -3621,6 +3786,10 @@ for repo in target_repos:
             ocr_review_ok = False
             ocr_status = "skipped"
             ocr_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+            ocr_fallback_used = False
+            ocr_provider_used = ""
+            ocr_primary_error = ""
+            ocr_error_reason = ""
             coderabbit_status = "skipped"
             cr_counts = {"critical": 0, "major": 0, "minor": 0, "trivial": 0, "info": 0, "none": 0}
             lrc_status = "skipped_policy"
@@ -3844,27 +4013,75 @@ for repo in target_repos:
                     ocr_preview_status = "ok" if rc_op == 0 else "degraded"
 
                 node_bin = shutil.which("node")
+                pnpm_gn = pathlib.Path.home() / "Library" / "pnpm" / "bin" / "gitnexus"
                 run_cjs = (wt_repo_dir / ".gitnexus" / "run.cjs") if wt_repo_dir is not None else None
                 gn_cmd = None
                 gn_st_out = ""
                 gn_st_err = ""
-                if node_bin and run_cjs is not None and run_cjs.is_file():
+                gn_st_json = None
+                def _status_indicates_indexed(rc_val, st_out, st_err, st_json):
+                    if rc_val != 0:
+                        return False
+                    comb = (st_out + "\n" + st_err).lower()
+                    if "not indexed" in comb:
+                        return False
+                    if st_json is not None:
+                        if str(st_json.get("error") or "").lower() in ("not-indexed", "not_indexed"):
+                            return False
+                        return isinstance(st_json.get("index"), dict) and bool(st_json.get("index"))
+                    return "indexed:" in comb
+
+                if wt_repo_dir is not None and pnpm_gn.is_file() and os.access(pnpm_gn, os.X_OK):
+                    gn_st_rc, gn_st_out, gn_st_err = run_bounded([str(pnpm_gn), "status", "--json"], cwd=wt_repo_dir, timeout_s=20)
+                    gn_st_json = parse_gitnexus_status_json(gn_st_out)
+                    if _status_indicates_indexed(gn_st_rc, gn_st_out, gn_st_err, gn_st_json):
+                        gn_cmd = [str(pnpm_gn)]
+                elif node_bin and run_cjs is not None and run_cjs.is_file():
                     gn_cmd = [node_bin, str(run_cjs)]
-                    _, gn_st_out, gn_st_err = run_bounded(gn_cmd + ["status"], cwd=wt_repo_dir, timeout_s=20)
+                    _, gn_st_out, gn_st_err = run_bounded(gn_cmd + ["status", "--json"], cwd=wt_repo_dir, timeout_s=20)
+                    gn_st_json = parse_gitnexus_status_json(gn_st_out)
                 elif wt_repo_dir is not None:
                     gn_cli = shutil.which("gitnexus")
                     if gn_cli:
-                        gn_st_rc, gn_st_out, gn_st_err = run_bounded([gn_cli, "status"], cwd=wt_repo_dir, timeout_s=20)
-                        st_combined = (gn_st_out + "\n" + gn_st_err).lower()
-                        if gn_st_rc == 0 and "not indexed" not in st_combined and "indexed:" in st_combined:
+                        gn_st_rc, gn_st_out, gn_st_err = run_bounded([gn_cli, "status", "--json"], cwd=wt_repo_dir, timeout_s=20)
+                        gn_st_json = parse_gitnexus_status_json(gn_st_out)
+                        if _status_indicates_indexed(gn_st_rc, gn_st_out, gn_st_err, gn_st_json):
                             gn_cmd = [gn_cli]
                 if gn_cmd is not None:
-                    if "stale" in (gn_st_out + gn_st_err).lower() and not skip_tier2 and not gitnexus_refreshed:
-                        run_bounded(gn_cmd + ["analyze", "--index-only"], cwd=wt_repo_dir, timeout_s=90)
+                    if gn_st_json is not None:
+                        idx_obj = gn_st_json.get("index") if isinstance(gn_st_json.get("index"), dict) else {}
+                        cur_obj = gn_st_json.get("current") if isinstance(gn_st_json.get("current"), dict) else {}
+                        caps_obj = idx_obj.get("capabilities") if isinstance(idx_obj.get("capabilities"), dict) else {}
+                        idx_commit = str(idx_obj.get("commit") or "")
+                        cur_commit = str(cur_obj.get("commit") or "")
+                        g_reasons = idx_obj.get("graphIncompleteReasons") or []
+                        needs_refresh = (
+                            not idx_commit
+                            or (cur_commit and idx_commit != cur_commit)
+                            or caps_obj.get("graph", {}).get("status") != "available"
+                            or bool(g_reasons)
+                        )
+                    else:
+                        needs_refresh = "stale" in (gn_st_out + gn_st_err).lower()
+                    if needs_refresh and not skip_tier2 and not gitnexus_refreshed:
+                        gn_env = os.environ.copy()
+                        gn_env["GITNEXUS_EMBEDDING_THREADS"] = "1"
+                        gn_env["OMP_NUM_THREADS"] = "1"
+                        gn_env["RAYON_NUM_THREADS"] = "1"
+                        run_bounded(
+                            gn_cmd + ["analyze", "--index-only", "--workers", "1", "--resource-budget", "2560", "--defer-embeddings"],
+                            cwd=wt_repo_dir,
+                            timeout_s=120,
+                            env=gn_env,
+                        )
                         gitnexus_refreshed = True
                     changed_syms = extract_changed_symbols(wt_dir, base_sha, diff_target) if base_sha else []
                     symbol_test_refs_map = {sym: count_symbol_test_references(wt_dir, [sym]) for sym in changed_syms}
                     symbol_test_refs = sum(symbol_test_refs_map.values())
+                    mirror_exists = (
+                        wt_repo_dir is not None
+                        and (wt_repo_dir.parent / ".gitnexus-auto-sync" / "github.com" / "abhimehro" / repo).is_dir()
+                    )
                     for sym in changed_syms:
                         imp_rc, imp_out, imp_err = run_bounded(
                             gn_cmd + ["impact", sym, "--direction", "upstream", "--repo", str(wt_repo_dir)],
@@ -3882,9 +4099,22 @@ for repo in target_repos:
                         for rk in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
                             if re.search(rf'(?i)(?:"risk"\s*:\s*"{rk}"|\brisk\s*[:=]\s*{rk}\b)', combined_imp):
                                 sym_risk = rk
-                                if RISK_ORDER[rk] > RISK_ORDER[gitnexus_risk]:
-                                    gitnexus_risk = rk
                                 break
+                        if (imp_rc != 0 or not sym_risk) and mirror_exists and not re.search(rf"(?i)target\s+['\"]{re.escape(sym)}['\"]\s+not\s+found", combined_imp):
+                            m_rc, m_out, m_err = run_bounded(
+                                gn_cmd + ["impact", sym, "--direction", "upstream", "--repo", f"github.com/abhimehro/{repo}"],
+                                cwd=wt_repo_dir,
+                                timeout_s=20,
+                            )
+                            m_combined = m_out + "\n" + m_err
+                            if m_rc == 0:
+                                for rk in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
+                                    if re.search(rf'(?i)(?:"risk"\s*:\s*"{rk}"|\brisk\s*[:=]\s*{rk}\b)', m_combined):
+                                        imp_rc = m_rc
+                                        sym_risk = rk
+                                        break
+                        if sym_risk and RISK_ORDER[sym_risk] > RISK_ORDER[gitnexus_risk]:
+                            gitnexus_risk = sym_risk
                         if sym_risk == "CRITICAL" and symbol_test_refs_map.get(sym, 0) == 0:
                             has_untested_critical_sym = True
                         if imp_rc != 0 or not sym_risk:
@@ -3909,38 +4139,88 @@ for repo in target_repos:
                     if ocr_bin:
                         with tempfile.TemporaryDirectory(prefix="proactive-judge-ocr-") as tmp_d:
                             tmp_ocr = pathlib.Path(tmp_d) / "ocr-review.json"
-                            ocr_rc, ocr_out, _ = run_bounded(
-                                [
-                                    ocr_bin,
-                                    "review",
-                                    "--audience",
-                                    "agent",
-                                    "--format",
-                                    "json",
-                                    "--from",
-                                    base_sha,
-                                    "--to",
-                                    diff_target,
-                                    "--output",
-                                    str(tmp_ocr),
-                                    "-b",
-                                    f"Proactive {lens} candidate on abhimehro/{repo}",
-                                ],
-                                cwd=wt_dir,
-                                timeout_s=180,
-                            )
+                            ocr_base_args = [
+                                ocr_bin,
+                                "review",
+                                "--audience",
+                                "agent",
+                                "--format",
+                                "json",
+                                "--from",
+                                base_sha,
+                                "--to",
+                                diff_target,
+                                "--output",
+                                str(tmp_ocr),
+                                "-b",
+                                f"Proactive {lens} candidate on abhimehro/{repo}",
+                            ]
+                            ocr_rc, ocr_out, ocr_err = run_bounded(ocr_base_args, cwd=wt_dir, timeout_s=180)
                             raw_ocr = ""
                             if tmp_ocr.is_file():
                                 raw_ocr = tmp_ocr.read_text(encoding="utf-8", errors="replace")
                             if not raw_ocr.strip():
                                 raw_ocr = ocr_out
+                            parsed_ok = False
                             if ocr_rc == 0:
                                 parsed_ok, ocr_counts = parse_ocr_review(raw_ocr)
-                                ocr_review_ok = parsed_ok
-                                ocr_status = "completed" if parsed_ok else "degraded"
+                            if ocr_rc == 0 and parsed_ok:
+                                ocr_review_ok = True
+                                ocr_status = "completed"
+                                ocr_provider_used = "primary"
                             else:
-                                ocr_review_ok = False
-                                ocr_status = "degraded"
+                                ocr_primary_error = classify_ocr_error(ocr_rc, raw_ocr or ocr_out, ocr_err)
+                                fallback = resolve_ocr_fallback()
+                                if fallback is not None:
+                                    fb_prov, fb_model = fallback
+                                    tmp_ocr_fb = pathlib.Path(tmp_d) / "ocr-review-fallback.json"
+                                    fb_args = [
+                                        ocr_bin,
+                                        "review",
+                                        "--provider",
+                                        fb_prov,
+                                        "--model",
+                                        fb_model,
+                                        "--audience",
+                                        "agent",
+                                        "--format",
+                                        "json",
+                                        "--from",
+                                        base_sha,
+                                        "--to",
+                                        diff_target,
+                                        "--output",
+                                        str(tmp_ocr_fb),
+                                        "-b",
+                                        f"Proactive {lens} candidate on abhimehro/{repo}",
+                                    ]
+                                    fb_rc, fb_out, fb_err = run_bounded(fb_args, cwd=wt_dir, timeout_s=180)
+                                    raw_fb = ""
+                                    if tmp_ocr_fb.is_file():
+                                        raw_fb = tmp_ocr_fb.read_text(encoding="utf-8", errors="replace")
+                                    if not raw_fb.strip():
+                                        raw_fb = fb_out
+                                    fb_parsed_ok = False
+                                    fb_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+                                    if fb_rc == 0:
+                                        fb_parsed_ok, fb_counts = parse_ocr_review(raw_fb)
+                                    if fb_rc == 0 and fb_parsed_ok:
+                                        ocr_review_ok = True
+                                        ocr_status = "completed"
+                                        ocr_counts = fb_counts
+                                        ocr_fallback_used = True
+                                        ocr_provider_used = f"{fb_prov}:{fb_model}"
+                                    else:
+                                        ocr_review_ok = False
+                                        ocr_status = "degraded"
+                                        fb_err_code = classify_ocr_error(fb_rc, raw_fb or fb_out, fb_err)
+                                        ocr_error_reason = f"primary={ocr_primary_error};fallback={fb_err_code}"
+                                        sys.stderr.write(f"[WARN] judge: ocr review degraded ({ocr_error_reason})\n")
+                                else:
+                                    ocr_review_ok = False
+                                    ocr_status = "degraded"
+                                    ocr_error_reason = ocr_primary_error
+                                    sys.stderr.write(f"[WARN] judge: ocr review degraded (primary={ocr_primary_error}; no fallback configured)\n")
                     else:
                         ocr_review_ok = False
                         ocr_status = "missing"
@@ -4218,6 +4498,10 @@ for repo in target_repos:
             tier2_summary = {
                 "ocr_review": ocr_status,
                 "ocr_counts": ocr_counts,
+                "ocr_fallback_used": ocr_fallback_used,
+                "ocr_provider_used": ocr_provider_used,
+                "ocr_primary_error": ocr_primary_error,
+                "ocr_error_reason": ocr_error_reason,
                 "coderabbit": coderabbit_status,
                 "coderabbit_counts": cr_counts,
                 "lrc": lrc_status,
