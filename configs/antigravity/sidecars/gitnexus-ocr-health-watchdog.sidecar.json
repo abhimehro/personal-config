@@ -1,0 +1,33 @@
+{
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=America/Chicago 0 8 * * 1-5",
+    "agentapi",
+    "new-conversation",
+    "--model=flash_lite",
+    "--",
+    "[GITNEXUS-OCR-WATCHDOG] Weekday 08:00 local (America/Chicago) pre-sweep infrastructure check. Do NOT push, open PRs, edit repository source files, or print any API keys/secrets. Wrap shell commands in __HOME__/bin/agent-zsh -c '...'. Steps: (1) Check GitNexus binary ownership with `which -a gitnexus` and `__HOME__/Library/pnpm/bin/gitnexus --version` (expect only pnpm gitnexus 1.7.0-rc.1 and no /opt/homebrew/bin/gitnexus shadow conflict). (2) Run `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh doctor --all-repos --skip-fetch` and inspect gitnexus_cli, gitnexus_shadow_npm, gitnexus_repo_*, greptile_cli, greptile_auth, ocr_cli, and ocr_fallback fields. (3) If any non-excluded ~/dev repo is stale or unindexed (repoprompt-ce stays excluded by default), run `python3 -IB __HOME__/Library/Maintenance/bin/repo_maintenance_guard.py sync-dev` once (treat exit 75 as temporary hold, not failure) and re-check `gitnexus list`. (4) Probe OCR configuration readiness with `ocr llm test` (note: HTTP 402 on Mistral primary is expected until 2027-01-01 while OpenRouter fallback handles reviews; report whether primary or fallback is ready without printing secrets). (5) Post a concise health table: gitnexus_cli, shadow_npm, synced/stale/excluded repos, latest auto-sync ledger outcome under ~/.gitnexus/watch/, Greptile /cli-review auth status, OCR primary/fallback status, and action needed (if any)."
+  ],
+  "restart_policy": "always",
+  "display_name": "GitNexus & OCR Infrastructure Watchdog",
+  "description": "Weekdays at 08:00 AM (America/Chicago), verifies GitNexus binary integrity, ~/dev repository index freshness, and OCR review provider/fallback readiness before proactive sweeps.",
+  "agent_permissions": {
+    "allows_user_interactions": false,
+    "workspace_uris": [
+      "file://__HOME__/.gitnexus/watch"
+    ],
+    "access_grants": [
+      "read_file(__HOME__/.gitnexus/watch)",
+      "read_file(__HOME__/Library/Logs/maintenance)",
+      "command(__HOME__/bin/agent-zsh -c)",
+      "command(__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh doctor)",
+      "command(__HOME__/Library/Maintenance/bin/repo_maintenance_guard.py check)",
+      "command(__HOME__/Library/Maintenance/bin/repo_maintenance_guard.py sync-dev)",
+      "command(__HOME__/Library/pnpm/bin/gitnexus list)",
+      "command(__HOME__/Library/pnpm/bin/gitnexus status)",
+      "command(__HOME__/Library/pnpm/bin/gitnexus doctor)",
+      "command(__HOME__/Library/pnpm/bin/greptile whoami)",
+      "command(ocr llm test)"
+    ]
+  }
+}

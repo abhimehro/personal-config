@@ -3104,6 +3104,438 @@ PYTEST
 git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_HARD_NEW_SYM}" >/dev/null 2>&1 || rm -rf "${WT_HARD_NEW_SYM}"
 git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
 
+# (18) OCR primary HTTP 402 automatically falls back to configured OpenRouter provider/model
+S18_BIN="${TEST_DIR}/s18-ocr-bin"
+mkdir -p "${S18_BIN}" "${S16_HARD_HOME}/.opencodereview"
+S18_OCR_LOG="${TEST_DIR}/s18-ocr-calls.log"
+cat >"${S16_HARD_HOME}/.opencodereview/config.json" <<'EOF'
+{
+  "provider": "mistral",
+  "model": "zai-glm-5-3-flash",
+  "providers": {
+    "mistral": {"api_key": "fake-primary-placeholder", "model": "zai-glm-5-3-flash"},
+    "openrouter": {"api_key": "fake-fallback-placeholder", "model": "deepseek/deepseek-v4.1-flash-1214"}
+  }
+}
+EOF
+chmod 600 "${S16_HARD_HOME}/.opencodereview/config.json"
+cat >"${S18_BIN}/ocr" <<MOCK
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${S18_OCR_LOG}"
+if [[ "\${1:-}" == "delegate" ]]; then
+	echo '{"files":[]}'
+	exit 0
+fi
+if [[ "\${1:-}" == "review" ]]; then
+	if [[ "\$*" == *"--provider openrouter"* ]] && [[ "\$*" == *"--model deepseek/deepseek-v4.1-flash-1214"* ]]; then
+		out_path=""
+		prev=""
+		for a in "\$@"; do
+			if [[ "\$prev" == "--output" ]]; then out_path="\$a"; fi
+			prev="\$a"
+		done
+		printf '{"status":"completed","comments":[]}\n' >"\${out_path}"
+		exit 0
+	fi
+	echo 'Error: 402 Payment Required billing_api_budget_exhausted' >&2
+	exit 1
+fi
+exit 0
+MOCK
+chmod +x "${S18_BIN}/ocr"
+cat >"${S18_BIN}/gitnexus" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "status" ]]; then
+	printf '\n  GitNexus Status (1.7.0-rc.1)\n'
+	printf '{"index":{"commit":"abc","capabilities":{"graph":{"status":"available"},"fts":{"status":"available"}},"graphIncompleteReasons":[],"runnerIdentityStatus":"stale-or-unknown"},"current":{"commit":"abc"},"status":"stale"}\n'
+	exit 0
+fi
+if [[ "\${1:-}" == "analyze" ]]; then
+	echo "SHOULD_NOT_ANALYZE" >>"${S18_OCR_LOG}"
+	exit 1
+fi
+if [[ "\${1:-}" == "impact" ]]; then
+	echo '{"risk":"LOW"}'
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S18_BIN}/gitnexus"
+WT_S18="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s18_fn():\n    return 7\n' >"${WT_S18}/src/s18.py"
+git -C "${WT_S18}" add src/s18.py
+git -C "${WT_S18}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s18_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S18}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-04-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-04 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S18}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-04-ctrld-sync.md"
+PATH="${S18_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge falls back to openrouter on 402 and skips analyze on runnerIdentityStatus drift" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-04 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "ledger records JUDGE_PASS_ROUTINE with ocr_fallback_used=True and no unnecessary analyze" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S18}" "${S18_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert len(w) == 1, rows
+assert w[0]["verdict"] == "JUDGE_PASS_ROUTINE", w[0]
+assert w[0]["tier1"]["gitnexus_degraded"] is False, w[0]
+assert w[0]["tier2"]["ocr_review"] == "completed", w[0]
+assert w[0]["tier2"]["ocr_fallback_used"] is True, w[0]
+assert w[0]["tier2"]["ocr_provider_used"] == "openrouter:deepseek/deepseek-v4.1-flash-1214", w[0]
+assert w[0]["tier2"]["ocr_primary_error"] == "billing_exhausted_402", w[0]
+log = pathlib.Path(sys.argv[3]).read_text()
+assert "SHOULD_NOT_ANALYZE" not in log, log
+assert "--provider openrouter --model deepseek/deepseek-v4.1-flash-1214" in log, log
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S18}" >/dev/null 2>&1 || rm -rf "${WT_S18}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19) Greptile /cli-review primary: P2 passes without OCR, P1 escalates, failure falls back to OCR, sentinel skipped_privacy
+S19_BIN="${TEST_DIR}/s19-gt-bin"
+mkdir -p "${S19_BIN}"
+S19_GT_LOG="${TEST_DIR}/s19-gt-calls.log"
+S19_OCR_LOG="${TEST_DIR}/s19-ocr-calls.log"
+S19_GT_MODE="${TEST_DIR}/s19-gt-mode"
+cat >"${S19_BIN}/greptile" <<MOCK
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${S19_GT_LOG}"
+mode="\$(cat '${S19_GT_MODE}' 2>/dev/null || echo 'p2')"
+if [[ "\${1:-}" == "review" ]]; then
+	case "\${mode}" in
+	p2)
+		echo '{"id":"rev-p2","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":4,"riskLevel":"LOW","findings":[{"severity":"P2","filePath":"src/s19.py","lineStart":1,"title":"minor style nit"}]}}'
+		exit 0
+		;;
+	p1)
+		echo '{"id":"rev-p1","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":2,"riskLevel":"HIGH","findings":[{"severity":"P1","filePath":"src/s19.py","lineStart":1,"title":"unchecked edge case"}]}}'
+		exit 0
+		;;
+	fail)
+		echo 'upstream unavailable' >&2
+		exit 1
+		;;
+	esac
+fi
+exit 0
+MOCK
+cat >"${S19_BIN}/ocr" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "delegate" ]]; then
+	echo '{"files":[]}'
+	exit 0
+fi
+if [[ "\${1:-}" == "review" ]]; then
+	printf '%s\n' "\$*" >>"${S19_OCR_LOG}"
+	out_path=""
+	prev=""
+	for a in "\$@"; do
+		if [[ "\$prev" == "--output" ]]; then out_path="\$a"; fi
+		prev="\$a"
+	done
+	printf '{"status":"completed","comments":[]}\n' >"\${out_path}"
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S19_BIN}/greptile" "${S19_BIN}/ocr"
+
+WT_S19="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s19_fn():\n    return 19\n' >"${WT_S19}/src/s19.py"
+git -C "${WT_S19}" add src/s19.py
+git -C "${WT_S19}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s19_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S19}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-05-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-05 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S19}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-05-ctrld-sync.md"
+
+# (19a) P2 passes and spares OCR
+printf 'p2\n' >"${S19_GT_MODE}"
+: >"${S19_GT_LOG}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge uses greptile primary and passes on P2 without invoking ocr" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19a: ledger records greptile_review=completed, ocr skipped_greptile_primary, JUDGE_PASS_ROUTINE" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" "${S19_OCR_LOG}" "${S19_GT_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_PASS_ROUTINE", w[-1]
+assert w[-1]["greptile_review"] == "completed", w[-1]
+assert w[-1]["tier2"]["greptile_counts"]["medium"] == 1, w[-1]
+assert w[-1]["ocr_review"] == "skipped_greptile_primary", w[-1]
+assert pathlib.Path(sys.argv[3]).read_text().strip() == "", "ocr should not have run"
+assert "--post" not in pathlib.Path(sys.argv[4]).read_text(), "greptile must never --post"
+PYTEST
+
+# (19b) P1 escalates as REVIEWER_FINDINGS_PRESENT
+printf 'p1\n' >"${S19_GT_MODE}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge escalates on greptile P1 finding" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 --force-rejudge \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19b: ledger records REVIEWER_FINDINGS_PRESENT with greptile high=1" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_ESCALATE_HUMAN", w[-1]
+assert w[-1]["subreason"] == "REVIEWER_FINDINGS_PRESENT", w[-1]
+assert w[-1]["tier2"]["greptile_counts"]["high"] == 1, w[-1]
+PYTEST
+
+# (19c) Greptile failure falls back cleanly to OCR review
+printf 'fail\n' >"${S19_GT_MODE}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge falls back to ocr when greptile fails" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 --force-rejudge \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19c: ledger records greptile degraded, ocr completed, JUDGE_PASS_ROUTINE" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" "${S19_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_PASS_ROUTINE", w[-1]
+assert w[-1]["greptile_review"] == "degraded", w[-1]
+assert w[-1]["ocr_review"] == "completed", w[-1]
+assert "review" in pathlib.Path(sys.argv[3]).read_text(), "ocr fallback should have run"
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19}" >/dev/null 2>&1 || rm -rf "${WT_S19}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19d) Sentinel privacy gate never invokes Greptile
+WT_S19_SEC="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens sentinel --worktree-root "${S16_HARD_WT}")"
+printf 'def s19_sec():\n    return 0\n' >"${WT_S19_SEC}/src/s19_sec.py"
+git -C "${WT_S19_SEC}" add src/s19_sec.py
+git -C "${WT_S19_SEC}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "sentinel: local repro"
+cat >"${S16_HARD_REPORTS}/2027-01-06-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-06 - ctrld-sync)
+
+- Status: SECURITY_REPORT_ONLY
+- Substatus: NONE
+- Lens: sentinel
+- Worktree: ${WT_S19_SEC}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-06-ctrld-sync.md"
+: >"${S19_GT_LOG}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "sentinel privacy gate skips greptile and ocr" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-06 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19d: sentinel ledger records greptile_review=skipped_privacy and zero greptile calls" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19_SEC}" "${S19_GT_LOG}" "${S19_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_ESCALATE_HUMAN", w[-1]
+assert w[-1]["greptile_review"] == "skipped_privacy", w[-1]
+assert w[-1]["ocr_review"] == "skipped_privacy", w[-1]
+assert pathlib.Path(sys.argv[3]).read_text().strip() == "", "greptile must not run on sentinel"
+assert pathlib.Path(sys.argv[4]).read_text().strip() == "", "ocr must not run on sentinel"
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19_SEC}" >/dev/null 2>&1 || rm -rf "${WT_S19_SEC}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19e) Enriched v2 Greptile remediation-packet.json, remediation-packets CLI, and full convergence loop
+S19E_BIN="${TEST_DIR}/s19e-bin"
+mkdir -p "${S19E_BIN}"
+S19E_MODE="${TEST_DIR}/s19e-gt-mode"
+cat >"${S19E_BIN}/greptile" <<MOCK
+#!/usr/bin/env bash
+mode="\$(cat '${S19E_MODE}' 2>/dev/null || echo 'pass1')"
+if [[ "\${1:-}" == "review" ]]; then
+	case "\${mode}" in
+	pass1)
+		echo '{"id":"rev-e1","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":1,"riskLevel":"HIGH","findings":[{"severity":"P2","id":"f-p2","filePath":"src/s19e.py","lineStart":3,"lineEnd":3,"title":"minor nit","body":"consider clarity"},{"severity":"P1","id":"f-p1","filePath":"src/s19e.py","lineStart":2,"lineEnd":2,"title":"missing guard","body":"handle None input"},{"severity":"P0","id":"f-p0","filePath":"src/s19e.py","lineStart":1,"lineEnd":2,"title":"policy reversal","body":"do/status swapped"}]}}'
+		exit 0
+		;;
+	pass2)
+		echo '{"id":"rev-e2","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":3,"riskLevel":"MEDIUM","findings":[{"severity":"P1","id":"f-p1","filePath":"src/s19e.py","lineStart":2,"lineEnd":2,"title":"missing guard","body":"handle None input"}]}}'
+		exit 0
+		;;
+	pass3)
+		echo '{"id":"rev-e3","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":5,"riskLevel":"LOW","findings":[]}}'
+		exit 0
+		;;
+	esac
+fi
+exit 0
+MOCK
+chmod +x "${S19E_BIN}/greptile"
+
+WT_S19E="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s19e_fn(x):\n    return x\n' >"${WT_S19E}/src/s19e.py"
+git -C "${WT_S19E}" add src/s19e.py
+git -C "${WT_S19E}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s19e_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S19E}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-07-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-07 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S19E}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-07-ctrld-sync.md"
+
+printf 'pass1\n' >"${S19E_MODE}"
+PROACTIVE_GREPTILE_BIN="${S19E_BIN}/greptile" PATH="${S19E_BIN}:${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "19e pass 1 emits JUDGE_REMEDIATE_WORKER with v2 packet" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-07 --local-tier2 --enable-remediation --max-remediation-attempts 2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "19e pass 1 reports remediating_open=1" "^remediating_open=1$" "${TEST_DIR}/check.log"
+check_grep "19e pass 1 prints remediation_packet path" "^remediation_packet=.+remediation-packet\.json$" "${TEST_DIR}/check.log"
+S19E_PKT_LINE="$(grep -E '^remediation_packet=' "${TEST_DIR}/check.log" | head -n 1 | cut -d= -f2-)"
+check "19e pass 1 writes 0600 schema_version=2 remediation-packet.json sorted blocking-first" \
+	python3 - "${S19E_PKT_LINE}" "${WT_S19E}" <<'PYTEST'
+import json, pathlib, stat, sys
+pkt_path = pathlib.Path(sys.argv[1])
+assert pkt_path.is_file() and (stat.S_IMODE(pkt_path.stat().st_mode) & 0o077) == 0, pkt_path
+pkt = json.loads(pkt_path.read_text(encoding="utf-8"))
+assert pkt["schema_version"] == 2, pkt
+assert pkt["attempt"] == 1 and pkt["max_attempts"] == 2, pkt
+assert pkt["blocking_findings_count"] == 2 and pkt["previous_findings_count"] is None, pkt
+assert pkt["tier2"]["greptile_review_id"] == "rev-e1", pkt
+assert pkt["changed_files"] == ["src/s19e.py"], pkt
+assert "verify --worktree" in pkt["verify_cmd"] and sys.argv[2] in pkt["verify_cmd"], pkt
+findings = pkt["findings"]
+assert len(findings) == 3, findings
+assert [f["id"] for f in findings] == ["f-p0", "f-p1", "f-p2"], findings
+assert [f["blocking"] for f in findings] == [True, True, False], findings
+assert findings[0]["file"] == "src/s19e.py" and findings[0]["line_start"] == 1 and findings[0]["line_end"] == 2, findings[0]
+assert findings[0]["title"] == "policy reversal" and findings[0]["body"] == "do/status swapped", findings[0]
+PYTEST
+
+S19E_PKTS_JSON="$("${CTL_SCRIPT}" remediation-packets --repo ctrld-sync --worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}")"
+check "19e remediation-packets CLI returns matching active packet" \
+	python3 - "${S19E_PKTS_JSON}" "${S19E_PKT_LINE}" <<'PYTEST'
+import json, sys
+items = json.loads(sys.argv[1])
+assert isinstance(items, list) and len(items) == 1, items
+assert items[0]["packet_path"] == sys.argv[2], items[0]
+assert items[0]["schema_version"] == 2 and len(items[0]["findings"]) == 3, items[0]
+PYTEST
+
+# Pass 2: worker commits fix reducing blocking findings 2 -> 1
+printf 'pass2\n' >"${S19E_MODE}"
+printf 'def s19e_fn(x):\n    return x  # fixed p0\n' >"${WT_S19E}/src/s19e.py"
+git -C "${WT_S19E}" -c user.email="test@example.com" -c user.name="Test" commit -aq -m "fix(remediate): fix p0"
+PROACTIVE_GREPTILE_BIN="${S19E_BIN}/greptile" PATH="${S19E_BIN}:${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "19e pass 2 converges to attempt 2 remediation" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-07 --local-tier2 --enable-remediation --max-remediation-attempts 2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19e pass 2 records attempt=2, previous_findings_count=2, blocking_findings_count=1" \
+	python3 - "${S19E_PKT_LINE}" "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19E}" <<'PYTEST'
+import json, pathlib, sys
+pkt = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert pkt["attempt"] == 2 and pkt["previous_findings_count"] == 2 and pkt["blocking_findings_count"] == 1, pkt
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[2]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[3]]
+assert w[-1]["verdict"] == "JUDGE_REMEDIATE_WORKER" and w[-1]["remediation_attempt"] == 2, w[-1]
+PYTEST
+
+# Pass 3: worker commits fix reducing blocking findings 1 -> 0 -> JUDGE_PASS_ROUTINE
+printf 'pass3\n' >"${S19E_MODE}"
+printf 'def s19e_fn(x):\n    return None if x is None else x\n' >"${WT_S19E}/src/s19e.py"
+git -C "${WT_S19E}" -c user.email="test@example.com" -c user.name="Test" commit -aq -m "fix(remediate): fix p1"
+PROACTIVE_GREPTILE_BIN="${S19E_BIN}/greptile" PATH="${S19E_BIN}:${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "19e pass 3 converges to JUDGE_PASS_ROUTINE" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-07 --local-tier2 --enable-remediation --max-remediation-attempts 2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check_grep "19e pass 3 reports judged_open=1 and remediating_open=0" "^remediating_open=0$" "${TEST_DIR}/check.log"
+check "19e pass 3 ledger records JUDGE_PASS_ROUTINE and remediation-packets is empty" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19E}" \
+	"$("${CTL_SCRIPT}" remediation-packets --repo ctrld-sync --worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}")" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_PASS_ROUTINE", w[-1]
+assert json.loads(sys.argv[3]) == [], sys.argv[3]
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19E}" >/dev/null 2>&1 || rm -rf "${WT_S19E}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19f) Enriched v2 OCR fallback remediation-packet.json
+S19F_BIN="${TEST_DIR}/s19f-ocr-bin"
+mkdir -p "${S19F_BIN}"
+cat >"${S19F_BIN}/ocr" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "delegate" ]]; then
+	echo '{"files":[]}'
+	exit 0
+fi
+if [[ "\${1:-}" == "review" ]]; then
+	out_path=""
+	prev=""
+	for a in "\$@"; do
+		if [[ "\$prev" == "--output" ]]; then out_path="\$a"; fi
+		prev="\$a"
+	done
+	printf '{"status":"completed","findings":[{"severity":"high","file":"src/s19f.py","line":1,"message":"unsafe eval detected"}]}\n' >"\${out_path}"
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S19F_BIN}/ocr"
+WT_S19F="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s19f_fn():\n    return 1\n' >"${WT_S19F}/src/s19f.py"
+git -C "${WT_S19F}" add src/s19f.py
+git -C "${WT_S19F}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s19f_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S19F}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-08-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-08 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S19F}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-08-ctrld-sync.md"
+PROACTIVE_DISABLE_GREPTILE=1 PATH="${S19F_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "19f OCR fallback emits v2 remediation-packet.json" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-08 --local-tier2 --enable-remediation --max-remediation-attempts 2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+S19F_PKT_LINE="$(grep -E '^remediation_packet=' "${TEST_DIR}/check.log" | head -n 1 | cut -d= -f2-)"
+check "19f OCR remediation packet normalizes finding fields" \
+	python3 - "${S19F_PKT_LINE}" <<'PYTEST'
+import json, pathlib, sys
+pkt = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert pkt["schema_version"] == 2 and pkt["blocking_findings_count"] == 1, pkt
+f0 = pkt["findings"][0]
+assert f0["source"] == "ocr" and f0["blocking"] is True and f0["severity"] == "high", f0
+assert f0["file"] == "src/s19f.py" and f0["line_start"] == 1 and "unsafe eval detected" in f0["body"], f0
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19F}" >/dev/null 2>&1 || rm -rf "${WT_S19F}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19g) stage-repo & pilot triage sidecar include --enable-remediation, remediation-packets, and Step (3b)
+S19G_HOME="${TEST_DIR}/s19g-home"
+mkdir -p "${S19G_HOME}/.gemini/config/sidecars"
+HOME="${S19G_HOME}" check_exit "19g stage-repo emits autonomous remediation triage sidecar" 0 \
+	"${CTL_SCRIPT}" stage-repo --repo ctrld-sync --stagger
+check "19g stage-repo and pilot triage sidecars contain remediation flags, grant, and Step (3b)" \
+	python3 - "${S19G_HOME}/.gemini/config/sidecars/proactive-triage-ctrld-sync/sidecar.json" \
+	"${REPO_ROOT}/configs/antigravity/sidecars/proactive-pilot-triage.sidecar.json" <<'PYTEST'
+import json, pathlib, sys
+for p_str in sys.argv[1:]:
+    doc = json.loads(pathlib.Path(p_str).read_text(encoding="utf-8"))
+    prompt = doc["args"][-1]
+    grants = doc["agent_permissions"]["access_grants"]
+    assert "--enable-remediation --max-remediation-attempts 2" in prompt, p_str
+    assert "(3b)" in prompt and "remediation-packets" in prompt, p_str
+    assert "REMEDIATION_DEFERRED_TO_HUMAN" in prompt and "REMEDIATION_VERIFY_FAILED" in prompt, p_str
+    assert any("antigravity-proactive-ctl.sh remediation-packets" in g for g in grants), grants
+PYTEST
+
 echo ""
 echo "Summary: PASS=${PASS} FAIL=${FAIL}"
 [[ ${FAIL} -eq 0 ]]

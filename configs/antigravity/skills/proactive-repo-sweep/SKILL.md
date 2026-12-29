@@ -329,7 +329,7 @@ Write `$HOME/.gemini/antigravity/proactive-reports/YYYY-MM-DD-<repo>.md`
 
 20 minutes after each sweep slot, the companion `[PROACTIVE-JUDGE-SHADOW]`
 sidecar runs
-`antigravity-proactive-ctl.sh judge --repo <repo> --date "$SWEEP_DATE" --cron "<sweep_cron>"`
+`antigravity-proactive-ctl.sh judge --repo <repo> --date "$SWEEP_DATE" --cron "<sweep_cron>" --local-tier2 --enable-remediation --max-remediation-attempts 2`
 to evaluate every `UNJUDGED` candidate worktree across:
 
 - **Tier 1 (Local / Graph):** fast `verify --test-cmd true` policy/coverage
@@ -338,13 +338,33 @@ to evaluate every `UNJUDGED` candidate worktree across:
   `ocr delegate preview`, and `gitnexus-review` (`node .gitnexus/run.cjs impact`
   upstream blast-radius + symbol test-reference check).
 - **Tier 2 (Reviewer Stack — never run on `sentinel` or
-  `SECURITY_REPORT_ONLY`):** `open-code-review`
-  (`ocr review --audience agent --format json`), `CodeRabbit`
-  (`coderabbit review --agent --committed --base-commit <base_sha>`), and
-  sparing LiveReview
-  (`lrc review --no-serve --output json --range <base_sha>...HEAD` only on
-  `<= 250` LOC tie-breakers at `< 1` run/day with `>= 2000` remaining monthly
-  LOC).
+  `SECURITY_REPORT_ONLY`):** Greptile `/cli-review` primary
+  (`greptile review --target-branch <base_sha> --json --no-color`, using the
+  ChatGPT Pro weekly allotment with Greptile credits backup), local
+  `open-code-review` fallback
+  (`ocr review --audience agent --format json`, Mistral primary with OpenRouter
+  fallback), CodeRabbit/Qodo deferred to native GitHub webhooks post-promotion
+  under `--local-tier2` (or local `coderabbit review --agent` without
+  `--local-tier2`), and opt-in LiveReview
+  (`--with-lrc`, `<= 250` LOC tie-breakers at `< 1` run/day with `>= 2000`
+  remaining monthly LOC).
+- **Bounded Autonomous Remediation Loop:** For fixable non-sentinel
+  `JUDGE_ESCALATE_HUMAN` findings (`REVIEWER_FINDINGS_PRESENT`,
+  `CRITICAL_UNTESTED_BLAST_RADIUS`, or `UPSTREAM_MERGE_CONFLICT`), Judge emits
+  a `0600` schema-v2 `<wt_git_dir>/remediation-packet.json` containing the
+  normalized blocking/non-blocking findings (file, line range, severity, title,
+  body), `changed_files`, `verify_cmd`, `tier2.greptile_review_id`, and
+  convergence counters (max `2` attempts, strict reduction required). Step
+  `(3b)` of the Judge sidecar reads active packets via
+  `antigravity-proactive-ctl.sh remediation-packets --repo <repo>` (or the
+  `remediation_packet=` paths printed by `judge`), never modifies primary
+  checkouts, `.jules/sentinel.md`, or protected build/harness files, escalates
+  cleanly on `UPSTREAM_MERGE_CONFLICT`, false positives, or architectural
+  decisions (`REMEDIATION_DEFERRED_TO_HUMAN`), applies minimal targeted fixes
+  inside the isolated worktree, runs `proactive-worktree.sh verify` before
+  committing (reverting and escalating with `REMEDIATION_VERIFY_FAILED` if
+  verification fails), commits locally, and re-runs `judge` (since moving
+  `HEAD` automatically transitions `REMEDIATING` back to `UNJUDGED`).
 - **Ledger & Digest Resolution:** Appends a `0600` receipt to
   `$HOME/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl`,
   appends `## Judge Evaluation` ending with deterministic
