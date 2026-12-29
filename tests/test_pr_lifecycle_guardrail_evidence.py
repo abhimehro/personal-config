@@ -265,6 +265,10 @@ class EvidenceDecisionTests(unittest.TestCase):
                 True,
             ),
             (
+                {"author": {"login": "cursor-agent[bot]"}, "changed_paths": ["uv.lock"]},
+                True,
+            ),
+            (
                 {
                     "author": {"login": "dependabot[bot]"},
                     "changed_paths": [".github/workflows/ci.yaml"],

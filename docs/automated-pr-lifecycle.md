@@ -611,6 +611,12 @@ still recorded and is still non-sticky by itself. A Dependabot minor or patch
 bump that changes only `.github/workflows/*` or only lockfile-taxonomy paths,
 does not change a `permissions:` block, keeps `uses:` actions pinned to full
 40-hex SHAs, has green required checks, and is `MERGEABLE` is `PASS_ROUTINE`.
+Any other BOT-authored PR that touches only lockfile-taxonomy paths with the
+same green/`MERGEABLE` evidence and no net-new packages, no major version
+bumps, and no flagged CVE/GHSA advisories in the diff or title is also
+`PASS_ROUTINE` (checksum-only lockfile refreshes included). Lockfile lanes
+stay `REVIEW_SECURITY` when the diff adds packages, carries a major bump, or
+flags an advisory, or when the PR also changes manifests, code, or workflows.
 Major bumps, permission changes, unpinned refs, unknown or red required checks,
 and a PR that is not mergeable stay held. Advisory checks named in
 `lifecycle.unblock.advisory_checks` (Codacy, `jules/review`, `review`, and the

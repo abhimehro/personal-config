@@ -120,6 +120,7 @@ class ReplayItemsTests(unittest.TestCase):
                         "classification_without_sensitive_path",
                         "jules_journal",
                         "dependabot_routine",
+                        "lockfile_routine",
                     },
                     set(report["rules"]),
                 )
