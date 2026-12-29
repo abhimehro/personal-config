@@ -5,7 +5,7 @@
     "agentapi",
     "new-conversation",
     "--",
-    "[PROACTIVE-JUDGE-SHADOW] Weekday 08:35 local (America/Chicago) post-sweep Judge & queue resolution for the ctrld-sync pilot (2B, shadow-ledger + two-tier state transitions). Do NOT push, open PRs, or re-run the sweep. Wrap shell commands in __HOME__/bin/agent-zsh -c '...'. Steps: (1) Resolve SWEEP_DATE via `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh sweep-date --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5'` and check __HOME__/.gemini/antigravity/proactive-reports/$SWEEP_DATE-ctrld-sync.md. (2) If no digest exists, run `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh audit-missed --date \"$SWEEP_DATE\" --repo ctrld-sync --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5'` once (if it outputs SWEEP_IN_PROGRESS, defer cleanly without writing MISSED). (3) Run `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh judge --repo ctrld-sync --date \"$SWEEP_DATE\" --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5' --local-tier2` to evaluate all UNJUDGED candidate worktrees across Tier 1 (merge-tree, check-collisions, ocr delegate preview, gitnexus-review) and Tier 2 (local ocr review with Mistral primary / OpenRouter fallback API egress; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), run base-check automatically on any provisional GATE_FAILURE verify failure not already decided by the policy probe, retire JUDGE_REJECT regressions, transition JUDGE_PASS_ROUTINE / JUDGE_ESCALATE_HUMAN worktrees to JUDGED, auto-expire >7d JUDGED worktrees on disk, and append 0600 receipts to judge-shadow-ledger.jsonl. (4) Post a TIGHT summary with: repo, Status, Substatus, Judge Verdict(s), judge_status, Queue Health (unjudged_open, judged_open, remediating_open, expired_preserved), verify exit code, diff size (files/+/-), and a one-line call: 'worth a look' or 'skip'. Never print secrets or sentinel details beyond Status and local digest path."
+    "[PROACTIVE-JUDGE-SHADOW] Weekday 08:35 local (America/Chicago) post-sweep Judge & queue resolution for the ctrld-sync pilot (2B, shadow-ledger + two-tier state transitions). Do NOT push, open PRs, or re-run the sweep. Wrap shell commands in __HOME__/bin/agent-zsh -c '...'. Steps: (1) Resolve SWEEP_DATE via `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh sweep-date --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5'` and check __HOME__/.gemini/antigravity/proactive-reports/$SWEEP_DATE-ctrld-sync.md. (2) If no digest exists, run `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh audit-missed --date \"$SWEEP_DATE\" --repo ctrld-sync --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5'` once (if it outputs SWEEP_IN_PROGRESS, defer cleanly without writing MISSED). (3) Run `__HOME__/.gemini/config/proactive/scripts/antigravity-proactive-ctl.sh judge --repo ctrld-sync --date \"$SWEEP_DATE\" --cron 'CRON_TZ=America/Chicago 15 8 * * 1-5' --local-tier2` to evaluate all UNJUDGED candidate worktrees across Tier 1 (merge-tree, check-collisions, ocr delegate preview, gitnexus-review) and Tier 2 (Greptile /cli-review primary using ChatGPT Pro weekly allotment + credits backup, with local ocr review Mistral/OpenRouter fallback; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), run base-check automatically on any provisional GATE_FAILURE verify failure not already decided by the policy probe, retire JUDGE_REJECT regressions, transition JUDGE_PASS_ROUTINE / JUDGE_ESCALATE_HUMAN worktrees to JUDGED, auto-expire >7d JUDGED worktrees on disk, and append 0600 receipts to judge-shadow-ledger.jsonl. (4) Post a TIGHT summary with: repo, Status, Substatus, Judge Verdict(s), judge_status, Queue Health (unjudged_open, judged_open, remediating_open, expired_preserved), verify exit code, diff size (files/+/-), and a one-line call: 'worth a look' or 'skip'. Never print secrets or sentinel details beyond Status and local digest path."
   ],
   "restart_policy": "always",
   "display_name": "Proactive Judge & Triage (ctrld-sync Pilot)",
@@ -32,11 +32,14 @@
       "command(gh pr list)",
       "command(gh auth status)",
       "command(ocr)",
+      "command(greptile)",
+      "command(__HOME__/Library/pnpm/bin/greptile)",
       "command(coderabbit)",
       "command(lrc)",
       "command(node)",
       "command(gitnexus)",
       "command(git -C)",
+      "execute_url(api.greptile.com)",
       "execute_url(api.mistral.ai)",
       "execute_url(openrouter.ai)"
     ]

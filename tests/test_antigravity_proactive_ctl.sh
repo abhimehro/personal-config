@@ -3197,6 +3197,158 @@ PYTEST
 git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S18}" >/dev/null 2>&1 || rm -rf "${WT_S18}"
 git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
 
+# (19) Greptile /cli-review primary: P2 passes without OCR, P1 escalates, failure falls back to OCR, sentinel skipped_privacy
+S19_BIN="${TEST_DIR}/s19-gt-bin"
+mkdir -p "${S19_BIN}"
+S19_GT_LOG="${TEST_DIR}/s19-gt-calls.log"
+S19_OCR_LOG="${TEST_DIR}/s19-ocr-calls.log"
+S19_GT_MODE="${TEST_DIR}/s19-gt-mode"
+cat >"${S19_BIN}/greptile" <<MOCK
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${S19_GT_LOG}"
+mode="\$(cat '${S19_GT_MODE}' 2>/dev/null || echo 'p2')"
+if [[ "\${1:-}" == "review" ]]; then
+	case "\${mode}" in
+	p2)
+		echo '{"id":"rev-p2","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":4,"riskLevel":"LOW","findings":[{"severity":"P2","filePath":"src/s19.py","lineStart":1,"title":"minor style nit"}]}}'
+		exit 0
+		;;
+	p1)
+		echo '{"id":"rev-p1","status":"COMPLETED","tier":"PLUS","billingMode":"SEAT","result":{"confidenceScore":2,"riskLevel":"HIGH","findings":[{"severity":"P1","filePath":"src/s19.py","lineStart":1,"title":"unchecked edge case"}]}}'
+		exit 0
+		;;
+	fail)
+		echo 'upstream unavailable' >&2
+		exit 1
+		;;
+	esac
+fi
+exit 0
+MOCK
+cat >"${S19_BIN}/ocr" <<MOCK
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "delegate" ]]; then
+	echo '{"files":[]}'
+	exit 0
+fi
+if [[ "\${1:-}" == "review" ]]; then
+	printf '%s\n' "\$*" >>"${S19_OCR_LOG}"
+	out_path=""
+	prev=""
+	for a in "\$@"; do
+		if [[ "\$prev" == "--output" ]]; then out_path="\$a"; fi
+		prev="\$a"
+	done
+	printf '{"status":"completed","comments":[]}\n' >"\${out_path}"
+	exit 0
+fi
+exit 0
+MOCK
+chmod +x "${S19_BIN}/greptile" "${S19_BIN}/ocr"
+
+WT_S19="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens code-health --worktree-root "${S16_HARD_WT}")"
+printf 'def s19_fn():\n    return 19\n' >"${WT_S19}/src/s19.py"
+git -C "${WT_S19}" add src/s19.py
+git -C "${WT_S19}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "add s19_fn"
+PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" verify --worktree "${WT_S19}" --lens code-health --test-cmd "true" >/dev/null
+cat >"${S16_HARD_REPORTS}/2027-01-05-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-05 - ctrld-sync)
+
+- Status: CANDIDATE_READY
+- Substatus: NONE
+- Lens: code-health
+- Worktree: ${WT_S19}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-05-ctrld-sync.md"
+
+# (19a) P2 passes and spares OCR
+printf 'p2\n' >"${S19_GT_MODE}"
+: >"${S19_GT_LOG}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge uses greptile primary and passes on P2 without invoking ocr" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19a: ledger records greptile_review=completed, ocr skipped_greptile_primary, JUDGE_PASS_ROUTINE" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" "${S19_OCR_LOG}" "${S19_GT_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_PASS_ROUTINE", w[-1]
+assert w[-1]["greptile_review"] == "completed", w[-1]
+assert w[-1]["tier2"]["greptile_counts"]["medium"] == 1, w[-1]
+assert w[-1]["ocr_review"] == "skipped_greptile_primary", w[-1]
+assert pathlib.Path(sys.argv[3]).read_text().strip() == "", "ocr should not have run"
+assert "--post" not in pathlib.Path(sys.argv[4]).read_text(), "greptile must never --post"
+PYTEST
+
+# (19b) P1 escalates as REVIEWER_FINDINGS_PRESENT
+printf 'p1\n' >"${S19_GT_MODE}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge escalates on greptile P1 finding" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 --force-rejudge \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19b: ledger records REVIEWER_FINDINGS_PRESENT with greptile high=1" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_ESCALATE_HUMAN", w[-1]
+assert w[-1]["subreason"] == "REVIEWER_FINDINGS_PRESENT", w[-1]
+assert w[-1]["tier2"]["greptile_counts"]["high"] == 1, w[-1]
+PYTEST
+
+# (19c) Greptile failure falls back cleanly to OCR review
+printf 'fail\n' >"${S19_GT_MODE}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "judge falls back to ocr when greptile fails" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-05 --local-tier2 --force-rejudge \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19c: ledger records greptile degraded, ocr completed, JUDGE_PASS_ROUTINE" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19}" "${S19_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_PASS_ROUTINE", w[-1]
+assert w[-1]["greptile_review"] == "degraded", w[-1]
+assert w[-1]["ocr_review"] == "completed", w[-1]
+assert "review" in pathlib.Path(sys.argv[3]).read_text(), "ocr fallback should have run"
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19}" >/dev/null 2>&1 || rm -rf "${WT_S19}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
+# (19d) Sentinel privacy gate never invokes Greptile
+WT_S19_SEC="$(PATH="${S16_HARD_BIN}:${PATH}" "${WT_SCRIPT}" prepare --repo abhimehro/ctrld-sync --repo-path "${S16_HARD_CLONE}" --lens sentinel --worktree-root "${S16_HARD_WT}")"
+printf 'def s19_sec():\n    return 0\n' >"${WT_S19_SEC}/src/s19_sec.py"
+git -C "${WT_S19_SEC}" add src/s19_sec.py
+git -C "${WT_S19_SEC}" -c user.email="test@example.com" -c user.name="Test" commit -q -m "sentinel: local repro"
+cat >"${S16_HARD_REPORTS}/2027-01-06-ctrld-sync.md" <<EOF
+# Proactive Sweep Digest (2027-01-06 - ctrld-sync)
+
+- Status: SECURITY_REPORT_ONLY
+- Substatus: NONE
+- Lens: sentinel
+- Worktree: ${WT_S19_SEC}
+EOF
+chmod 600 "${S16_HARD_REPORTS}/2027-01-06-ctrld-sync.md"
+: >"${S19_GT_LOG}"
+: >"${S19_OCR_LOG}"
+PROACTIVE_GREPTILE_BIN="${S19_BIN}/greptile" PATH="${S19_BIN}:${S16_HARD_BIN}:${PATH}" check_exit "sentinel privacy gate skips greptile and ocr" 0 \
+	"${CTL_SCRIPT}" judge --repo ctrld-sync --date 2027-01-06 --local-tier2 \
+	--worktree-root "${S16_HARD_WT}" --repo-root-parent "${S16_HARD_REPOS}"
+check "19d: sentinel ledger records greptile_review=skipped_privacy and zero greptile calls" \
+	python3 - "${S16_HARD_HOME}/.gemini/antigravity/proactive-reports/judge-shadow-ledger.jsonl" "${WT_S19_SEC}" "${S19_GT_LOG}" "${S19_OCR_LOG}" <<'PYTEST'
+import json, pathlib, sys
+rows = [json.loads(l) for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l.strip()]
+w = [r for r in rows if r.get("worktree") == sys.argv[2]]
+assert w[-1]["verdict"] == "JUDGE_ESCALATE_HUMAN", w[-1]
+assert w[-1]["greptile_review"] == "skipped_privacy", w[-1]
+assert w[-1]["ocr_review"] == "skipped_privacy", w[-1]
+assert pathlib.Path(sys.argv[3]).read_text().strip() == "", "greptile must not run on sentinel"
+assert pathlib.Path(sys.argv[4]).read_text().strip() == "", "ocr must not run on sentinel"
+PYTEST
+git -C "${S16_HARD_CLONE}" worktree remove --force "${WT_S19_SEC}" >/dev/null 2>&1 || rm -rf "${WT_S19_SEC}"
+git -C "${S16_HARD_CLONE}" worktree prune >/dev/null 2>&1 || true
+
 echo ""
 echo "Summary: PASS=${PASS} FAIL=${FAIL}"
 [[ ${FAIL} -eq 0 ]]

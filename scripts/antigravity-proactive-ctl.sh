@@ -874,6 +874,19 @@ PY
 	else
 		echo "ocr_cli=absent"
 	fi
+	local greptile_bin="${PROACTIVE_GREPTILE_BIN:-${HOME}/Library/pnpm/bin/greptile}"
+	if [[ -x ${greptile_bin} ]]; then
+		local gt_ver=""
+		gt_ver="$("${greptile_bin}" --version 2>/dev/null | head -n 1 || echo "unknown")"
+		echo "greptile_cli=ok (${gt_ver})"
+		if "${greptile_bin}" whoami >/dev/null 2>&1; then
+			echo "greptile_auth=ok"
+		else
+			echo "greptile_auth=unauthenticated"
+		fi
+	else
+		echo "greptile_cli=absent"
+	fi
 
 	local r=""
 	for r in "${target_repos[@]}"; do
@@ -1194,7 +1207,7 @@ triage_prompt = (
     f"(2) If no digest exists, run `{ctl_sh} audit-missed --date \"$SWEEP_DATE\" --repo {repo_name} --cron {quoted_cron}` once (if it outputs SWEEP_IN_PROGRESS, defer cleanly without writing MISSED). "
     f"(3) Run `{ctl_sh} judge --repo {repo_name} --date \"$SWEEP_DATE\" --cron {quoted_cron} --local-tier2` to evaluate all UNJUDGED "
     "candidate worktrees across Tier 1 (merge-tree, check-collisions, ocr delegate preview, gitnexus-review) and Tier 2 "
-    "(local ocr review with Mistral primary / OpenRouter fallback API egress; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), "
+    "(Greptile /cli-review primary using ChatGPT Pro weekly allotment + credits backup, with local ocr review Mistral/OpenRouter fallback; lrc disabled unless explicitly requested via --with-lrc; CodeRabbit/Qodo run natively on GitHub webhooks post-promotion; never transmit sentinel diffs to cloud reviewers), "
     "run base-check automatically on any provisional GATE_FAILURE verify failure not already decided by the policy probe, retire JUDGE_REJECT regressions, transition "
     "JUDGE_PASS_ROUTINE / JUDGE_ESCALATE_HUMAN worktrees to JUDGED, auto-expire >7d JUDGED worktrees on disk, and append "
     "0600 receipts to judge-shadow-ledger.jsonl. "
@@ -1261,11 +1274,14 @@ triage_doc = {
             "command(gh pr list)",
             "command(gh auth status)",
             "command(ocr)",
+            "command(greptile)",
+            f"command({home_dir}/Library/pnpm/bin/greptile)",
             "command(coderabbit)",
             "command(lrc)",
             "command(node)",
             "command(gitnexus)",
             "command(git -C)",
+            "execute_url(api.greptile.com)",
             "execute_url(api.mistral.ai)",
             "execute_url(openrouter.ai)",
         ],
@@ -3263,6 +3279,62 @@ def parse_gitnexus_status_json(raw_text):
     return data if isinstance(data, dict) else None
 
 
+def parse_greptile_review(raw_text, rc):
+    """Parse `greptile review --json` output without exposing secrets."""
+    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    meta = {"id": "", "tier": "", "billing_mode": "", "confidence": None, "risk_level": ""}
+    if not raw_text:
+        return False, "degraded", counts, meta, f"exit_{rc}"
+    brace = raw_text.find("{")
+    if brace == -1:
+        return False, "degraded", counts, meta, (f"exit_{rc}" if rc != 0 else "parse_failed")
+    try:
+        data = json.loads(raw_text[brace:])
+    except json.JSONDecodeError:
+        return False, "degraded", counts, meta, "parse_failed"
+    if not isinstance(data, dict):
+        return False, "degraded", counts, meta, "parse_failed"
+    meta["id"] = str(data.get("id") or "")
+    meta["tier"] = str(data.get("tier") or "")
+    meta["billing_mode"] = str(data.get("billingMode") or "")
+    status_raw = str(data.get("status") or "").strip().upper()
+    result = data.get("result")
+    if rc != 0 or status_raw != "COMPLETED" or not isinstance(result, dict):
+        reason = str(data.get("failureReason") or data.get("skipReason") or (f"status_{status_raw.lower()}" if status_raw else f"exit_{rc}")).strip()
+        return False, "degraded", counts, meta, reason[:80]
+    meta["confidence"] = result.get("confidenceScore")
+    meta["risk_level"] = str(result.get("riskLevel") or "")
+    findings = result.get("findings")
+    if isinstance(findings, list):
+        for item in findings:
+            if not isinstance(item, dict):
+                continue
+            sev = str(item.get("severity") or item.get("priority") or item.get("level") or "low").strip().upper()
+            if sev in ("P0", "CRITICAL"):
+                counts["critical"] += 1
+            elif sev in ("P1", "HIGH", "MAJOR"):
+                counts["high"] += 1
+            elif sev in ("P2", "MEDIUM", "MINOR"):
+                counts["medium"] += 1
+            else:
+                counts["low"] += 1
+    return True, "completed", counts, meta, ""
+
+
+def resolve_greptile_bin():
+    """Return Greptile CLI path unless disabled; keeps unit tests isolated by HOME."""
+    if os.environ.get("PROACTIVE_DISABLE_GREPTILE", "") == "1":
+        return None
+    env_bin = (os.environ.get("PROACTIVE_GREPTILE_BIN") or "").strip()
+    if env_bin:
+        p = pathlib.Path(env_bin)
+        return str(p) if (p.is_file() and os.access(p, os.X_OK)) else None
+    pnpm_gt = pathlib.Path.home() / "Library" / "pnpm" / "bin" / "greptile"
+    if pnpm_gt.is_file() and os.access(pnpm_gt, os.X_OK):
+        return str(pnpm_gt)
+    return None
+
+
 def parse_ocr_review(raw_text):
     counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
     if not raw_text.strip():
@@ -3783,6 +3855,11 @@ for repo in target_repos:
             diff_loc = 0
             diff_loc_measured = False
             open_pr_collisions_checked = False
+            greptile_ok = False
+            greptile_status = "unavailable"
+            greptile_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+            greptile_meta = {"id": "", "tier": "", "billing_mode": "", "confidence": None, "risk_level": ""}
+            greptile_error_reason = ""
             ocr_review_ok = False
             ocr_status = "skipped"
             ocr_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
@@ -3958,6 +4035,7 @@ for repo in target_repos:
                         timeout_s=30,
                     )
                     ocr_preview_status = "ok" if rc_op == 0 else "degraded"
+                greptile_status = "skipped_privacy"
                 ocr_status = "skipped_privacy"
                 coderabbit_status = "skipped_privacy"
                 lrc_status = "skipped_privacy"
@@ -4136,7 +4214,55 @@ for repo in target_repos:
                     and collisions_rc == 0
                     and open_pr_collisions_checked
                 ):
-                    if ocr_bin:
+                    greptile_bin = resolve_greptile_bin()
+                    if greptile_bin:
+                        gt_instructions = (
+                            f"Proactive {lens} candidate on abhimehro/{repo}; "
+                            "focus on correctness, regressions, and security."
+                        )
+                        gt_cmd = [
+                            greptile_bin,
+                            "review",
+                            "--target-branch",
+                            base_sha,
+                            "--json",
+                            "--no-color",
+                            "--instructions",
+                            gt_instructions,
+                        ]
+                        gt_rc, gt_out, gt_err = run_bounded(gt_cmd, cwd=wt_dir, timeout_s=300)
+                        if gt_rc != 0 and any(
+                            tok in (gt_err or "").lower()
+                            for tok in ("invalid target", "unknown target", "not found", "branch", "unresolved", "ref")
+                        ):
+                            gt_cmd_fb = [
+                                greptile_bin,
+                                "review",
+                                "--target-branch",
+                                default_branch,
+                                "--json",
+                                "--no-color",
+                                "--instructions",
+                                gt_instructions,
+                            ]
+                            gt_rc, gt_out, gt_err = run_bounded(gt_cmd_fb, cwd=wt_dir, timeout_s=300)
+                        (
+                            greptile_ok,
+                            greptile_status,
+                            greptile_counts,
+                            greptile_meta,
+                            greptile_error_reason,
+                        ) = parse_greptile_review(gt_out, gt_rc)
+                        if greptile_ok:
+                            ocr_status = "skipped_greptile_primary"
+                        else:
+                            sys.stderr.write(
+                                f"[WARN] judge: greptile review degraded ({greptile_error_reason or f'exit_{gt_rc}'}); falling back to ocr review\n"
+                            )
+
+                    if greptile_ok:
+                        pass
+                    elif ocr_bin:
                         with tempfile.TemporaryDirectory(prefix="proactive-judge-ocr-") as tmp_d:
                             tmp_ocr = pathlib.Path(tmp_d) / "ocr-review.json"
                             ocr_base_args = [
@@ -4181,6 +4307,8 @@ for repo in target_repos:
                                         fb_prov,
                                         "--model",
                                         fb_model,
+                                        "--effort",
+                                        "low",
                                         "--audience",
                                         "agent",
                                         "--format",
@@ -4194,7 +4322,7 @@ for repo in target_repos:
                                         "-b",
                                         f"Proactive {lens} candidate on abhimehro/{repo}",
                                     ]
-                                    fb_rc, fb_out, fb_err = run_bounded(fb_args, cwd=wt_dir, timeout_s=180)
+                                    fb_rc, fb_out, fb_err = run_bounded(fb_args, cwd=wt_dir, timeout_s=240)
                                     raw_fb = ""
                                     if tmp_ocr_fb.is_file():
                                         raw_fb = tmp_ocr_fb.read_text(encoding="utf-8", errors="replace")
@@ -4310,6 +4438,7 @@ for repo in target_repos:
                     else:
                         lrc_status = "skipped_policy"
                 elif skip_tier2:
+                    greptile_status = "skipped_tier2"
                     ocr_status = "skipped_tier2"
                     coderabbit_status = "skipped_tier2"
                     lrc_status = "skipped_policy"
@@ -4326,6 +4455,13 @@ for repo in target_repos:
                     )
                 )
                 untested_critical = has_untested_critical_sym or ((gitnexus_risk == "CRITICAL") and (symbol_test_refs == 0))
+                local_reviewer_ok = greptile_ok or ocr_review_ok
+                blocking_local_findings = (
+                    greptile_counts["critical"]
+                    + greptile_counts["high"]
+                    + ocr_counts["critical"]
+                    + ocr_counts["high"]
+                )
                 coderabbit_ok = (
                     (coderabbit_status == "review_completed" and (cr_counts["critical"] + cr_counts["major"]) == 0)
                     or (local_tier2 and coderabbit_status == "deferred_github_webhook")
@@ -4343,8 +4479,8 @@ for repo in target_repos:
                     and open_pr_collisions_checked
                     and not skip_tier2
                     and not gitnexus_degraded
-                    and ocr_review_ok
-                    and (ocr_counts["critical"] + ocr_counts["high"]) == 0
+                    and local_reviewer_ok
+                    and blocking_local_findings == 0
                     and coderabbit_ok
                     and not lrc_blocking
                     and not untested_critical
@@ -4370,7 +4506,7 @@ for repo in target_repos:
                     elif untested_critical:
                         subreason = "CRITICAL_UNTESTED_BLAST_RADIUS"
                     elif (
-                        (ocr_counts["critical"] + ocr_counts["high"]) > 0
+                        blocking_local_findings > 0
                         or (cr_counts["critical"] + cr_counts["major"]) > 0
                         or (lrc_counts["critical"] + lrc_counts["high"] + lrc_counts["major"]) > 0
                     ):
@@ -4402,7 +4538,9 @@ for repo in target_repos:
             ):
                 if subreason == "REVIEWER_FINDINGS_PRESENT":
                     remediation_findings_count = (
-                        ocr_counts["critical"]
+                        greptile_counts["critical"]
+                        + greptile_counts["high"]
+                        + ocr_counts["critical"]
                         + ocr_counts["high"]
                         + cr_counts["critical"]
                         + cr_counts["major"]
@@ -4442,6 +4580,8 @@ for repo in target_repos:
                                 "symbol_test_refs": symbol_test_refs,
                             },
                             "tier2": {
+                                "greptile_review": greptile_status,
+                                "greptile_counts": greptile_counts,
                                 "ocr_review": ocr_status,
                                 "ocr_counts": ocr_counts,
                                 "coderabbit": coderabbit_status,
@@ -4496,6 +4636,10 @@ for repo in target_repos:
                 "symbol_test_refs": symbol_test_refs,
             }
             tier2_summary = {
+                "greptile_review": greptile_status,
+                "greptile_counts": greptile_counts,
+                "greptile_meta": greptile_meta,
+                "greptile_error_reason": greptile_error_reason,
                 "ocr_review": ocr_status,
                 "ocr_counts": ocr_counts,
                 "ocr_fallback_used": ocr_fallback_used,
@@ -4524,6 +4668,7 @@ for repo in target_repos:
                 "subreason": subreason,
                 "diff_files": files_changed,
                 "diff_loc": diff_loc,
+                "greptile_review": greptile_status,
                 "ocr_review": ocr_status,
                 "coderabbit": coderabbit_status,
                 "lrc": lrc_status,
@@ -4675,6 +4820,12 @@ for repo in target_repos:
             action_line = f"Action: promote | reject | expire (default: expire on {cand_expire_date})"
 
         mt_label = "clean" if merge_tree_clean else "conflict_or_unrun"
+        gt_digest_part = (
+            f"greptile={greptile_status} (critical={greptile_counts['critical']}, high={greptile_counts['high']}, "
+            f"medium={greptile_counts['medium']}, low={greptile_counts['low']}), "
+            if greptile_status != "unavailable"
+            else ""
+        )
         eval_section = (
             "## Judge Evaluation\n\n"
             f"- Date: {sweep_date}\n"
@@ -4685,7 +4836,7 @@ for repo in target_repos:
             f"- Tier 1: verify_probe_rc={v_rc}, base_check={base_check_verdict}, merge_tree={mt_label}, "
             f"collisions_rc={collisions_rc}, gitnexus_risk={gitnexus_risk} (test_refs={symbol_test_refs}), "
             f"ocr_preview={ocr_preview_status}\n"
-            f"- Tier 2: ocr_review={ocr_status} (critical={ocr_counts['critical']}, high={ocr_counts['high']}, "
+            f"- Tier 2: {gt_digest_part}ocr_review={ocr_status} (critical={ocr_counts['critical']}, high={ocr_counts['high']}, "
             f"medium={ocr_counts['medium']}, low={ocr_counts['low']}), "
             f"coderabbit={coderabbit_status} (critical={cr_counts['critical']}, major={cr_counts['major']}, "
             f"minor={cr_counts['minor']}, trivial={cr_counts['trivial']}, info={cr_counts['info']}), "
