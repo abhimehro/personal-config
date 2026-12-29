@@ -48,11 +48,11 @@ usage() {
 Usage:
   proactive-worktree.sh prepare [--repo <owner/name|name>] --repo-path <dir> --lens <lens> [--worktree-root <dir>] [--mode <local|draft-pr>]
   proactive-worktree.sh verify --worktree <dir> [--lens <lens>] [--test-cmd <cmd>] [--numeric-check-cmd <cmd>] [--allow-harness-changes] [--allow-test-edits] [--expected-test-count <n>]
-  proactive-worktree.sh check-collisions --repo <owner/name> --file <relpath> [--file <relpath> ...] [--repo-path <dir>] [--include-worktrees] [--exclude-worktree <dir>]
+  proactive-worktree.sh check-collisions --repo <owner/name> --file <relpath> [--file <relpath> ...] [--repo-path <dir>] [--include-worktrees] [--exclude-worktree <dir>] [--include-expired]
   proactive-worktree.sh check-throttle --repo <owner/name> [--worktree-root <dir>] [--max-open <n>] [--max-judged-open <n>] [--max-age-days <days>] [--now-epoch <sec>] [--repo-path <dir>] [--include-worktrees] [--auto-expire]
-  proactive-worktree.sh set-state --worktree <dir> --state <UNJUDGED|JUDGED|EXPIRED|REJECTED> [--verdict <verdict>] [--subreason <reason>] [--expected-head <sha>] [--allow-dirty-fingerprint] [--expected-dirty-fingerprint <sha256>]
+  proactive-worktree.sh set-state --worktree <dir> --state <UNJUDGED|JUDGED|REMEDIATING|EXPIRED|REJECTED> [--verdict <verdict>] [--subreason <reason>] [--expected-head <sha>] [--allow-dirty-fingerprint] [--expected-dirty-fingerprint <sha256>] [--remediation-attempt <n>] [--remediation-packet <path>] [--remediation-findings <n>]
   proactive-worktree.sh reopen --worktree <dir>
-  proactive-worktree.sh cleanup [--worktree-root <dir>] [--ttl-days <days>] [--prune-merged]
+  proactive-worktree.sh cleanup [--worktree-root <dir>] [--ttl-days <days>] [--prune-merged] [--archive-expired] [--repo <owner/name|name>] [--archive-dir <dir>]
   proactive-worktree.sh preflight --repo <owner/name> --repo-path <dir> [--worktree-root <dir>] [--auto-heal] [--skip-fetch]
   proactive-worktree.sh print-test-cmd --repo-name <name>
 
@@ -1189,6 +1189,7 @@ cmd_check_collisions() {
 	local repo=""
 	local repo_path=""
 	local include_worktrees=0
+	local include_expired=0
 	local target_files=()
 	local excluded_worktrees=()
 
@@ -1208,6 +1209,10 @@ cmd_check_collisions() {
 			;;
 		--include-worktrees)
 			include_worktrees=1
+			shift
+			;;
+		--include-expired)
+			include_expired=1
 			shift
 			;;
 		--exclude-worktree)
@@ -1299,9 +1304,9 @@ cmd_check_collisions() {
 			require_fresh_origin_ref "${repo_path}"
 		fi
 
-		local cand="" cand_base="" cand_dirty="" cand_branch=""
+		local cand="" cand_base="" cand_dirty="" cand_branch="" cand_head="" cand_skip_expired=0
 		for cand in ${candidate_dirs[@]+"${candidate_dirs[@]}"}; do
-			cand_dirty="$(git -C "${cand}" status --porcelain 2>/dev/null | head -1)"
+			cand_dirty="$(git -C "${cand}" status --porcelain --untracked-files=all 2>/dev/null | head -1)"
 			# A candidate whose work already merged is not a collision: its paths
 			# are on the base branch now, and counting it would block that file for
 			# up to the 21-day TTL. Uncommitted edits do count, so check dirtiness
@@ -1310,9 +1315,29 @@ cmd_check_collisions() {
 				continue
 			fi
 			cand_base=""
+			cand_skip_expired=0
 			cand_branch="$(git -C "${cand}" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+			cand_head="$(git -C "${cand}" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
 			wt_git_dir="$(git -C "${cand}" rev-parse --git-dir 2>/dev/null || true)"
 			if [[ -n ${wt_git_dir} ]] && [[ -f ${wt_git_dir}/proactive-meta.json ]]; then
+				if [[ ${include_expired} -eq 0 ]] && [[ -z ${cand_dirty} ]] && [[ -n ${cand_head} ]]; then
+					cand_skip_expired="$(
+						python3 - "${wt_git_dir}/proactive-meta.json" "${cand_head}" <<'PY' 2>/dev/null || echo "0"
+import json, sys
+meta = json.load(open(sys.argv[1], encoding="utf-8"))
+head_sha = sys.argv[2]
+raw_state = meta.get("lifecycle_state", "")
+exp_sha = meta.get("expired_head_sha") or meta.get("judged_head_sha", "")
+if raw_state == "EXPIRED" and exp_sha == head_sha and not meta.get("expired_dirty_fingerprint"):
+    print("1")
+else:
+    print("0")
+PY
+					)"
+				fi
+				if [[ ${cand_skip_expired} == "1" ]]; then
+					continue
+				fi
 				cand_base="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("base_sha",""))' "${wt_git_dir}/proactive-meta.json" 2>/dev/null || true)"
 			fi
 			if [[ -z ${cand_base} ]]; then
@@ -1620,6 +1645,9 @@ cmd_set_state() {
 	local expected_head=""
 	local allow_dirty_fp=0
 	local expected_dirty_fp=""
+	local remediation_attempt=""
+	local remediation_packet=""
+	local remediation_findings=""
 
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
@@ -1675,6 +1703,30 @@ cmd_set_state() {
 			expected_dirty_fp="$2"
 			shift 2
 			;;
+		--remediation-attempt)
+			if [[ $# -lt 2 ]]; then
+				echo "[ERROR] set-state: --remediation-attempt requires a value" >&2
+				exit 1
+			fi
+			remediation_attempt="$2"
+			shift 2
+			;;
+		--remediation-packet)
+			if [[ $# -lt 2 ]]; then
+				echo "[ERROR] set-state: --remediation-packet requires a value" >&2
+				exit 1
+			fi
+			remediation_packet="$2"
+			shift 2
+			;;
+		--remediation-findings)
+			if [[ $# -lt 2 ]]; then
+				echo "[ERROR] set-state: --remediation-findings requires a value" >&2
+				exit 1
+			fi
+			remediation_findings="$2"
+			shift 2
+			;;
 		*)
 			echo "[ERROR] Unknown flag for set-state: $1" >&2
 			exit 1
@@ -1686,11 +1738,19 @@ cmd_set_state() {
 		echo "[ERROR] set-state requires an existing --worktree and --state" >&2
 		exit 1
 	fi
+	if [[ -n ${remediation_attempt} ]] && [[ ! ${remediation_attempt} =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] set-state: --remediation-attempt must be a non-negative integer" >&2
+		exit 1
+	fi
+	if [[ -n ${remediation_findings} ]] && [[ ! ${remediation_findings} =~ ^[0-9]+$ ]]; then
+		echo "[ERROR] set-state: --remediation-findings must be a non-negative integer" >&2
+		exit 1
+	fi
 
 	case "${new_state}" in
-	UNJUDGED | JUDGED | EXPIRED | REJECTED) ;;
+	UNJUDGED | JUDGED | REMEDIATING | EXPIRED | REJECTED) ;;
 	*)
-		echo "[ERROR] Invalid --state '${new_state}' (expected UNJUDGED|JUDGED|EXPIRED|REJECTED)" >&2
+		echo "[ERROR] Invalid --state '${new_state}' (expected UNJUDGED|JUDGED|REMEDIATING|EXPIRED|REJECTED)" >&2
 		exit 1
 		;;
 	esac
@@ -1704,8 +1764,8 @@ cmd_set_state() {
 
 	local dirty=""
 	dirty="$(git -C "${wt_path}" status --porcelain --untracked-files=all 2>/dev/null || echo "UNKNOWN")"
-	if [[ ${new_state} == "JUDGED" ]] && [[ -n ${dirty} ]] && [[ ${allow_dirty_fp} -eq 0 ]]; then
-		echo "[ERROR] set-state: refusing to mark dirty worktree as JUDGED: ${wt_path}" >&2
+	if [[ ${new_state} == "JUDGED" || ${new_state} == "REMEDIATING" ]] && [[ -n ${dirty} ]] && [[ ${allow_dirty_fp} -eq 0 ]]; then
+		echo "[ERROR] set-state: refusing to mark dirty worktree as ${new_state}: ${wt_path}" >&2
 		exit 2
 	fi
 
@@ -1720,7 +1780,7 @@ cmd_set_state() {
 		exit 2
 	fi
 
-	python3 - "${wt_git_dir}/proactive-meta.json" "${new_state}" "${head_sha}" "${verdict}" "${subreason}" "${wt_path}" "${dirty}" "${allow_dirty_fp}" "${expected_dirty_fp}" <<'PY'
+	python3 - "${wt_git_dir}/proactive-meta.json" "${new_state}" "${head_sha}" "${verdict}" "${subreason}" "${wt_path}" "${dirty}" "${allow_dirty_fp}" "${expected_dirty_fp}" "${remediation_attempt}" "${remediation_packet}" "${remediation_findings}" <<'PY'
 import datetime as dt
 import fcntl
 import hashlib
@@ -1739,6 +1799,9 @@ wt_dir_str = sys.argv[6]
 dirty = sys.argv[7]
 allow_dirty_fp = sys.argv[8] == "1"
 expected_dirty_fp = sys.argv[9]
+rem_attempt = sys.argv[10]
+rem_packet = sys.argv[11]
+rem_findings = sys.argv[12]
 now_str = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
@@ -1836,6 +1899,24 @@ with open(lock_path, "a+", encoding="utf-8") as lock_fh:
             meta["judge_verdict"] = verdict
         if subreason:
             meta["judge_subreason"] = subreason
+    elif state == "REMEDIATING":
+        meta["remediating_head_sha"] = head_sha
+        meta["remediating_at"] = now_str
+        meta["judged_head_sha"] = head_sha
+        meta["judged_at"] = now_str
+        meta.pop("judged_dirty_fingerprint", None)
+        if verdict:
+            meta["judge_verdict"] = verdict
+        if subreason:
+            meta["judge_subreason"] = subreason
+        if rem_attempt:
+            meta["remediation_attempts"] = int(rem_attempt)
+        else:
+            meta["remediation_attempts"] = int(meta.get("remediation_attempts", 0)) + 1
+        if rem_packet:
+            meta["remediation_packet"] = rem_packet
+        if rem_findings:
+            meta["remediation_last_findings"] = int(rem_findings)
     elif state == "EXPIRED":
         meta["expired_head_sha"] = head_sha
         meta["expired_at"] = now_str
@@ -2239,9 +2320,12 @@ elif (
     print("EXPIRED")
     sys.exit(0)
 elif (
-    raw_state == "JUDGED"
+    raw_state in ("JUDGED", "REMEDIATING")
     and head_sha
-    and judged_sha == head_sha
+    and (
+        (raw_state == "JUDGED" and judged_sha == head_sha)
+        or (raw_state == "REMEDIATING" and meta.get("remediating_head_sha") == head_sha)
+    )
     and not meta.get("judged_dirty_fingerprint")
 ):
     eff_state = "JUDGED"
@@ -2274,7 +2358,7 @@ if eff_state == "JUDGED":
                     if dirty
                     else (not cur_dirty_fp)
                 )
-                if cur_raw != "JUDGED" or not head_sha or cur_jsha != head_sha or not fp_matches:
+                if cur_raw not in ("JUDGED", "REMEDIATING") or not head_sha or cur_jsha != head_sha or not fp_matches:
                     print("UNJUDGED")
                     sys.exit(0)
                 cur_anchor = meta.get("reopened_at") or meta.get("created_at", "")
@@ -2513,24 +2597,75 @@ prune_merged_worktrees() {
 	done <<<"${prune_dirs}"
 }
 
+worktree_matches_repo_filter() {
+	local worktree_dir="$1"
+	local filter_repo="$2"
+	if [[ -z ${filter_repo} ]]; then
+		return 0
+	fi
+	local wt_git_dir="" meta_repo=""
+	wt_git_dir="$(git -C "${worktree_dir}" rev-parse --git-dir 2>/dev/null || true)"
+	if [[ -n ${wt_git_dir} ]] && [[ -f "${wt_git_dir}/proactive-meta.json" ]]; then
+		meta_repo="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("repo_name",""))' "${wt_git_dir}/proactive-meta.json" 2>/dev/null || true)"
+		if [[ -n ${meta_repo} ]]; then
+			[[ ${meta_repo##*/} == "${filter_repo}" ]]
+			return $?
+		fi
+	fi
+	local wt_base=""
+	wt_base="$(basename "${worktree_dir}")"
+	[[ ${wt_base} =~ ^proactive-${filter_repo}-(bolt|code-health|palette|sentinel|cleanup|perf|security)-[0-9]{8}T[0-9]{6}Z ]]
+}
+
 cmd_cleanup() {
 	local wt_root="${DEFAULT_WT_ROOT}"
 	local ttl_days=21
 	local prune_merged=0
+	local archive_expired=0
+	local filter_repo=""
+	local archive_dir="${HOME}/.gemini/antigravity/proactive-reports/archive"
 
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--worktree-root)
+			if [[ $# -lt 2 || -z ${2:-} ]]; then
+				echo "[ERROR] cleanup: --worktree-root requires a value" >&2
+				exit 1
+			fi
 			wt_root="$2"
 			shift 2
 			;;
 		--ttl-days)
+			if [[ $# -lt 2 || -z ${2:-} ]]; then
+				echo "[ERROR] cleanup: --ttl-days requires a value" >&2
+				exit 1
+			fi
 			ttl_days="$2"
 			shift 2
 			;;
 		--prune-merged)
 			prune_merged=1
 			shift
+			;;
+		--archive-expired)
+			archive_expired=1
+			shift
+			;;
+		--repo)
+			if [[ $# -lt 2 || -z ${2:-} ]]; then
+				echo "[ERROR] cleanup: --repo requires a value" >&2
+				exit 1
+			fi
+			filter_repo="${2##*/}"
+			shift 2
+			;;
+		--archive-dir)
+			if [[ $# -lt 2 || -z ${2:-} ]]; then
+				echo "[ERROR] cleanup: --archive-dir requires a value" >&2
+				exit 1
+			fi
+			archive_dir="$2"
+			shift 2
 			;;
 		*)
 			echo "[ERROR] Unknown flag for cleanup: $1" >&2
@@ -2544,7 +2679,144 @@ cmd_cleanup() {
 	fi
 
 	if [[ ${prune_merged} -eq 1 ]]; then
-		prune_merged_worktrees "${wt_root}" "" ""
+		prune_merged_worktrees "${wt_root}" "${filter_repo}" ""
+		if [[ ${archive_expired} -eq 0 ]]; then
+			return 0
+		fi
+	fi
+
+	if [[ ${archive_expired} -eq 1 ]]; then
+		if [[ -L ${archive_dir} ]]; then
+			echo "[ERROR] cleanup: refusing symlinked --archive-dir: ${archive_dir}" >&2
+			exit 1
+		fi
+		mkdir -p "${archive_dir}"
+		chmod 700 "${archive_dir}"
+		local exp_dir=""
+		for exp_dir in "${wt_root}"/proactive-*; do
+			[[ -d ${exp_dir} ]] || continue
+			local exp_name=""
+			exp_name="$(basename "${exp_dir}")"
+			if ! worktree_matches_repo_filter "${exp_dir}" "${filter_repo}"; then
+				continue
+			fi
+			local exp_dirty=""
+			exp_dirty="$(git -C "${exp_dir}" status --porcelain --untracked-files=all 2>/dev/null || echo "UNKNOWN")"
+			if [[ -n ${exp_dirty} ]]; then
+				echo "[WARN] Preserving dirty worktree during --archive-expired: ${exp_dir}" >&2
+				continue
+			fi
+			local exp_git_dir=""
+			exp_git_dir="$(git -C "${exp_dir}" rev-parse --git-dir 2>/dev/null || true)"
+			if [[ -z ${exp_git_dir} ]] || [[ ! -f "${exp_git_dir}/proactive-meta.json" ]]; then
+				continue
+			fi
+			local exp_head=""
+			exp_head="$(git -C "${exp_dir}" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
+			[[ -n ${exp_head} ]] || continue
+			local exp_branch=""
+			exp_branch="$(git -C "${exp_dir}" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+			local exp_info=""
+			exp_info="$(
+				python3 - "${exp_git_dir}/proactive-meta.json" "${exp_head}" <<'PY' 2>/dev/null || true
+import json, sys
+meta = json.load(open(sys.argv[1], encoding="utf-8"))
+head_sha = sys.argv[2]
+raw_state = meta.get("lifecycle_state", "")
+exp_sha = meta.get("expired_head_sha") or meta.get("judged_head_sha", "")
+if raw_state == "EXPIRED" and exp_sha == head_sha and not meta.get("expired_dirty_fingerprint"):
+    print(f"EXPIRED\t{meta.get('base_sha', '')}\t{meta.get('repo_path', '')}")
+PY
+			)"
+			[[ -n ${exp_info} ]] || continue
+			local exp_state="" exp_base="" exp_repo_path=""
+			IFS=$'\t' read -r exp_state exp_base exp_repo_path <<<"${exp_info}"
+			[[ ${exp_state} == "EXPIRED" ]] || continue
+
+			local patch_file="${archive_dir}/${exp_name}.patch"
+			local meta_archive="${archive_dir}/${exp_name}.meta.json"
+			local expected_tree=""
+			expected_tree="$(git -C "${exp_dir}" rev-parse --verify --quiet "${exp_head}^{tree}" 2>/dev/null || true)"
+			local patch_ok=0
+			if [[ -n ${exp_base} && -n ${expected_tree} ]]; then
+				(
+					umask 077
+					git -C "${exp_dir}" diff --binary "${exp_base}" "${exp_head}" >"${patch_file}" 2>/dev/null || exit 1
+					chmod 600 "${patch_file}"
+					verify_idx="$(mktemp "${TMPDIR:-/tmp}/proactive-archive-idx.XXXXXX")"
+					trap 'rm -f "${verify_idx}"' EXIT
+					rm -f "${verify_idx}"
+					GIT_INDEX_FILE="${verify_idx}" git -C "${exp_dir}" read-tree "${exp_base}^{tree}" 2>/dev/null || exit 1
+					if [[ -s ${patch_file} ]]; then
+						GIT_INDEX_FILE="${verify_idx}" git -C "${exp_dir}" apply --cached --binary "${patch_file}" 2>/dev/null || exit 1
+					fi
+					restored_tree="$(GIT_INDEX_FILE="${verify_idx}" git -C "${exp_dir}" write-tree 2>/dev/null || true)"
+					[[ ${restored_tree} == "${expected_tree}" ]] || exit 1
+					exit 0
+				) && patch_ok=1
+			fi
+			if [[ ${patch_ok} -ne 1 ]]; then
+				echo "[WARN] Failed to archive and verify tree diff for expired worktree; preserving: ${exp_dir}" >&2
+				rm -f "${patch_file}"
+				continue
+			fi
+			if ! python3 - "${exp_git_dir}/proactive-meta.json" "${meta_archive}" "${exp_dir}" "${exp_branch}" "${exp_head}" "${patch_file}" "${expected_tree}" <<'PY'
+import datetime as dt, json, os, pathlib, sys
+meta = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+meta["archived_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+meta["archived_worktree"] = sys.argv[3]
+meta["archived_branch"] = sys.argv[4]
+meta["archived_head_sha"] = sys.argv[5]
+meta["archived_patch"] = sys.argv[6]
+meta["archived_tree_sha"] = sys.argv[7]
+meta["archive_format"] = "git-diff-binary"
+dst = pathlib.Path(sys.argv[2])
+tmp = dst.with_name(f".{dst.name}.tmp.{os.getpid()}")
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(meta, indent=2) + "\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, dst)
+PY
+			then
+				echo "[WARN] Failed to archive metadata for expired worktree; preserving: ${exp_dir}" >&2
+				continue
+			fi
+			if [[ ! -f ${patch_file} ]] || [[ ! -s ${meta_archive} ]]; then
+				echo "[WARN] Archive verification failed; preserving: ${exp_dir}" >&2
+				continue
+			fi
+			# Re-verify owning repository, cleanliness, HEAD, and EXPIRED state immediately before removal.
+			if [[ -z ${exp_repo_path} ]] || [[ ! -d ${exp_repo_path} ]] || ! git -C "${exp_repo_path}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+				echo "[WARN] Archived diff but owning repo cannot be verified; preserving worktree: ${exp_dir}" >&2
+				continue
+			fi
+			local recheck_dirty="" recheck_head="" recheck_state=""
+			recheck_dirty="$(git -C "${exp_dir}" status --porcelain --untracked-files=all 2>/dev/null || echo "UNKNOWN")"
+			recheck_head="$(git -C "${exp_dir}" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
+			recheck_state="$(
+				python3 - "${exp_git_dir}/proactive-meta.json" "${exp_head}" <<'PY' 2>/dev/null || true
+import json, sys
+meta = json.load(open(sys.argv[1], encoding="utf-8"))
+exp_sha = meta.get("expired_head_sha") or meta.get("judged_head_sha", "")
+if meta.get("lifecycle_state") == "EXPIRED" and exp_sha == sys.argv[2] and not meta.get("expired_dirty_fingerprint"):
+    print("EXPIRED")
+PY
+			)"
+			if [[ -n ${recheck_dirty} || ${recheck_head} != "${exp_head}" || ${recheck_state} != "EXPIRED" ]]; then
+				echo "[WARN] Worktree state or contents changed after archive snapshot; preserving: ${exp_dir}" >&2
+				continue
+			fi
+			if git -C "${exp_repo_path}" worktree remove "${exp_dir}" 2>/dev/null; then
+				git -C "${exp_repo_path}" worktree prune 2>/dev/null || true
+				if [[ ${exp_branch} == proactive/* ]]; then
+					git -C "${exp_repo_path}" update-ref -d "refs/heads/${exp_branch}" "${exp_head}" 2>/dev/null || true
+				fi
+				echo "ARCHIVED_EXPIRED: worktree=${exp_dir} patch=${patch_file} meta=${meta_archive}"
+			else
+				echo "[WARN] Archived diff but could not remove expired worktree cleanly; preserving: ${exp_dir}" >&2
+			fi
+		done
 		return 0
 	fi
 
@@ -2559,6 +2831,9 @@ cmd_cleanup() {
 	local dir=""
 	while IFS= read -r dir; do
 		[[ -z ${dir} ]] && continue
+		if ! worktree_matches_repo_filter "${dir}" "${filter_repo}"; then
+			continue
+		fi
 		local dirty=""
 		dirty="$(git -C "${dir}" status --porcelain 2>/dev/null || echo "UNKNOWN")"
 		if [[ -n ${dirty} ]]; then
@@ -2689,9 +2964,20 @@ check_preflight_toolchain() {
 			PREFLIGHT_REMEDIATION="cd \"${repo_path}\" && uv lock && uv sync --all-extras"
 			return 1
 		fi
-		if ! (cd "${repo_path}" && run_with_timeout 15 env -u VIRTUAL_ENV PATH="${verify_path}" uv run --frozen --all-extras ruff --version >/dev/null 2>&1); then
-			PREFLIGHT_MISSING_DETAIL="ruff F82 unavailable via uv run --frozen"
-			PREFLIGHT_REMEDIATION="cd \"${repo_path}\" && uv sync --all-extras"
+		if grep -qE '^(<<<<<<<|=======|>>>>>>>)' "${repo_path}/uv.lock" 2>/dev/null; then
+			PREFLIGHT_MISSING_DETAIL="uv.lock has unresolved merge conflict markers in ${repo_path}"
+			PREFLIGHT_REMEDIATION="git -C \"${repo_path}\" checkout -- uv.lock && cd \"${repo_path}\" && uv sync --frozen --all-extras"
+			return 1
+		fi
+		local uv_probe_out=""
+		if ! uv_probe_out="$(cd "${repo_path}" && run_with_timeout 15 env -u VIRTUAL_ENV PATH="${verify_path}" uv run --frozen --all-extras ruff --version 2>&1)"; then
+			if [[ ${uv_probe_out} == *"Failed to parse"* || ${uv_probe_out} == *"TOML parse error"* ]]; then
+				PREFLIGHT_MISSING_DETAIL="uv.lock failed TOML parsing in ${repo_path}"
+				PREFLIGHT_REMEDIATION="git -C \"${repo_path}\" checkout -- uv.lock && cd \"${repo_path}\" && uv sync --frozen --all-extras"
+			else
+				PREFLIGHT_MISSING_DETAIL="ruff F82 unavailable via uv run --frozen"
+				PREFLIGHT_REMEDIATION="cd \"${repo_path}\" && uv sync --all-extras"
+			fi
 			return 1
 		fi
 		;;
@@ -2858,6 +3144,7 @@ cmd_preflight() {
 
 	local git_fetch_state="skipped"
 	local fetch_transport="none"
+	local primary_ff_state="skipped"
 	if [[ ${skip_fetch} -eq 0 ]]; then
 		if ! fetch_origin_resilient "${repo_path}"; then
 			echo "repo=${repo}"
@@ -2871,6 +3158,31 @@ cmd_preflight() {
 		fetch_transport="${LAST_FETCH_TRANSPORT:-direct}"
 		if [[ ${auto_heal} -eq 1 ]]; then
 			heal_origin_head "${repo_path}"
+			local def_br="" cur_br="" tracked_dirty="" local_head="" origin_head=""
+			def_br="$(resolve_default_branch "${repo_path}")"
+			cur_br="$(git -C "${repo_path}" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+			tracked_dirty="$(git -C "${repo_path}" status --porcelain --untracked-files=no 2>/dev/null || echo "DIRTY")"
+			if [[ -z ${cur_br} || ${cur_br} != "${def_br}" ]]; then
+				primary_ff_state="skipped_non_default"
+			elif [[ -n ${tracked_dirty} ]]; then
+				primary_ff_state="skipped_dirty"
+			else
+				local_head="$(git -C "${repo_path}" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
+				origin_head="$(git -C "${repo_path}" rev-parse --verify --quiet "refs/remotes/origin/${def_br}" 2>/dev/null || true)"
+				if [[ -n ${local_head} && -n ${origin_head} ]]; then
+					if [[ ${local_head} == "${origin_head}" ]]; then
+						primary_ff_state="up_to_date"
+					elif git -C "${repo_path}" merge-base --is-ancestor "${local_head}" "${origin_head}" 2>/dev/null; then
+						if git -C "${repo_path}" merge --ff-only --quiet "refs/remotes/origin/${def_br}" 2>/dev/null; then
+							primary_ff_state="fast_forwarded"
+						else
+							primary_ff_state="skipped_ff_failed"
+						fi
+					else
+						primary_ff_state="skipped_diverged"
+					fi
+				fi
+			fi
 		fi
 	fi
 
@@ -2914,6 +3226,7 @@ cmd_preflight() {
 	echo "repo=${repo}"
 	echo "git_fetch=${git_fetch_state}"
 	echo "fetch_transport=${fetch_transport}"
+	echo "primary_ff=${primary_ff_state}"
 	echo "gh_auth=ok"
 	echo "toolchain=ok"
 	echo "merged_worktrees_pruned=${merged_pruned}"
