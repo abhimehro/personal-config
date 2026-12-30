@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2011
+ledger_revision: 2012
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -23107,9 +23107,13 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #1656 OPEN until Stage 3 decides. Do not merge the conflicting
     original or update its Jules branch.'
-  next_action: 'STAGE3_RECONCILIATION: Stage 2 20261109 EMPTY_INTAKE — #1656 has no
-    unique content left vs main (superseded by #1698, #1711, #1758). CLOSED_SUPERSEDED
-    candidate under Stage 3 cooldown/evidence. Do not re-book for Stage 2.'
+  next_action: 'NOTE 2026-12-30 (Stage 3): not closed. Live diff at 58f6b9a1 is 36
+    files, not the 3 recorded here, and includes .github/workflows/{agentics-maintenance,changelog,refactoring-agent}.yml
+    (action pins not on main), so the security-path stop applies. Connectivity-script
+    change itself confirmed superseded on main. Needs PR Desk/Abhi go-ahead to close.
+    | Prior: STAGE3_RECONCILIATION: Stage 2 20261109 EMPTY_INTAKE — #1656 has no unique
+    content left vs main (superseded by #1698, #1711, #1758). CLOSED_SUPERSEDED candidate
+    under Stage 3 cooldown/evidence. Do not re-book for Stage 2.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1656
   attempts:
@@ -23121,7 +23125,7 @@ items:
   - evt-s2-20261109-email-security-pipeline-1656-a
   - evt-s2-20261109-email-security-pipeline-1656-h
   revision: 3
-  updated_at_utc: '2026-11-09T21:05:00Z'
+  updated_at_utc: '2026-12-30T14:47:19Z'
 - key: abhimehro/email-security-pipeline#1661@ed878583450444b5c7190c45bc6ccdd65d3a664c
   repository: abhimehro/email-security-pipeline
   pr: 1661
@@ -35126,29 +35130,28 @@ items:
   - .jules/bolt.md
   - Updated_Seatek_Analysis.R
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE3_RECONCILIATION
-  current_owner: stage3
-  next_owner: stage3
-  terminal_disposition: null
-  safe_default: 'Leave #1043 OPEN until Stage 3 decides. Do not merge the conflicting
-    original or update its branch.'
-  next_action: 'STAGE3_RECONCILIATION: Stage 2 20261117 EMPTY_INTAKE. Replacing main''s
-    mean.default(v_val) with sum(v_val)/n in compute_vector_summary_stats shows no
-    clear gain: main already bypasses S3 dispatch, the per-sensor vectors are short,
-    and mean.default''s second-pass precision correction would be lost. Not-beneficial
-    close candidate under Stage 3 cooldown/evidence. Do not re-book for Stage 2.'
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  safe_default: 'Closed: no practical gain over main. Do not re-salvage.'
+  next_action: 'Terminal. Closed 2026-12-30 CT by Stage 3 on PR Desk assignment. Benchmarked
+    in R at the real vector length (14-20 yearly values): sum(v)/n saves ~1 us per
+    call of ~36 us for compute_vector_summary_stats; loses mean.default precision
+    correction; Kilo integer-overflow thread open.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1043
   attempts:
     evidence: 0
     recovery: 1
-    mutations: 0
+    mutations: 1
   handoffs:
   - evt-s1-20261117-Seatek_Analysis-1043-wi
   - evt-s2-20261117-seatek-1043-a
   - evt-s2-20261117-seatek-1043-h
-  revision: 3
-  updated_at_utc: '2026-11-17T16:00:00Z'
+  - evt-s3-20261230-Seatek_Analysis-1043-t
+  revision: 4
+  updated_at_utc: '2026-12-30T14:47:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: ebf5e46e85dbf3f7b7a1fe1011f838d31d5e4719
@@ -43625,28 +43628,27 @@ items:
   - .jules/bolt.md
   - Updated_Seatek_Analysis.R
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE3_RECONCILIATION
-  current_owner: stage3
-  next_owner: stage3
-  terminal_disposition: null
-  safe_default: 'Leave #1118 OPEN until Stage 3 decides. Do not merge the conflicting
-    original or update its Jules branch.'
-  next_action: 'STAGE3_RECONCILIATION: Stage 2 20261112 EMPTY_INTAKE. #1118''s vectorization
-    changes edge-case output vs main (zero-row NaN->0, type coercion) and shows no
-    proven gain over main''s loop. Not-beneficial close candidate under Stage 3 cooldown/evidence.
-    Do not re-book for Stage 2.'
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  safe_default: 'Closed: no practical gain over main. Do not re-salvage.'
+  next_action: 'Terminal. Closed 2026-12-30 CT by Stage 3 on PR Desk assignment. Benchmarked
+    in R on all 14 Data/ files: identical outputs, ~1.3 ms total saving (5.7 to 4.4
+    ms); zero-row output changes NaN to 0.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1118
   attempts:
     evidence: 0
     recovery: 1
-    mutations: 0
+    mutations: 1
   handoffs:
   - evt-s1-20261110-Seatek_Analysis-1118-wi
   - evt-s2-20261112-seatek-1118-a
   - evt-s2-20261112-seatek-1118-h
-  revision: 3
-  updated_at_utc: '2026-11-12T16:00:00Z'
+  - evt-s3-20261230-Seatek_Analysis-1118-t
+  revision: 4
+  updated_at_utc: '2026-12-30T14:47:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 3df85c82100bfa1c4e7fc18fd3d2edc1138c2a99
@@ -106638,6 +106640,45 @@ events:
     checks.'
   successful: true
   policy_revision: null
+- event_id: evt-s3-20261230-Seatek_Analysis-1043-t
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1043@ebf5e46e85dbf3f7b7a1fe1011f838d31d5e4719
+  from_owner: stage3
+  to_owner: none
+  from_state: STAGE3_RECONCILIATION
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  parent_event_id: null
+  expected_item_revision: 3
+  resulting_item_revision: 4
+  idempotency_key: abhimehro/Seatek_Analysis#1043@ebf5e46e85dbf3f7b7a1fe1011f838d31d5e4719:evt-s3-20261230-Seatek_Analysis-1043-t
+  status: PROJECTED
+  created_at_utc: '2026-12-30T14:47:19Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 3 closed the live PR as no practical gain over main; head matched
+    the ledger. Benchmarked in R at the real vector length (14-20 yearly values):
+    sum(v)/n saves ~1 us per call of ~36 us for compute_vector_summary_stats; loses
+    mean.default precision correction; Kilo integer-overflow thread open.'
+- event_id: evt-s3-20261230-Seatek_Analysis-1118-t
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1118@3df85c82100bfa1c4e7fc18fd3d2edc1138c2a99
+  from_owner: stage3
+  to_owner: none
+  from_state: STAGE3_RECONCILIATION
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: CLOSED_NOOP
+  parent_event_id: null
+  expected_item_revision: 3
+  resulting_item_revision: 4
+  idempotency_key: abhimehro/Seatek_Analysis#1118@3df85c82100bfa1c4e7fc18fd3d2edc1138c2a99:evt-s3-20261230-Seatek_Analysis-1118-t
+  status: PROJECTED
+  created_at_utc: '2026-12-30T14:47:19Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 3 closed the live PR as no practical gain over main; head matched
+    the ledger. Benchmarked in R on all 14 Data/ files: identical outputs, ~1.3 ms
+    total saving (5.7 to 4.4 ms); zero-row output changes NaN to 0.'
 stage2_work_items:
 - work_item_id: s2-20261230-email-security-pipeline-1998
   source_item_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
