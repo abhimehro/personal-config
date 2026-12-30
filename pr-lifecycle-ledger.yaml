@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2005
+ledger_revision: 2009
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -39562,12 +39562,12 @@ items:
     head_sha: 520ed8bf4427c3af1767d0282b1fba0b68394e0d
     basis: head_bound_diff
     diff_sha256: bcff4fd2b00882aa762a9337fa01bd92c650d59146eebe24fe41c97a30877e0c
-- key: abhimehro/personal-config#2657@16a431701db98c652c4b37df0b679808c86fcd51
+- key: abhimehro/personal-config#2657@64a194bd7eb97bff4b583b0929be6f2a3552f3d8
   repository: abhimehro/personal-config
   pr: 2657
   url: https://github.com/abhimehro/personal-config/pull/2657
-  base_sha: 40560b23acad76af9f257cda6af48868f49fa599
-  head_sha: 16a431701db98c652c4b37df0b679808c86fcd51
+  base_sha: b0605b9c99c08a690bd90e8a6297b37ac3dfd360
+  head_sha: 64a194bd7eb97bff4b583b0929be6f2a3552f3d8
   author:
     login: abhimehro
     identity_source: github_api
@@ -39594,8 +39594,8 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
-    by reconcile).'
+  next_action: Re-anchored to live head 64a194bd7eb97bff4b583b0929be6f2a3552f3d8;
+    prior evidence void.
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2657
   attempts:
@@ -39604,7 +39604,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  updated_at_utc: '2026-12-30T14:38:49Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 16a431701db98c652c4b37df0b679808c86fcd51
@@ -40165,12 +40165,12 @@ items:
     head_sha: 103dfe14b0fe940bed1b0123b82d91ee34f1e0e4
     basis: head_bound_diff
     diff_sha256: 7db64bad789e6e046ec8b1a90329e044323b34b6ddfbbb6bec4c81368818906e
-- key: abhimehro/personal-config#2673@4f25c1c8303deee29f6b04e6688a117b3a66b19a
+- key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d
   repository: abhimehro/personal-config
   pr: 2673
   url: https://github.com/abhimehro/personal-config/pull/2673
-  base_sha: b17eaeb183789dd97a6561285cc8a6c87c326956
-  head_sha: 4f25c1c8303deee29f6b04e6688a117b3a66b19a
+  base_sha: ae231b02c8f60c8505e82945f37e1156b375650e
+  head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
   author:
     login: abhimehro
     identity_source: github_api
@@ -40193,8 +40193,8 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-02
-    by reconcile).'
+  next_action: Re-anchored to live head f5e6d595af493b9b475cd5dab64d41af2aed306d;
+    prior evidence void.
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2673
   attempts:
@@ -40203,7 +40203,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-02T15:05:32Z'
+  updated_at_utc: '2026-12-30T14:38:49Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 4f25c1c8303deee29f6b04e6688a117b3a66b19a
@@ -50448,12 +50448,12 @@ items:
   - evt-reconcile-20261123144917-239fd678
   revision: 1
   updated_at_utc: '2026-11-23T14:49:17Z'
-- key: abhimehro/repoprompt-ce#557@0f853539ff1cfd265c25452a5abf8db9092da9e9
+- key: abhimehro/repoprompt-ce#557@9fe068850cad7ca00bc2e80bc38cd2a3c9a75a2d
   repository: abhimehro/repoprompt-ce
   pr: 557
   url: https://github.com/abhimehro/repoprompt-ce/pull/557
-  base_sha: eb1e085e53d65f39ff011e9c48bd70faa4219e3e
-  head_sha: 0f853539ff1cfd265c25452a5abf8db9092da9e9
+  base_sha: 441518ca95bd781d93602d0da2499b715f83b730
+  head_sha: 9fe068850cad7ca00bc2e80bc38cd2a3c9a75a2d
   author:
     login: abhimehro
     identity_source: github_api
@@ -50479,7 +50479,7 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: Re-anchored to live head 0f853539ff1cfd265c25452a5abf8db9092da9e9;
+  next_action: Re-anchored to live head 9fe068850cad7ca00bc2e80bc38cd2a3c9a75a2d;
     prior evidence void.
   evidence_urls:
   - https://github.com/abhimehro/repoprompt-ce/pull/557
@@ -50489,7 +50489,7 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-17T14:48:59Z'
+  updated_at_utc: '2026-12-30T14:38:49Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 0f853539ff1cfd265c25452a5abf8db9092da9e9
@@ -60019,6 +60019,1111 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-29T15:58:20Z'
+- key: abhimehro/personal-config#2973@1b2cfedd0b293342811e49bc7f248708eb493ded
+  repository: abhimehro/personal-config
+  pr: 2973
+  url: https://github.com/abhimehro/personal-config/pull/2973
+  base_sha: 165ebbb0947b353813be1f7592fa3c19c0e98dcb
+  head_sha: 1b2cfedd0b293342811e49bc7f248708eb493ded
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: token_authored_signals
+      signals:
+      - branch
+      - title
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2973
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#2978@b05182c508b288743c64c1cd4b2c695256398ee8
+  repository: abhimehro/personal-config
+  pr: 2978
+  url: https://github.com/abhimehro/personal-config/pull/2978
+  base_sha: 15fd440f2bc822759ba29d37599299f48e80cc1e
+  head_sha: b05182c508b288743c64c1cd4b2c695256398ee8
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2978
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#2982@e5571754b9673427c7f8fb53ff17ca4e25789f79
+  repository: abhimehro/personal-config
+  pr: 2982
+  url: https://github.com/abhimehro/personal-config/pull/2982
+  base_sha: 8437cd336dbea642081d37e970ac7f5e38fef12b
+  head_sha: e5571754b9673427c7f8fb53ff17ca4e25789f79
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2982
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#2983@0528fbe8a9cf9dad9b6972784339a06913a415c6
+  repository: abhimehro/personal-config
+  pr: 2983
+  url: https://github.com/abhimehro/personal-config/pull/2983
+  base_sha: 8437cd336dbea642081d37e970ac7f5e38fef12b
+  head_sha: 0528fbe8a9cf9dad9b6972784339a06913a415c6
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2983
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#2987@086ae5450662c40aedbd1f0d15a77d5ce88c434f
+  repository: abhimehro/personal-config
+  pr: 2987
+  url: https://github.com/abhimehro/personal-config/pull/2987
+  base_sha: 8437cd336dbea642081d37e970ac7f5e38fef12b
+  head_sha: 086ae5450662c40aedbd1f0d15a77d5ce88c434f
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2987
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#2995@48fb6b7ee206e66baf014bce92765d8983c5822c
+  repository: abhimehro/personal-config
+  pr: 2995
+  url: https://github.com/abhimehro/personal-config/pull/2995
+  base_sha: 8437cd336dbea642081d37e970ac7f5e38fef12b
+  head_sha: 48fb6b7ee206e66baf014bce92765d8983c5822c
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/2995
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#3002@d091fa0c2087d04a74dc7d831c60ebf3dacae8b0
+  repository: abhimehro/personal-config
+  pr: 3002
+  url: https://github.com/abhimehro/personal-config/pull/3002
+  base_sha: 0528fbe8a9cf9dad9b6972784339a06913a415c6
+  head_sha: d091fa0c2087d04a74dc7d831c60ebf3dacae8b0
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/3002
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1545@609aca4b3d2dee9e643aea7bff17521878f0089e
+  repository: abhimehro/ctrld-sync
+  pr: 1545
+  url: https://github.com/abhimehro/ctrld-sync/pull/1545
+  base_sha: d237d9691b02aea27eacbf44d1b4c0d4805cb163
+  head_sha: 609aca4b3d2dee9e643aea7bff17521878f0089e
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1545
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1567@b3bef7c7e4a5ce397e9edee06b4f21ca2bca3d0d
+  repository: abhimehro/ctrld-sync
+  pr: 1567
+  url: https://github.com/abhimehro/ctrld-sync/pull/1567
+  base_sha: 8853c67842fb9cb9f44f3073eaab2132e5da169b
+  head_sha: b3bef7c7e4a5ce397e9edee06b4f21ca2bca3d0d
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1567
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1570@99d6c63e98e116bab78e3890a1c6e8446f6a1059
+  repository: abhimehro/ctrld-sync
+  pr: 1570
+  url: https://github.com/abhimehro/ctrld-sync/pull/1570
+  base_sha: a61ad35f83a062ed5a86d427c9a4284ea01f59e3
+  head_sha: 99d6c63e98e116bab78e3890a1c6e8446f6a1059
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1570
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1571@24093621071d9039c52ca4782fd176d222a86c35
+  repository: abhimehro/ctrld-sync
+  pr: 1571
+  url: https://github.com/abhimehro/ctrld-sync/pull/1571
+  base_sha: a61ad35f83a062ed5a86d427c9a4284ea01f59e3
+  head_sha: 24093621071d9039c52ca4782fd176d222a86c35
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1571
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1572@c5db4a6c02e714de700d033785db84cd325cefd8
+  repository: abhimehro/ctrld-sync
+  pr: 1572
+  url: https://github.com/abhimehro/ctrld-sync/pull/1572
+  base_sha: a61ad35f83a062ed5a86d427c9a4284ea01f59e3
+  head_sha: c5db4a6c02e714de700d033785db84cd325cefd8
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1572
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1592@dd92d0fd56c1fc7589d73af7d3648114c485bf7e
+  repository: abhimehro/ctrld-sync
+  pr: 1592
+  url: https://github.com/abhimehro/ctrld-sync/pull/1592
+  base_sha: 29e7265c91c6beb4405ce4ca0d11fe6ceda12480
+  head_sha: dd92d0fd56c1fc7589d73af7d3648114c485bf7e
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1592
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1593@7ceb16fb9517c2f7d02bd04fa981f0d8ee1a1872
+  repository: abhimehro/ctrld-sync
+  pr: 1593
+  url: https://github.com/abhimehro/ctrld-sync/pull/1593
+  base_sha: 29e7265c91c6beb4405ce4ca0d11fe6ceda12480
+  head_sha: 7ceb16fb9517c2f7d02bd04fa981f0d8ee1a1872
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1593
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1600@9165a8647627345717f73eb724b2010b9a5a1572
+  repository: abhimehro/ctrld-sync
+  pr: 1600
+  url: https://github.com/abhimehro/ctrld-sync/pull/1600
+  base_sha: 29e7265c91c6beb4405ce4ca0d11fe6ceda12480
+  head_sha: 9165a8647627345717f73eb724b2010b9a5a1572
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1600
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1602@ee1221b65d285bc30b711ac0a84067fefb0f09ce
+  repository: abhimehro/ctrld-sync
+  pr: 1602
+  url: https://github.com/abhimehro/ctrld-sync/pull/1602
+  base_sha: 29e7265c91c6beb4405ce4ca0d11fe6ceda12480
+  head_sha: ee1221b65d285bc30b711ac0a84067fefb0f09ce
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1602
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1604@3df623a412bc58379f36f7a115f907c91d3a0c56
+  repository: abhimehro/ctrld-sync
+  pr: 1604
+  url: https://github.com/abhimehro/ctrld-sync/pull/1604
+  base_sha: fbcf6796e7088f1fefb4e87b43a78e1f4e387292
+  head_sha: 3df623a412bc58379f36f7a115f907c91d3a0c56
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1604
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1607@4f7a90c0796f0349bc91d4b38c3710fab3648be7
+  repository: abhimehro/ctrld-sync
+  pr: 1607
+  url: https://github.com/abhimehro/ctrld-sync/pull/1607
+  base_sha: 73f719d6e007ea3e13526bd08798461a679ba64d
+  head_sha: 4f7a90c0796f0349bc91d4b38c3710fab3648be7
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1607
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/ctrld-sync#1609@8cf3ffa6b9348813d7edc261a6f817482f677242
+  repository: abhimehro/ctrld-sync
+  pr: 1609
+  url: https://github.com/abhimehro/ctrld-sync/pull/1609
+  base_sha: 73f719d6e007ea3e13526bd08798461a679ba64d
+  head_sha: 8cf3ffa6b9348813d7edc261a6f817482f677242
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1609
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/email-security-pipeline#2006@7800d973d524630e3f540a99d7dc693cbc7506d7
+  repository: abhimehro/email-security-pipeline
+  pr: 2006
+  url: https://github.com/abhimehro/email-security-pipeline/pull/2006
+  base_sha: 91f2c8d2fe2d696142fccfb81c66eb88e0c3e172
+  head_sha: 7800d973d524630e3f540a99d7dc693cbc7506d7
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/2006
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/email-security-pipeline#2007@e96b02f8a78694ece386fc316def79548c87e5bc
+  repository: abhimehro/email-security-pipeline
+  pr: 2007
+  url: https://github.com/abhimehro/email-security-pipeline/pull/2007
+  base_sha: 91f2c8d2fe2d696142fccfb81c66eb88e0c3e172
+  head_sha: e96b02f8a78694ece386fc316def79548c87e5bc
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/2007
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/email-security-pipeline#2020@e6d13e9be4dc8920eaa442a370a1da5cb1dc400c
+  repository: abhimehro/email-security-pipeline
+  pr: 2020
+  url: https://github.com/abhimehro/email-security-pipeline/pull/2020
+  base_sha: 67efe8114bee535882f7a077e00def78535fa5ad
+  head_sha: e6d13e9be4dc8920eaa442a370a1da5cb1dc400c
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/2020
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Seatek_Analysis#1279@4d4bb978cf7c5a229297d2da01773ce3c9c57127
+  repository: abhimehro/Seatek_Analysis
+  pr: 1279
+  url: https://github.com/abhimehro/Seatek_Analysis/pull/1279
+  base_sha: b5894165f8a6e8e92d54d16a0aabb2b298ab53f1
+  head_sha: 4d4bb978cf7c5a229297d2da01773ce3c9c57127
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1279
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Seatek_Analysis#1280@e93beb3da08e18c056280fa395d430488ce2b658
+  repository: abhimehro/Seatek_Analysis
+  pr: 1280
+  url: https://github.com/abhimehro/Seatek_Analysis/pull/1280
+  base_sha: b5894165f8a6e8e92d54d16a0aabb2b298ab53f1
+  head_sha: e93beb3da08e18c056280fa395d430488ce2b658
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1280
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Seatek_Analysis#1281@f00e589d88ddad422e20249ee921fff74283ed49
+  repository: abhimehro/Seatek_Analysis
+  pr: 1281
+  url: https://github.com/abhimehro/Seatek_Analysis/pull/1281
+  base_sha: b5894165f8a6e8e92d54d16a0aabb2b298ab53f1
+  head_sha: f00e589d88ddad422e20249ee921fff74283ed49
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Seatek_Analysis/pull/1281
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1039@1f55226f5c474b54d458d9110b26290598be42a8
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1039
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1039
+  base_sha: d19db404d2946805327832e3ce1673a12820a4b0
+  head_sha: 1f55226f5c474b54d458d9110b26290598be42a8
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1039
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1040@dfa76d16f5b3f0d5750cc38960766f02f9fdc5aa
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1040
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1040
+  base_sha: d19db404d2946805327832e3ce1673a12820a4b0
+  head_sha: dfa76d16f5b3f0d5750cc38960766f02f9fdc5aa
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1040
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1041@43e2e76c0c2d625dc50e7cfce9e9a7a6f54bb58f
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1041
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1041
+  base_sha: d19db404d2946805327832e3ce1673a12820a4b0
+  head_sha: 43e2e76c0c2d625dc50e7cfce9e9a7a6f54bb58f
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1041
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1042@1f5f1b24d68eb904e4ae74e3ebedad5f17edf483
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1042
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1042
+  base_sha: 501bc6a1815dc9f1b4eb06eda044fe8d1c7db8ee
+  head_sha: 1f5f1b24d68eb904e4ae74e3ebedad5f17edf483
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1042
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1043@0ecd401fe6b119f8d753af15ec7f2ac96450fd7c
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1043
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1043
+  base_sha: 501bc6a1815dc9f1b4eb06eda044fe8d1c7db8ee
+  head_sha: 0ecd401fe6b119f8d753af15ec7f2ac96450fd7c
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1043
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1057@3ec360e9e1a741631037c2b4aec6f2f66dbe8524
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1057
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1057
+  base_sha: 501bc6a1815dc9f1b4eb06eda044fe8d1c7db8ee
+  head_sha: 3ec360e9e1a741631037c2b4aec6f2f66dbe8524
+  author:
+    login: dependabot[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1057
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1060@c48c87fbcddfa2c6bc51f43059ac44a82c84bbf4
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1060
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1060
+  base_sha: 7ab1fda64606d64c0a008da05981c479791a404f
+  head_sha: c48c87fbcddfa2c6bc51f43059ac44a82c84bbf4
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-30
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1060
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-30T14:38:49Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
