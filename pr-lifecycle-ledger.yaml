@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2009
+ledger_revision: 2010
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -39604,12 +39604,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
   guardrail_source: path_eval
   guardrail_evidence:
-    head_sha: 16a431701db98c652c4b37df0b679808c86fcd51
+    head_sha: 64a194bd7eb97bff4b583b0929be6f2a3552f3d8
     basis: head_bound_diff
-    diff_sha256: 845ecc40a50ae9ea01fc2f722529e823633fbab32eaf44a1cbc284918bde16c7
+    diff_sha256: 227b210f79e1d83777e6b24e184ed395e2aa612c8d830fb9d2f9f05f29a4ab67
 - key: abhimehro/personal-config#2658@2175984ac53c5f691e78235ecb34e075586d45ad
   repository: abhimehro/personal-config
   pr: 2658
@@ -40203,10 +40203,10 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
   guardrail_source: path_eval
   guardrail_evidence:
-    head_sha: 4f25c1c8303deee29f6b04e6688a117b3a66b19a
+    head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
     basis: head_bound_diff
     diff_sha256: 6b1f74ef124ecb478c11bd5cb9a656a8984d8b157c31b039d7baa757fb989f98
 - key: abhimehro/personal-config#2674@776aa6235cec8b05de3bf6b0b12320c467c97cc0
@@ -50489,12 +50489,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
   guardrail_source: path_eval
   guardrail_evidence:
-    head_sha: 0f853539ff1cfd265c25452a5abf8db9092da9e9
+    head_sha: 9fe068850cad7ca00bc2e80bc38cd2a3c9a75a2d
     basis: head_bound_diff
-    diff_sha256: 6e49d8b83f77eb7d3ab90c7a9e87a840bd3acf7e2948ec8bbac7e1302cf77619
+    diff_sha256: 4dd5caf7a5fae11bebfa8ee507d490d98abe90779ca25be2eec0fa259629d791
 - key: abhimehro/repoprompt-ce#558@1fa2585ff162a9e3a1d00e5804edeeda952b2808
   repository: abhimehro/repoprompt-ce
   pr: 558
@@ -59916,12 +59916,12 @@ items:
     app_slug: null
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - diagnose_docker_connectivity.py
   - tests/test_diagnose_docker_connectivity.py
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -59942,7 +59942,12 @@ items:
   - evt-s1-20261222-email-security-pipeline-1998-return
   - evt-s2-20261222-email-security-pipeline-1998-fix
   revision: 2
-  updated_at_utc: '2026-12-29T15:58:20Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: a1aa51c022aea1abb6430fb250c97e5a29b7b302
+    basis: head_bound_diff
+    diff_sha256: 8386f4a3ff409e660e3c12ad35b5b2178badde4b18a51858f62a9f5c2d683318
 - key: abhimehro/Seatek_Analysis#1277@27344c436372c8fda99901b2098e8f81c5476f4b
   repository: abhimehro/Seatek_Analysis
   pr: 1277
@@ -59955,12 +59960,12 @@ items:
     app_slug: null
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - Series_27/Analysis/outlier_analysis_series27.py
   - Series_27/Analysis/test_outlier_analysis_series27.py
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -59980,7 +59985,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-29T15:58:20Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 27344c436372c8fda99901b2098e8f81c5476f4b
+    basis: head_bound_diff
+    diff_sha256: 19cebb095e6f649edfcb5f0d36334cc5a8f449cfbd90e8e163a212eccc7ff24b
 - key: abhimehro/Seatek_Analysis#1278@57d476b28bea50355a255734049309c296967be9
   repository: abhimehro/Seatek_Analysis
   pr: 1278
@@ -59993,12 +60003,12 @@ items:
     app_slug: null
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - Updated_Seatek_Analysis.R
   - tests/testthat/test-process_all_data.R
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60018,7 +60028,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-29T15:58:20Z'
+  updated_at_utc: '2026-12-30T14:39:42Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 57d476b28bea50355a255734049309c296967be9
+    basis: head_bound_diff
+    diff_sha256: 0365912d61eec93d82b9313b4f264c9dd3340036dd9e46c060cad7374d2f25dd
 - key: abhimehro/personal-config#2973@1b2cfedd0b293342811e49bc7f248708eb493ded
   repository: abhimehro/personal-config
   pr: 2973
