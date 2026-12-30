@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2012
+ledger_revision: 2013
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -59906,12 +59906,12 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-18T14:45:24Z'
-- key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
+- key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b
   repository: abhimehro/email-security-pipeline
   pr: 1998
   url: https://github.com/abhimehro/email-security-pipeline/pull/1998
   base_sha: 67efe8114bee535882f7a077e00def78535fa5ad
-  head_sha: a1aa51c022aea1abb6430fb250c97e5a29b7b302
+  head_sha: 2421471a9f9e578fa752783ef0a72e94187ef13b
   author:
     login: abhimehro
     identity_source: github_api
@@ -59920,48 +59920,43 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id012
+  changed_paths:
   - diagnose_docker_connectivity.py
   - tests/test_diagnose_docker_connectivity.py
-  guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261230-email-security-pipeline-1998. Continue existing
-    Stage 2 recovery PR #1998. Required Codacy Static Code Analysis is action_required
-    with 4 minor findings in diagnose_docker_connectivity.py: _check_standard_provider
-    (25 lines, limit 20), _check_proton_provider (35 lines), main (23 lines), and
-    missing docstring on main. Reduce complexity without changing provider behavior,
-    add an accurate main docstring, and restore the dropped ''IMAP Error: LOGIN failed''
-    assertion for the Gmail case in test_imap_error_outlook_tip_behavior. Do not bypass
-    or weaken Codacy; if the findings are rule noise, report that to PR Desk.'
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails and revalidate every gate on Stage 2 recovery
+    PR #1998 (head 2421471a). Stage 2 run 20261230: extracted helper functions to
+    address all 4 Codacy findings, added the main docstring, removed all B101 nosec
+    suppressions, moved assertions into a unittest.TestCase class, and added an explicit
+    Gmail IMAP Error: LOGIN failed assertion to the combined IMAP-error test. Local
+    pytest: 30 passed; 72 old/new behavior scenarios identical. Pushed 2421471a. CI:
+    Gate=SUCCESS, pytest=SUCCESS, Codacy Static Code Analysis=IN_PROGRESS, CodeScene
+    Code Health Review (main)=SUCCESS.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1998
   - https://github.com/abhimehro/email-security-pipeline/pull/1785
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs:
   - evt-s1-20261222-email-security-pipeline-1998-return
   - evt-s2-20261222-email-security-pipeline-1998-fix
   - evt-s1-20261230-email-security-pipeline-1998-return
-  revision: 3
-  updated_at_utc: '2026-12-30T14:41:08Z'
-  guardrail_source: path_eval
-  guardrail_evidence:
-    head_sha: a1aa51c022aea1abb6430fb250c97e5a29b7b302
-    basis: head_bound_diff
-    diff_sha256: 8386f4a3ff409e660e3c12ad35b5b2178badde4b18a51858f62a9f5c2d683318
-- key: abhimehro/Seatek_Analysis#1277@27344c436372c8fda99901b2098e8f81c5476f4b
+  - evt-s2-20261230-email-security-pipeline-1998-fix
+  revision: 4
+  updated_at_utc: '2026-12-30T16:09:34Z'
+- key: abhimehro/Seatek_Analysis#1277@1544b17ce348e8fb457a43a7a9522db484a2c279
   repository: abhimehro/Seatek_Analysis
   pr: 1277
   url: https://github.com/abhimehro/Seatek_Analysis/pull/1277
-  base_sha: 7c48ff4d381ad76b2b6313578afae204ef6a7e22
-  head_sha: 27344c436372c8fda99901b2098e8f81c5476f4b
+  base_sha: aba754cdec5535c13d9aac67863c3b8fade34687
+  head_sha: 1544b17ce348e8fb457a43a7a9522db484a2c279
   author:
     login: abhimehro
     identity_source: github_api
@@ -59970,90 +59965,81 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id013
+  changed_paths:
   - Series_27/Analysis/outlier_analysis_series27.py
   - Series_27/Analysis/test_outlier_analysis_series27.py
-  guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261230-Seatek_Analysis-1277. Continue existing Stage
-    2 recovery PR #1277. Merge current main, including #1216 which changed the same
-    two files. Required Codacy Static Code Analysis reports 9 findings: narrow col
-    after confirming it is a pandas Series (line 142 reportOptionalMemberAccess),
-    fix the D213 docstring layout, and align new test names/variable df with the naming
-    rule. Test assertions account for two B101 warnings; do not remove or weaken assertions
-    to silence lint, and report noisy lint rules to PR Desk if needed. Codex #1243
-    touches the same files for a different feature; leave #1243 untouched.'
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails and revalidate every gate on Stage 2 recovery
+    PR #1277 (head 1544b17c). Stage 2 run 20261230: merged main with a normal merge
+    commit, preserving #1216, fixed 9 Codacy findings without suppressions, and retained
+    all assertions. Local pytest: 36 passed. Pushed 1544b17c. CI: lint-and-test=SUCCESS,
+    Gate=SUCCESS, r-testthat=SUCCESS, validate=SUCCESS, Codacy Static Code Analysis=IN_PROGRESS,
+    CodeScene Code Health Review (main)=SUCCESS.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1277
   - https://github.com/abhimehro/Seatek_Analysis/pull/1238
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs:
   - evt-s1-20261230-Seatek_Analysis-1277-return
-  revision: 1
-  updated_at_utc: '2026-12-30T14:41:08Z'
-  guardrail_source: path_eval
-  guardrail_evidence:
-    head_sha: 27344c436372c8fda99901b2098e8f81c5476f4b
-    basis: head_bound_diff
-    diff_sha256: 19cebb095e6f649edfcb5f0d36334cc5a8f449cfbd90e8e163a212eccc7ff24b
-- key: abhimehro/Seatek_Analysis#1278@57d476b28bea50355a255734049309c296967be9
+  - evt-s2-20261230-Seatek_Analysis-1277-fix
+  revision: 2
+  updated_at_utc: '2026-12-30T16:09:34Z'
+- key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc
   repository: abhimehro/Seatek_Analysis
   pr: 1278
   url: https://github.com/abhimehro/Seatek_Analysis/pull/1278
-  base_sha: 7c48ff4d381ad76b2b6313578afae204ef6a7e22
-  head_sha: 57d476b28bea50355a255734049309c296967be9
+  base_sha: aba754cdec5535c13d9aac67863c3b8fade34687
+  head_sha: 3e471d0cac3517e87c1e45a50d0f77bce0fd94bc
   author:
     login: abhimehro
     identity_source: github_api
     app_slug: null
   author_type: BOT
   classification: UNKNOWN
-  risk_class: ROUTINE
+  risk_class: SENSITIVE
   sensitive_paths: []
-  changed_paths: &id014
+  changed_paths:
   - Updated_Seatek_Analysis.R
   - tests/testthat/test-process_all_data.R
   - tests/testthat/test-run_pipeline.R
   - tests/testthat/test-source-side-effects.R
   - tests/testthat/test-summary_filename.R
-  guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
+  guardrail_outcome: REVIEW_SECURITY
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261230-Seatek_Analysis-1278. Continue existing Stage
-    2 recovery PR #1278. Stage 1 verified containment checks cover every discovered
-    and explicit sensor file, including traversal and symlink tests. Merge current
-    main and rerun CI because main is one commit ahead and required checks are strict.
-    Add on.exit cleanup for the temporary directory in the new test ''named data_dir
-    and execute_pipeline support directories ending in .txt''. Do not change or weaken
-    the containment checks.'
+  safe_default: 'SECURITY HOLD: leave open; no merge or close until the security hold
+    is cleared and Stage 1 revalidates every gate.'
+  next_action: 'SECURITY HOLD remains. Stage 1 may revalidate Stage 2 recovery PR
+    #1278 (head 3e471d0c), but do not merge or treat as ready. Stage 2 run 20261230:
+    merged main with a normal merge commit. The named-directory test already had on.exit
+    cleanup; no temporary directories remained after local tests. Every sensor file
+    remains subject to the unchanged containment checks. Local R testthat: 365 passed,
+    0 failed, 0 errors. Pushed 3e471d0c. CI: lint-and-test=SUCCESS, Gate=SUCCESS,
+    r-testthat=SUCCESS, validate=SUCCESS, Codacy Static Code Analysis=IN_PROGRESS,
+    CodeScene Code Health Review (main)=SUCCESS. SECURITY HOLD remains; do not merge
+    or treat as ready.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1278
   - https://github.com/abhimehro/Seatek_Analysis/pull/1162
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs:
   - evt-s1-20261230-Seatek_Analysis-1278-return
-  revision: 1
-  updated_at_utc: '2026-12-30T14:41:08Z'
-  guardrail_source: path_eval
-  guardrail_evidence:
-    head_sha: 57d476b28bea50355a255734049309c296967be9
-    basis: head_bound_diff
-    diff_sha256: 0365912d61eec93d82b9313b4f264c9dd3340036dd9e46c060cad7374d2f25dd
+  - evt-s2-20261230-Seatek_Analysis-1278-fix
+  revision: 2
+  updated_at_utc: '2026-12-30T16:09:34Z'
 - key: abhimehro/personal-config#2973@1b2cfedd0b293342811e49bc7f248708eb493ded
   repository: abhimehro/personal-config
   pr: 2973
@@ -105294,7 +105280,7 @@ events:
   policy_revision: null
 - event_id: evt-s1-20261222-email-security-pipeline-1998-return
   kind: HANDOFF
-  item_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
+  item_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -105304,7 +105290,7 @@ events:
   parent_event_id: null
   expected_item_revision: 0
   resulting_item_revision: 1
-  idempotency_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302:evt-s1-20261222-email-security-pipeline-1998-return
+  idempotency_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b:evt-s1-20261222-email-security-pipeline-1998-return
   status: PROJECTED
   created_at_utc: '2026-12-22T14:38:49Z'
   acknowledged_at_utc: null
@@ -105377,7 +105363,7 @@ events:
   policy_revision: null
 - event_id: evt-s2-20261222-email-security-pipeline-1998-fix
   kind: HANDOFF
-  item_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
+  item_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b
   from_owner: stage2
   to_owner: stage1
   from_state: STAGE2_QUEUED
@@ -105387,7 +105373,7 @@ events:
   parent_event_id: null
   expected_item_revision: 1
   resulting_item_revision: 2
-  idempotency_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302:evt-s2-20261222-email-security-pipeline-1998-fix
+  idempotency_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b:evt-s2-20261222-email-security-pipeline-1998-fix
   status: PROJECTED
   created_at_utc: '2026-12-22T15:58:16Z'
   acknowledged_at_utc: null
@@ -106565,7 +106551,7 @@ events:
   policy_revision: null
 - event_id: evt-s1-20261230-email-security-pipeline-1998-return
   kind: HANDOFF
-  item_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
+  item_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -106575,7 +106561,7 @@ events:
   parent_event_id: null
   expected_item_revision: 2
   resulting_item_revision: 3
-  idempotency_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302:evt-s1-20261230-email-security-pipeline-1998-return
+  idempotency_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b:evt-s1-20261230-email-security-pipeline-1998-return
   status: PROJECTED
   created_at_utc: '2026-12-30T14:41:08Z'
   acknowledged_at_utc: null
@@ -106591,7 +106577,7 @@ events:
   policy_revision: null
 - event_id: evt-s1-20261230-Seatek_Analysis-1277-return
   kind: HANDOFF
-  item_key: abhimehro/Seatek_Analysis#1277@27344c436372c8fda99901b2098e8f81c5476f4b
+  item_key: abhimehro/Seatek_Analysis#1277@1544b17ce348e8fb457a43a7a9522db484a2c279
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -106601,7 +106587,7 @@ events:
   parent_event_id: null
   expected_item_revision: 0
   resulting_item_revision: 1
-  idempotency_key: abhimehro/Seatek_Analysis#1277@27344c436372c8fda99901b2098e8f81c5476f4b:evt-s1-20261230-Seatek_Analysis-1277-return
+  idempotency_key: abhimehro/Seatek_Analysis#1277@1544b17ce348e8fb457a43a7a9522db484a2c279:evt-s1-20261230-Seatek_Analysis-1277-return
   status: PROJECTED
   created_at_utc: '2026-12-30T14:41:08Z'
   acknowledged_at_utc: null
@@ -106617,7 +106603,7 @@ events:
   policy_revision: null
 - event_id: evt-s1-20261230-Seatek_Analysis-1278-return
   kind: HANDOFF
-  item_key: abhimehro/Seatek_Analysis#1278@57d476b28bea50355a255734049309c296967be9
+  item_key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -106627,7 +106613,7 @@ events:
   parent_event_id: null
   expected_item_revision: 0
   resulting_item_revision: 1
-  idempotency_key: abhimehro/Seatek_Analysis#1278@57d476b28bea50355a255734049309c296967be9:evt-s1-20261230-Seatek_Analysis-1278-return
+  idempotency_key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc:evt-s1-20261230-Seatek_Analysis-1278-return
   status: PROJECTED
   created_at_utc: '2026-12-30T14:41:08Z'
   acknowledged_at_utc: null
@@ -106679,112 +106665,79 @@ events:
   reason: 'Stage 3 closed the live PR as no practical gain over main; head matched
     the ledger. Benchmarked in R on all 14 Data/ files: identical outputs, ~1.3 ms
     total saving (5.7 to 4.4 ms); zero-row output changes NaN to 0.'
-stage2_work_items:
-- work_item_id: s2-20261230-email-security-pipeline-1998
-  source_item_key: abhimehro/email-security-pipeline#1998@a1aa51c022aea1abb6430fb250c97e5a29b7b302
-  repository: abhimehro/email-security-pipeline
-  pr: 1998
-  base_sha: 67efe8114bee535882f7a077e00def78535fa5ad
-  head_sha: a1aa51c022aea1abb6430fb250c97e5a29b7b302
-  allowed_paths: *id012
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Continue existing Stage 2 recovery PR #1998. Required Codacy
-    Static Code Analysis is action_required with 4 minor findings in diagnose_docker_connectivity.py:
-    _check_standard_provider (25 lines, limit 20), _check_proton_provider (35 lines),
-    main (23 lines), and missing docstring on main. Reduce complexity without changing
-    provider behavior, add an accurate main docstring, and restore the dropped ''IMAP
-    Error: LOGIN failed'' assertion for the Gmail case in test_imap_error_outlook_tip_behavior.
-    Do not bypass or weaken Codacy; if the findings are rule noise, report that to
-    PR Desk.'
-  required_test_command: pytest tests/test_diagnose_docker_connectivity.py
-  expected_test_result: All tests pass
-  acceptance_criteria:
-  - Required Codacy, CodeScene, and SonarCloud checks pass on the new head
-  - Help, unknown-argument, and normal diagnostic behavior remain unchanged
-  - Both Outlook and Gmail IMAP-error cases assert the LOGIN failed message
-  - Zero unresolved review threads; branch current with main
-  provenance_urls:
-  - https://github.com/abhimehro/email-security-pipeline/pull/1998
-  expiry_utc: '2027-01-06T14:41:08Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261230-email-security-pipeline-1998-return
-  history: []
-- work_item_id: s2-20261230-Seatek_Analysis-1277
-  source_item_key: abhimehro/Seatek_Analysis#1277@27344c436372c8fda99901b2098e8f81c5476f4b
-  repository: abhimehro/Seatek_Analysis
-  pr: 1277
-  base_sha: 7c48ff4d381ad76b2b6313578afae204ef6a7e22
-  head_sha: 27344c436372c8fda99901b2098e8f81c5476f4b
-  allowed_paths: *id013
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Continue existing Stage 2 recovery PR #1277. Merge current
-    main, including #1216 which changed the same two files. Required Codacy Static
-    Code Analysis reports 9 findings: narrow col after confirming it is a pandas Series
-    (line 142 reportOptionalMemberAccess), fix the D213 docstring layout, and align
-    new test names/variable df with the naming rule. Test assertions account for two
-    B101 warnings; do not remove or weaken assertions to silence lint, and report
-    noisy lint rules to PR Desk if needed. Codex #1243 touches the same files for
-    a different feature; leave #1243 untouched.'
-  required_test_command: pytest Series_27/Analysis/test_outlier_analysis_series27.py
-  expected_test_result: All tests pass
-  acceptance_criteria:
-  - 'Branch includes current main and preserves #1216 year-pair behavior'
-  - Required Codacy, CodeScene, and SonarCloud checks pass on the new head
-  - Constant, fractional-constant, single-row, and small nonzero-standard-deviation
-    tests remain effective
-  - Zero unresolved review threads
-  provenance_urls:
-  - https://github.com/abhimehro/Seatek_Analysis/pull/1277
-  expiry_utc: '2027-01-06T14:41:08Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261230-Seatek_Analysis-1277-return
-  history: []
-- work_item_id: s2-20261230-Seatek_Analysis-1278
-  source_item_key: abhimehro/Seatek_Analysis#1278@57d476b28bea50355a255734049309c296967be9
-  repository: abhimehro/Seatek_Analysis
-  pr: 1278
-  base_sha: 7c48ff4d381ad76b2b6313578afae204ef6a7e22
-  head_sha: 57d476b28bea50355a255734049309c296967be9
-  allowed_paths: *id014
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Continue existing Stage 2 recovery PR #1278. Stage 1 verified
-    containment checks cover every discovered and explicit sensor file, including
-    traversal and symlink tests. Merge current main and rerun CI because main is one
-    commit ahead and required checks are strict. Add on.exit cleanup for the temporary
-    directory in the new test ''named data_dir and execute_pipeline support directories
-    ending in .txt''. Do not change or weaken the containment checks.'
-  required_test_command: Rscript -e 'testthat::test_dir("tests/testthat")'
-  expected_test_result: All R testthat tests pass
-  acceptance_criteria:
-  - Branch is current with main and required checks pass
-  - Every sensor file remains subject to containment checks with existing regression
-    tests passing
-  - New named-directory test cleans up its temporary directory
-  - Zero unresolved review threads
-  provenance_urls:
-  - https://github.com/abhimehro/Seatek_Analysis/pull/1278
-  expiry_utc: '2027-01-06T14:41:08Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261230-Seatek_Analysis-1278-return
-  history: []
+- event_id: evt-s2-20261230-email-security-pipeline-1998-fix
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b
+  from_owner: stage2
+  to_owner: stage1
+  from_state: STAGE2_QUEUED
+  to_state: STAGE1_INTAKE
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 3
+  resulting_item_revision: 4
+  idempotency_key: abhimehro/email-security-pipeline#1998@2421471a9f9e578fa752783ef0a72e94187ef13b:evt-s2-20261230-email-security-pipeline-1998-fix
+  status: PROJECTED
+  created_at_utc: '2026-12-30T16:09:34Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 2 run 20261230: extracted helper functions to address all 4 Codacy
+    findings, added the main docstring, removed all B101 nosec suppressions, moved
+    assertions into a unittest.TestCase class, and added an explicit Gmail IMAP Error:
+    LOGIN failed assertion to the combined IMAP-error test. Local pytest: 30 passed;
+    72 old/new behavior scenarios identical. Pushed 2421471a. CI: Gate=SUCCESS, pytest=SUCCESS,
+    Codacy Static Code Analysis=IN_PROGRESS, CodeScene Code Health Review (main)=SUCCESS.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s2-20261230-Seatek_Analysis-1277-fix
+  kind: HANDOFF
+  item_key: abhimehro/Seatek_Analysis#1277@1544b17ce348e8fb457a43a7a9522db484a2c279
+  from_owner: stage2
+  to_owner: stage1
+  from_state: STAGE2_QUEUED
+  to_state: STAGE1_INTAKE
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/Seatek_Analysis#1277@1544b17ce348e8fb457a43a7a9522db484a2c279:evt-s2-20261230-Seatek_Analysis-1277-fix
+  status: PROJECTED
+  created_at_utc: '2026-12-30T16:09:34Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 2 run 20261230: merged main with a normal merge commit, preserving
+    #1216, fixed 9 Codacy findings without suppressions, and retained all assertions.
+    Local pytest: 36 passed. Pushed 1544b17c. CI: lint-and-test=SUCCESS, Gate=SUCCESS,
+    r-testthat=SUCCESS, validate=SUCCESS, Codacy Static Code Analysis=IN_PROGRESS,
+    CodeScene Code Health Review (main)=SUCCESS.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s2-20261230-Seatek_Analysis-1278-fix
+  kind: HANDOFF
+  item_key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc
+  from_owner: stage2
+  to_owner: stage1
+  from_state: STAGE2_QUEUED
+  to_state: STAGE1_INTAKE
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc:evt-s2-20261230-Seatek_Analysis-1278-fix
+  status: PROJECTED
+  created_at_utc: '2026-12-30T16:09:34Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 2 run 20261230: merged main with a normal merge commit. The named-directory
+    test already had on.exit cleanup; no temporary directories remained after local
+    tests. Every sensor file remains subject to the unchanged containment checks.
+    Local R testthat: 365 passed, 0 failed, 0 errors. Pushed 3e471d0c. CI: lint-and-test=SUCCESS,
+    Gate=SUCCESS, r-testthat=SUCCESS, validate=SUCCESS, Codacy Static Code Analysis=IN_PROGRESS,
+    CodeScene Code Health Review (main)=SUCCESS. SECURITY HOLD remains; do not merge
+    or treat as ready.'
+  successful: true
+  policy_revision: null
+stage2_work_items: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
   source_path: bootstrap-manifest.yaml
