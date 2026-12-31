@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2020
+ledger_revision: 2048
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -60290,7 +60290,40 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - docs/SECURITY_PATTERNS.md
+  - media-streaming/BACKUP_RECOVERY.md
+  - media-streaming/README.md
+  - media-streaming/RECOVERY_GUIDE.md
+  - media-streaming/SUCCESS-CONFIGURATION.md
+  - media-streaming/WINDSCRIBE_SETUP_GUIDE.md
+  - media-streaming/WINDSCRIBE_TROUBLESHOOTING.md
+  - media-streaming/archive/scripts/diagnose-infuse-connection.sh
+  - media-streaming/archive/scripts/start-media-server-fast.sh
+  - media-streaming/archive/scripts/start-media-server-vpn-fix.sh
+  - media-streaming/archive/scripts/test-infuse-connection.sh
+  - media-streaming/archive/scripts/webdav-config.sh
+  - media-streaming/configs/media-credentials.example
+  - media-streaming/configs/rclone.conf.template
+  - media-streaming/docs/INSTALLATION.md
+  - media-streaming/scripts/approve-download
+  - media-streaming/scripts/bootstrap-jellyfin-local.py
+  - media-streaming/scripts/bulk-rename-cloud.sh
+  - media-streaming/scripts/fix-gdrive.sh
+  - media-streaming/scripts/media_inputs.py
+  - media-streaming/scripts/rename-media.sh
+  - media-streaming/scripts/rotate-media-webdav.sh
+  - media-streaming/scripts/setup-gdrive.sh
+  - media-streaming/scripts/setup-media-library.sh
+  - media-streaming/scripts/sync-alldebrid.sh
+  - media-streaming/scripts/validate-jellyfin.sh
+  - setup.sh
+  - tasks/todo.md
+  - tests/test_bootstrap_jellyfin_local.py
+  - tests/test_media_inputs.sh
+  - tests/test_media_server_auth.sh
+  - tests/test_repo_credential_hygiene.sh
+  - tests/test_rotate_media_webdav.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60322,7 +60355,12 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - configs/antigravity/sidecars/gitnexus-ocr-health-watchdog.sidecar.json
+  - configs/antigravity/sidecars/proactive-pilot-triage.sidecar.json
+  - configs/antigravity/skills/proactive-repo-sweep/SKILL.md
+  - scripts/antigravity-proactive-ctl.sh
+  - tests/test_antigravity_proactive_ctl.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60358,7 +60396,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - pyproject.toml
+  - uv.lock
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60390,7 +60430,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - docker-setup.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60426,7 +60467,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - uv.lock
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60462,7 +60504,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - uv.lock
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60498,7 +60541,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - uv.lock
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60534,7 +60578,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/pr-visual-recap.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60570,7 +60615,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/bandit.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60602,7 +60648,11 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/copilot/instructions/api-performance.md
+  - CONTRIBUTING.md
+  - README.md
+  - WARP.md
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60634,7 +60684,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - fix_env.py
+  - tests/test_fix_env.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60666,7 +60718,12 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - sync/plan.py
+  - sync/recovery.py
+  - tests/test_sync_plan.py
+  - tests/test_sync_recovery.py
+  - validation.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60698,7 +60755,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .trunk/trunk.yaml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60730,7 +60788,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - display/plan.py
+  - gh_client.py
+  - sync/rules.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60766,7 +60827,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/refactoring-agent.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60802,7 +60864,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/release-drafter.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60838,7 +60901,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/agentics-maintenance.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60874,7 +60938,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/r-testthat.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60910,7 +60975,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/pr-visual-recap.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60946,7 +61012,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/dependency-review.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60982,7 +61049,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/pr-visual-recap.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61018,7 +61086,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/changelog.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61054,7 +61123,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/refactoring-agent.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61090,7 +61160,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - poetry.lock
+  - pyproject.toml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61126,7 +61198,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - poetry.lock
+  - pyproject.toml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61162,7 +61236,9 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - poetry.lock
+  - pyproject.toml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61194,7 +61270,11 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .codacy.yml
+  - src/hydrograph_seatek_analysis/data/validator.py
+  - tests/test_validator.py
+  - validate_data.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -61212,6 +61292,110 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-30T14:38:49Z'
+- key: abhimehro/personal-config#3006@e32d59e77054ea7b35f159ca3491f396fb50f406
+  repository: abhimehro/personal-config
+  pr: 3006
+  url: https://github.com/abhimehro/personal-config/pull/3006
+  base_sha: 1c3e46a34755412b915f185bc89eff12f9bccad8
+  head_sha: e32d59e77054ea7b35f159ca3491f396fb50f406
+  author:
+    login: cursor[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-31
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/3006
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T14:49:19Z'
+- key: abhimehro/ctrld-sync#1610@a8184b388b8410ec43708434901f55cba985bb34
+  repository: abhimehro/ctrld-sync
+  pr: 1610
+  url: https://github.com/abhimehro/ctrld-sync/pull/1610
+  base_sha: 73f719d6e007ea3e13526bd08798461a679ba64d
+  head_sha: a8184b388b8410ec43708434901f55cba985bb34
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: HUMAN
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-31
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1610
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T14:49:19Z'
+- key: abhimehro/ctrld-sync#1611@11a707caa709224b3c15b51e23b6ccbc325eb7f2
+  repository: abhimehro/ctrld-sync
+  pr: 1611
+  url: https://github.com/abhimehro/ctrld-sync/pull/1611
+  base_sha: 73f719d6e007ea3e13526bd08798461a679ba64d
+  head_sha: 11a707caa709224b3c15b51e23b6ccbc325eb7f2
+  author:
+    login: cursor[bot]
+    identity_source: github_api
+    app_slug: null
+    identity_provenance:
+      method: allowlist_login
+      signals:
+      - allowlist_login
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths: []
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-31
+    by reconcile).'
+  evidence_urls:
+  - https://github.com/abhimehro/ctrld-sync/pull/1611
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T14:49:19Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
