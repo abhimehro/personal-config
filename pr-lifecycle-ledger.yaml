@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2055
+ledger_revision: 2056
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -20532,7 +20532,9 @@ items:
   next_owner: stage3
   safe_default: 'Do not squash-merge or close original #2244. Salvage draft #2407
     holds the unique-path reselect; Stage 1 owns draft merge authority after ready.'
-  next_action: 'NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head 9d5df9a2
+  next_action: 'NOTE 2026-12-31 (Stage 2): restored pr-completion-2026-09-20.md and
+    pr-salvage-2026-09-20-1700.md to #2407 at febc43de. Keep #2244 OPEN until #2407
+    merges. | Prior: NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head 9d5df9a2
     unchanged, CONFLICTING, 188 behind. Salvage #2407 (1af693a4) still OPEN and CONFLICTING,
     with Codacy and Run All Tests failing and 3 unresolved threads. #2407 carries
     only pr-review-2026-09-20.md (plus a test); pr-completion-2026-09-20.md and pr-salvage-2026-09-20-1700.md
@@ -20558,7 +20560,7 @@ items:
   - evt-reconcile-20261003145127-39b0a01a
   - evt-reconcile-20261003145127-feb494aa
   revision: 3
-  updated_at_utc: '2026-12-31T14:39:30Z'
+  updated_at_utc: '2026-12-31T16:24:39Z'
 - key: abhimehro/repoprompt-ce#359@ab7e2b7262628aa886d7a50d16d04fb7c2321e0a
   repository: abhimehro/repoprompt-ce
   pr: 359
@@ -20699,12 +20701,12 @@ items:
     head_sha: fbb510208a75300e055a48da5716990a774655ef
     basis: non_executable_paths
     diff_sha256: null
-- key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51
+- key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
   repository: abhimehro/personal-config
   pr: 2407
   url: https://github.com/abhimehro/personal-config/pull/2407
-  base_sha: 3cdf5cbfce9e81f92e6077270aff68535198699f
-  head_sha: 1af693a4aa3214eff26726b43834b126eb096a51
+  base_sha: 1c3e46a34755412b915f185bc89eff12f9bccad8
+  head_sha: febc43de713c807e4166939d9ce83af8f9240840
   author:
     login: abhimehro
     identity_source: github_api
@@ -20720,37 +20722,37 @@ items:
   classification: CI_INFRA
   risk_class: ROUTINE
   sensitive_paths: []
-  guardrail_outcome: PASS_ROUTINE
+  guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   terminal_disposition: null
   current_owner: stage1
   next_owner: stage1
   safe_default: Do not merge the salvage draft unattended. Re-read isDraft (lesson
     0gd). Stage 1 re-ingests when the draft is unmarked.
-  next_action: Re-anchored to live head 1af693a4aa3214eff26726b43834b126eb096a51;
-    prior evidence void.
+  next_action: 'Stage 1: revalidate Stage 2 recovery PR #2407 at febc43de. Restored
+    pr-completion-2026-09-20.md and pr-salvage-2026-09-20-1700.md from #2244, corrected
+    and aligned the Stage 1 session summary, fixed Codacy findings, and merged main.
+    Original #2244 stays open until #2407 merges.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2407
   - https://github.com/abhimehro/personal-config/pull/2244
   changed_paths:
+  - tasks/lessons.md
   - tasks/pr-completion-2026-09-20.md
   - tasks/pr-review-2026-09-20.md
   - tasks/pr-salvage-2026-09-20-1700.md
+  - tasks/review-session-reports.md
+  - tests/test_pr_lifecycle_run_records_20260920.py
   attempts:
     evidence: 1
     recovery: 0
-    mutations: 1
+    mutations: 2
   handoffs:
   - evt-s2-20261003-personal-con-2407-i
   - evt-reconcile-20261003145127-552ca573
   - evt-reconcile-20261003145127-eb124042
   revision: 3
-  updated_at_utc: '2026-10-27T13:46:41Z'
-  guardrail_source: path_eval
-  guardrail_evidence:
-    head_sha: 1af693a4aa3214eff26726b43834b126eb096a51
-    basis: non_executable_paths
-    diff_sha256: null
+  updated_at_utc: '2026-12-31T16:24:39Z'
 - key: abhimehro/repoprompt-ce#425@9c4c2abdfa1bce16c84bf578ea21563164b64b04
   repository: abhimehro/repoprompt-ce
   pr: 425
@@ -88897,7 +88899,7 @@ events:
   policy_revision: null
 - event_id: evt-s2-20261003-personal-con-2407-i
   kind: IMPORT
-  item_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51
+  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -88907,7 +88909,7 @@ events:
   parent_event_id: null
   expected_item_revision: 0
   resulting_item_revision: 1
-  idempotency_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51:evt-s2-20261003-personal-con-2407-i
+  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-s2-20261003-personal-con-2407-i
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
@@ -88917,7 +88919,7 @@ events:
     isDraft stayed true after create (no ready undo).'
 - event_id: evt-reconcile-20261003145127-552ca573
   kind: HANDOFF
-  item_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51
+  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
   from_owner: stage2
   to_owner: stage2
   from_state: STAGE2_QUEUED
@@ -88927,7 +88929,7 @@ events:
   parent_event_id: null
   expected_item_revision: 1
   resulting_item_revision: 2
-  idempotency_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51:evt-reconcile-20261003145127-552ca573
+  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-reconcile-20261003145127-552ca573
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
@@ -88936,7 +88938,7 @@ events:
   policy_revision: null
 - event_id: evt-reconcile-20261003145127-eb124042
   kind: HANDOFF
-  item_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51
+  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
   from_owner: stage2
   to_owner: stage1
   from_state: STAGE2_ACTIVE
@@ -88946,7 +88948,7 @@ events:
   parent_event_id: null
   expected_item_revision: 2
   resulting_item_revision: 3
-  idempotency_key: abhimehro/personal-config#2407@1af693a4aa3214eff26726b43834b126eb096a51:evt-reconcile-20261003145127-eb124042
+  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-reconcile-20261003145127-eb124042
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
