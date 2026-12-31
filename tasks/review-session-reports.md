@@ -1168,7 +1168,6 @@ codeql-action Dependabot siblings (#2247 analyze, then #2249 autobuild / #2251
 init) cause CodeQL version-skew until all three land — GHAS infra, not
 `HOLD_PLATFORM` (lesson **0hq**).
 
-
 ## Stage 1 — 2026-09-20 (cron 15:00 UTC)
 
 Scheduled fire `2026-09-20T15:02:24Z` (automation `77c168e0`, run

@@ -3325,7 +3325,6 @@ re-comment `/trunk merge` on an unchanged SHA while Trunk is still
 `behind_by` / `baseRefOid` vs `origin/main`; SBOM log `504` + `syft`; Trunk
 comment `trunk-not-ready` vs `trunk-merged` on the same new SHA.
 
-
 ## Lesson 0hp: Re-read Codacy and threads after updating a Trunk PR from main (2026-09-20)
 
 **Pattern:** personal-config Palette [#2059](https://github.com/abhimehro/personal-config/pull/2059)
