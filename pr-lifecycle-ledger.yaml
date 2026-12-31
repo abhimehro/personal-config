@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2015
+ledger_revision: 2020
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -60063,7 +60063,19 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/code-quality.yml
+  - .github/workflows/copilot-setup-steps.yml
+  - .github/workflows/dependency-review.yml
+  - .github/workflows/gh-aw-maintenance.yml
+  - .github/workflows/jules-pr-review.yml
+  - .github/workflows/pr-recap.yml
+  - .github/workflows/pr-visual-recap.yml
+  - .github/workflows/refactoring-agent.yml
+  - .github/workflows/release-drafter.yml
+  - .github/workflows/repository-automation-daily.yml
+  - .github/workflows/repository-automation-weekly.yml
+  - .github/workflows/security-scan.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60099,7 +60111,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/security-scan.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60131,7 +60144,47 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .agent/skills/.gitignore
+  - .agents/skills/.gitignore
+  - .claude/skills/.gitignore
+  - .cursor/hooks.json
+  - .cursor/skills/.gitignore
+  - .devin/skills/.gitignore
+  - .github/skills/.gitignore
+  - .gitignore
+  - .windsurf/skills/.gitignore
+  - CLAUDE.md
+  - configs/.config/fish/fish_plugins
+  - configs/bin/auto_vibe.sh
+  - configs/ssh/config
+  - controld-system/FINAL_SUMMARY.md
+  - docs/automated-pr-completion-agent.md
+  - docs/automated-pr-lifecycle.md
+  - docs/cursor-automations/dashboard-application-checklist.md
+  - docs/cursor-automations/exports/daily-pr-completion.calibration.json
+  - docs/cursor-automations/exports/daily-pr-completion.json
+  - docs/cursor-automations/exports/daily-pr-review.json
+  - docs/cursor-automations/exports/daily-pr-salvage.json
+  - docs/cursor-automations/prompts/daily-pr-completion.calibration.md
+  - docs/cursor-automations/prompts/daily-pr-completion.md
+  - docs/cursor-automations/prompts/daily-pr-review.md
+  - docs/cursor-automations/prompts/daily-pr-salvage.md
+  - docs/cursor-automations/three-stage-pr-lifecycle.md
+  - docs/grok-bot/pr-desk.profile.md
+  - maintenance/bin/google_drive_backup.sh
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - scripts/controld-status.sh
+  - scripts/windscribe-connect.sh
+  - tasks/pr-lifecycle-ledger.example.yaml
+  - tasks/pr-review-agent.config.yaml
+  - tests/test_google_drive_backup.sh
+  - tests/test_notion_agent_context.py
+  - tests/test_pr_identity.py
+  - tests/test_pr_lifecycle_artifacts.py
+  - tests/test_pr_lifecycle_stage_prompts.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60163,7 +60216,14 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - configs/antigravity/sidecars/proactive-pilot-ctrld-sync.sidecar.json
+  - configs/antigravity/sidecars/proactive-pilot-triage.sidecar.json
+  - configs/antigravity/skills/proactive-repo-sweep/SKILL.md
+  - scripts/antigravity-proactive-ctl.sh
+  - scripts/proactive-worktree.sh
+  - tests/test_antigravity_proactive_ctl.sh
+  - tests/test_proactive_worktree.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60195,7 +60255,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/README.md
+  - tasks/todo.md
+  - tests/test_workflow_supply_chain.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
