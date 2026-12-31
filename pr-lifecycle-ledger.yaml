@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2048
+ledger_revision: 2049
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -59979,7 +59979,7 @@ items:
   changed_paths:
   - Series_27/Analysis/outlier_analysis_series27.py
   - Series_27/Analysis/test_outlier_analysis_series27.py
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60000,7 +60000,12 @@ items:
   - evt-s1-20261230-Seatek_Analysis-1277-return
   - evt-s2-20261230-Seatek_Analysis-1277-fix
   revision: 2
-  updated_at_utc: '2026-12-30T16:17:43Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 6c49c67512d4f0218563b38966747044e198d107
+    basis: head_bound_diff
+    diff_sha256: 861dbf1cb55199fb8eeecf4d4c5a5d3c247e27160f1ac6e43f3c2d01ee25aeb1
 - key: abhimehro/Seatek_Analysis#1278@3e471d0cac3517e87c1e45a50d0f77bce0fd94bc
   repository: abhimehro/Seatek_Analysis
   pr: 1278
@@ -60109,11 +60114,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - workflows_and_permissions
   changed_paths:
   - .github/workflows/security-scan.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60129,7 +60135,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/personal-config#2982@e5571754b9673427c7f8fb53ff17ca4e25789f79
   repository: abhimehro/personal-config
   pr: 2982
@@ -60394,12 +60402,13 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - pyproject.toml
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60415,7 +60424,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1567@b3bef7c7e4a5ce397e9edee06b4f21ca2bca3d0d
   repository: abhimehro/ctrld-sync
   pr: 1567
@@ -60465,11 +60476,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60485,7 +60497,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1571@24093621071d9039c52ca4782fd176d222a86c35
   repository: abhimehro/ctrld-sync
   pr: 1571
@@ -60502,11 +60516,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60522,7 +60537,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1572@c5db4a6c02e714de700d033785db84cd325cefd8
   repository: abhimehro/ctrld-sync
   pr: 1572
@@ -60539,11 +60556,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - uv.lock
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60559,7 +60577,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/ctrld-sync#1592@dd92d0fd56c1fc7589d73af7d3648114c485bf7e
   repository: abhimehro/ctrld-sync
   pr: 1592
@@ -60576,11 +60596,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/pr-visual-recap.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60596,7 +60616,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: dd92d0fd56c1fc7589d73af7d3648114c485bf7e
+    basis: head_bound_diff
+    diff_sha256: 403f2c1cf96743b93c71410b3764faf6fde10cbba40a6be502aff18b9a3dfbf8
 - key: abhimehro/ctrld-sync#1593@7ceb16fb9517c2f7d02bd04fa981f0d8ee1a1872
   repository: abhimehro/ctrld-sync
   pr: 1593
@@ -60613,11 +60638,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/bandit.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60633,7 +60658,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 7ceb16fb9517c2f7d02bd04fa981f0d8ee1a1872
+    basis: head_bound_diff
+    diff_sha256: e79b056754ae08ed760c5be2b47e77930ba08c1d8cac90adfb84db3ff5170174
 - key: abhimehro/ctrld-sync#1600@9165a8647627345717f73eb724b2010b9a5a1572
   repository: abhimehro/ctrld-sync
   pr: 1600
@@ -60825,11 +60855,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/refactoring-agent.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60845,7 +60875,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 7800d973d524630e3f540a99d7dc693cbc7506d7
+    basis: head_bound_diff
+    diff_sha256: 9a9c8357b4c2f6f1f7d99f3868cf87afb37c111d1f43d362306cbefb998aa388
 - key: abhimehro/email-security-pipeline#2007@e96b02f8a78694ece386fc316def79548c87e5bc
   repository: abhimehro/email-security-pipeline
   pr: 2007
@@ -60862,11 +60897,12 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - workflows_and_permissions
   changed_paths:
   - .github/workflows/release-drafter.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60882,7 +60918,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/email-security-pipeline#2020@e6d13e9be4dc8920eaa442a370a1da5cb1dc400c
   repository: abhimehro/email-security-pipeline
   pr: 2020
@@ -60899,11 +60937,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/agentics-maintenance.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60919,7 +60957,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: e6d13e9be4dc8920eaa442a370a1da5cb1dc400c
+    basis: head_bound_diff
+    diff_sha256: b1ed6b496190ed2c5d247680299979239cdde4768986f917f733c83be1a5a911
 - key: abhimehro/Seatek_Analysis#1279@4d4bb978cf7c5a229297d2da01773ce3c9c57127
   repository: abhimehro/Seatek_Analysis
   pr: 1279
@@ -60936,11 +60979,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/r-testthat.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60956,7 +60999,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 4d4bb978cf7c5a229297d2da01773ce3c9c57127
+    basis: head_bound_diff
+    diff_sha256: 12817c86709f8d615d55266d326507b40eff1c232ecb113ad39e6de4d8abae33
 - key: abhimehro/Seatek_Analysis#1280@e93beb3da08e18c056280fa395d430488ce2b658
   repository: abhimehro/Seatek_Analysis
   pr: 1280
@@ -60973,11 +61021,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/pr-visual-recap.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -60993,7 +61041,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: e93beb3da08e18c056280fa395d430488ce2b658
+    basis: head_bound_diff
+    diff_sha256: f5365cff528d4f4c94869217e73e4eb0284623e45002f473e38b8044acaadbbf
 - key: abhimehro/Seatek_Analysis#1281@f00e589d88ddad422e20249ee921fff74283ed49
   repository: abhimehro/Seatek_Analysis
   pr: 1281
@@ -61010,11 +61063,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/dependency-review.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61030,7 +61083,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: f00e589d88ddad422e20249ee921fff74283ed49
+    basis: head_bound_diff
+    diff_sha256: f8fc8f44ff6bc52e2a956e1b350281df9385df25022d8fec9d49a8b0c2b25b39
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1039@1f55226f5c474b54d458d9110b26290598be42a8
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1039
@@ -61047,11 +61105,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/pr-visual-recap.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61067,7 +61125,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 1f55226f5c474b54d458d9110b26290598be42a8
+    basis: head_bound_diff
+    diff_sha256: d50fb55ec5793af54c02d1112517825db0ec5c8680a8f08a66b934bf7168b2ce
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1040@dfa76d16f5b3f0d5750cc38960766f02f9fdc5aa
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1040
@@ -61084,11 +61147,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/changelog.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61104,7 +61167,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: dfa76d16f5b3f0d5750cc38960766f02f9fdc5aa
+    basis: head_bound_diff
+    diff_sha256: 8023d4daf5dd6286c890a415fca90e71543514482849a72fa16e1536c30a2d53
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1041@43e2e76c0c2d625dc50e7cfce9e9a7a6f54bb58f
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1041
@@ -61121,11 +61189,11 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
+  risk_class: ROUTINE
   sensitive_paths: []
   changed_paths:
   - .github/workflows/refactoring-agent.yml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61141,7 +61209,12 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence:
+    head_sha: 43e2e76c0c2d625dc50e7cfce9e9a7a6f54bb58f
+    basis: head_bound_diff
+    diff_sha256: 9a9c8357b4c2f6f1f7d99f3868cf87afb37c111d1f43d362306cbefb998aa388
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1042@1f5f1b24d68eb904e4ae74e3ebedad5f17edf483
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1042
@@ -61158,12 +61231,13 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - poetry.lock
   - pyproject.toml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61179,7 +61253,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1043@0ecd401fe6b119f8d753af15ec7f2ac96450fd7c
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1043
@@ -61196,12 +61272,13 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - poetry.lock
   - pyproject.toml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61217,7 +61294,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1057@3ec360e9e1a741631037c2b4aec6f2f66dbe8524
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1057
@@ -61234,12 +61313,13 @@ items:
       - allowlist_login
   author_type: BOT
   classification: UNKNOWN
-  risk_class: UNKNOWN
-  sensitive_paths: []
+  risk_class: SENSITIVE
+  sensitive_paths:
+  - lockfiles_and_major_dependencies
   changed_paths:
   - poetry.lock
   - pyproject.toml
-  guardrail_outcome: NOT_RUN
+  guardrail_outcome: REVIEW_SECURITY
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
   next_owner: stage1
@@ -61255,7 +61335,9 @@ items:
     mutations: 0
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-30T14:38:49Z'
+  updated_at_utc: '2026-12-31T14:50:13Z'
+  guardrail_source: path_eval
+  guardrail_evidence: null
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1060@c48c87fbcddfa2c6bc51f43059ac44a82c84bbf4
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1060
