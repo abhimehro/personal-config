@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2014
+ledger_revision: 2019
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -59928,8 +59928,14 @@ items:
   current_owner: stage1
   next_owner: stage1
   terminal_disposition: null
-  safe_default: 'HOLD: leave open; no merge or close until Abhi has reviewed email-security-pipeline issue #2019 and PR Desk relays his decision.'
-  next_action: 'HOLD (PR Desk, 2026-12-30): do not merge, even if every check is green, until Abhi has reviewed the credential handling, TLS fallback and argument behavior raised in email-security-pipeline issue #2019 and PR Desk relays his decision. Stage 2 pushed f8c12686 (single-line main docstring for Codacy D213, no behavior change). Stage 1: confirm Codacy and all gates on f8c12686 only after the hold is released.'
+  safe_default: 'HOLD: leave open; no merge or close until Abhi has reviewed email-security-pipeline
+    issue #2019 and PR Desk relays his decision.'
+  next_action: 'HOLD (PR Desk, 2026-12-30): do not merge, even if every check is green,
+    until Abhi has reviewed the credential handling, TLS fallback and argument behavior
+    raised in email-security-pipeline issue #2019 and PR Desk relays his decision.
+    Stage 2 pushed f8c12686 (single-line main docstring for Codacy D213, no behavior
+    change). Stage 1: confirm Codacy and all gates on f8c12686 only after the hold
+    is released.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1998
   - https://github.com/abhimehro/email-security-pipeline/pull/1785
@@ -59967,7 +59973,10 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails and revalidate every gate on Stage 2 recovery PR #1277 at head 6c49c675. Do not merge unless Codacy passes on that head. Stage 2 pushed 6c49c675 on 2026-12-30 (single-line _is_zero_or_nan_std docstring for Codacy D212, no behavior change). Local pytest: 36 passed.'
+  next_action: 'Stage 1: run guardrails and revalidate every gate on Stage 2 recovery
+    PR #1277 at head 6c49c675. Do not merge unless Codacy passes on that head. Stage
+    2 pushed 6c49c675 on 2026-12-30 (single-line _is_zero_or_nan_std docstring for
+    Codacy D212, no behavior change). Local pytest: 36 passed.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1277
   - https://github.com/abhimehro/Seatek_Analysis/pull/1238
@@ -60007,7 +60016,10 @@ items:
   terminal_disposition: null
   safe_default: 'SECURITY HOLD: leave open; no merge or close until the security hold
     is cleared and Stage 1 revalidates every gate.'
-  next_action: 'SECURITY HOLD: do not merge or treat as ready until Abhi releases the hold and PR Desk relays it. Head 3e471d0c: Codacy passed, and Stage 1 re-checked containment by reading the code on 2026-12-30 and found the #1162 path-traversal warning resolved. That finding does not release the hold.'
+  next_action: 'SECURITY HOLD: do not merge or treat as ready until Abhi releases
+    the hold and PR Desk relays it. Head 3e471d0c: Codacy passed, and Stage 1 re-checked
+    containment by reading the code on 2026-12-30 and found the #1162 path-traversal
+    warning resolved. That finding does not release the hold.'
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1278
   - https://github.com/abhimehro/Seatek_Analysis/pull/1162
@@ -60039,7 +60051,19 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/code-quality.yml
+  - .github/workflows/copilot-setup-steps.yml
+  - .github/workflows/dependency-review.yml
+  - .github/workflows/gh-aw-maintenance.yml
+  - .github/workflows/jules-pr-review.yml
+  - .github/workflows/pr-recap.yml
+  - .github/workflows/pr-visual-recap.yml
+  - .github/workflows/refactoring-agent.yml
+  - .github/workflows/release-drafter.yml
+  - .github/workflows/repository-automation-daily.yml
+  - .github/workflows/repository-automation-weekly.yml
+  - .github/workflows/security-scan.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60075,7 +60099,8 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/security-scan.yml
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60107,7 +60132,47 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .agent/skills/.gitignore
+  - .agents/skills/.gitignore
+  - .claude/skills/.gitignore
+  - .cursor/hooks.json
+  - .cursor/skills/.gitignore
+  - .devin/skills/.gitignore
+  - .github/skills/.gitignore
+  - .gitignore
+  - .windsurf/skills/.gitignore
+  - CLAUDE.md
+  - configs/.config/fish/fish_plugins
+  - configs/bin/auto_vibe.sh
+  - configs/ssh/config
+  - controld-system/FINAL_SUMMARY.md
+  - docs/automated-pr-completion-agent.md
+  - docs/automated-pr-lifecycle.md
+  - docs/cursor-automations/dashboard-application-checklist.md
+  - docs/cursor-automations/exports/daily-pr-completion.calibration.json
+  - docs/cursor-automations/exports/daily-pr-completion.json
+  - docs/cursor-automations/exports/daily-pr-review.json
+  - docs/cursor-automations/exports/daily-pr-salvage.json
+  - docs/cursor-automations/prompts/daily-pr-completion.calibration.md
+  - docs/cursor-automations/prompts/daily-pr-completion.md
+  - docs/cursor-automations/prompts/daily-pr-review.md
+  - docs/cursor-automations/prompts/daily-pr-salvage.md
+  - docs/cursor-automations/three-stage-pr-lifecycle.md
+  - docs/grok-bot/pr-desk.profile.md
+  - maintenance/bin/google_drive_backup.sh
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - scripts/controld-status.sh
+  - scripts/windscribe-connect.sh
+  - tasks/pr-lifecycle-ledger.example.yaml
+  - tasks/pr-review-agent.config.yaml
+  - tests/test_google_drive_backup.sh
+  - tests/test_notion_agent_context.py
+  - tests/test_pr_identity.py
+  - tests/test_pr_lifecycle_artifacts.py
+  - tests/test_pr_lifecycle_stage_prompts.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60139,7 +60204,14 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - configs/antigravity/sidecars/proactive-pilot-ctrld-sync.sidecar.json
+  - configs/antigravity/sidecars/proactive-pilot-triage.sidecar.json
+  - configs/antigravity/skills/proactive-repo-sweep/SKILL.md
+  - scripts/antigravity-proactive-ctl.sh
+  - scripts/proactive-worktree.sh
+  - tests/test_antigravity_proactive_ctl.sh
+  - tests/test_proactive_worktree.sh
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60171,7 +60243,10 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths: []
+  changed_paths:
+  - .github/workflows/README.md
+  - tasks/todo.md
+  - tests/test_workflow_supply_chain.py
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
