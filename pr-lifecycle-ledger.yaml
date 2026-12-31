@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2057
+ledger_revision: 2058
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -20533,7 +20533,7 @@ items:
   safe_default: 'Do not squash-merge or close original #2244. Salvage draft #2407
     holds the unique-path reselect; Stage 1 owns draft merge authority after ready.'
   next_action: 'NOTE 2026-12-31 (Stage 2): restored pr-completion-2026-09-20.md and
-    pr-salvage-2026-09-20-1700.md to #2407 at febc43de. Keep #2244 OPEN until #2407
+    pr-salvage-2026-09-20-1700.md to #2407 at c288e1d1. Keep #2244 OPEN until #2407
     merges. | Prior: NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head 9d5df9a2
     unchanged, CONFLICTING, 188 behind. Salvage #2407 (1af693a4) still OPEN and CONFLICTING,
     with Codacy and Run All Tests failing and 3 unresolved threads. #2407 carries
@@ -20560,7 +20560,7 @@ items:
   - evt-reconcile-20261003145127-39b0a01a
   - evt-reconcile-20261003145127-feb494aa
   revision: 3
-  updated_at_utc: '2026-12-31T16:24:39Z'
+  updated_at_utc: '2026-12-31T16:36:32Z'
 - key: abhimehro/repoprompt-ce#359@ab7e2b7262628aa886d7a50d16d04fb7c2321e0a
   repository: abhimehro/repoprompt-ce
   pr: 359
@@ -20701,12 +20701,12 @@ items:
     head_sha: fbb510208a75300e055a48da5716990a774655ef
     basis: non_executable_paths
     diff_sha256: null
-- key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
+- key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6
   repository: abhimehro/personal-config
   pr: 2407
   url: https://github.com/abhimehro/personal-config/pull/2407
   base_sha: 1c3e46a34755412b915f185bc89eff12f9bccad8
-  head_sha: febc43de713c807e4166939d9ce83af8f9240840
+  head_sha: c288e1d181ba7d98b8e511a4609a1eda629a37e6
   author:
     login: abhimehro
     identity_source: github_api
@@ -20729,7 +20729,7 @@ items:
   next_owner: stage1
   safe_default: Do not merge the salvage draft unattended. Re-read isDraft (lesson
     0gd). Stage 1 re-ingests when the draft is unmarked.
-  next_action: 'Stage 1: revalidate Stage 2 recovery PR #2407 at febc43de. Restored
+  next_action: 'Stage 1: revalidate Stage 2 recovery PR #2407 at c288e1d1. Restored
     pr-completion-2026-09-20.md and pr-salvage-2026-09-20-1700.md from #2244, corrected
     and aligned the Stage 1 session summary, fixed Codacy findings, and merged main.
     Original #2244 stays open until #2407 merges.'
@@ -20746,13 +20746,13 @@ items:
   attempts:
     evidence: 1
     recovery: 0
-    mutations: 2
+    mutations: 3
   handoffs:
   - evt-s2-20261003-personal-con-2407-i
   - evt-reconcile-20261003145127-552ca573
   - evt-reconcile-20261003145127-eb124042
   revision: 3
-  updated_at_utc: '2026-12-31T16:24:39Z'
+  updated_at_utc: '2026-12-31T16:36:32Z'
 - key: abhimehro/repoprompt-ce#425@9c4c2abdfa1bce16c84bf578ea21563164b64b04
   repository: abhimehro/repoprompt-ce
   pr: 425
@@ -59273,7 +59273,7 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #997 OPEN. Do not merge the original or update its branch.
     Unique remainder lives in recovery PR #1064.'
-  next_action: 'Superseded by Stage 2 recovery PR #1064 (head 0a2811e6, WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997).
+  next_action: 'Superseded by Stage 2 recovery PR #1064 (head e263226c, WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997).
     Keep original #997 OPEN until #1064 merges.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
@@ -59286,7 +59286,7 @@ items:
   - evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
   - evt-s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-h
   revision: 2
-  updated_at_utc: '2026-12-31T16:34:28Z'
+  updated_at_utc: '2026-12-31T16:36:32Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
@@ -61503,12 +61503,12 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-31T14:49:19Z'
-- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1064@0a2811e60bb3f23a42024c30e11ea8b8503b6b59
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1064@e263226c94c4a534ce72e360359d845ea7569732
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1064
   url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
   base_sha: 7ab1fda64606d64c0a008da05981c479791a404f
-  head_sha: 0a2811e60bb3f23a42024c30e11ea8b8503b6b59
+  head_sha: e263226c94c4a534ce72e360359d845ea7569732
   author:
     login: abhimehro
     identity_source: github_api
@@ -61528,17 +61528,17 @@ items:
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1064 (WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997,
     recovers #997). Bot-managed per Abhi Dec 16 standing rule. Stage 2 addressed new
-    review feedback at 0a2811e6; revalidate this head.'
+    review feedback at e263226c; revalidate this head.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 1
+    mutations: 2
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-31T16:34:28Z'
+  updated_at_utc: '2026-12-31T16:36:32Z'
 - key: abhimehro/personal-config#3007@835dd1381893770f33f1b2ac53ebcbd640675dba
   repository: abhimehro/personal-config
   pr: 3007
@@ -88901,7 +88901,7 @@ events:
   policy_revision: null
 - event_id: evt-s2-20261003-personal-con-2407-i
   kind: IMPORT
-  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
+  item_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6
   from_owner: stage1
   to_owner: stage2
   from_state: STAGE1_INTAKE
@@ -88911,7 +88911,7 @@ events:
   parent_event_id: null
   expected_item_revision: 0
   resulting_item_revision: 1
-  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-s2-20261003-personal-con-2407-i
+  idempotency_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6:evt-s2-20261003-personal-con-2407-i
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
@@ -88921,7 +88921,7 @@ events:
     isDraft stayed true after create (no ready undo).'
 - event_id: evt-reconcile-20261003145127-552ca573
   kind: HANDOFF
-  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
+  item_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6
   from_owner: stage2
   to_owner: stage2
   from_state: STAGE2_QUEUED
@@ -88931,7 +88931,7 @@ events:
   parent_event_id: null
   expected_item_revision: 1
   resulting_item_revision: 2
-  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-reconcile-20261003145127-552ca573
+  idempotency_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6:evt-reconcile-20261003145127-552ca573
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
@@ -88940,7 +88940,7 @@ events:
   policy_revision: null
 - event_id: evt-reconcile-20261003145127-eb124042
   kind: HANDOFF
-  item_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840
+  item_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6
   from_owner: stage2
   to_owner: stage1
   from_state: STAGE2_ACTIVE
@@ -88950,7 +88950,7 @@ events:
   parent_event_id: null
   expected_item_revision: 2
   resulting_item_revision: 3
-  idempotency_key: abhimehro/personal-config#2407@febc43de713c807e4166939d9ce83af8f9240840:evt-reconcile-20261003145127-eb124042
+  idempotency_key: abhimehro/personal-config#2407@c288e1d181ba7d98b8e511a4609a1eda629a37e6:evt-reconcile-20261003145127-eb124042
   status: PROJECTED
   created_at_utc: '2026-10-03T14:51:27Z'
   acknowledged_at_utc: null
