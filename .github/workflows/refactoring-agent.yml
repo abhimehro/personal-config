@@ -89,9 +89,11 @@ jobs:
             MODEL="mistral/mistral-large-latest"
           fi
 
-          echo "enable_google=${ENABLE_GOOGLE}" >> "$GITHUB_OUTPUT"
-          echo "enable_mistral=${ENABLE_MISTRAL}" >> "$GITHUB_OUTPUT"
-          echo "model=${MODEL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "enable_google=${ENABLE_GOOGLE}"
+            echo "enable_mistral=${ENABLE_MISTRAL}"
+            echo "model=${MODEL}"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Google enabled: ${ENABLE_GOOGLE}"
           echo "Mistral enabled: ${ENABLE_MISTRAL}"
@@ -117,9 +119,11 @@ jobs:
             GOOGLE_KEY="$(printf '%s' "${GOOGLE_KEY}" | tr -d '\n\r')"
             AUTH_JSON="$(jq -c --arg key "${GOOGLE_KEY}" '. + {"google":{"type":"api","key":$key}}' <<< "$AUTH_JSON")"
 
-            echo "GOOGLE_GENERATIVE_AI_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
-            echo "GOOGLE_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
-            echo "GEMINI_API_KEY=${GOOGLE_KEY}" >> "$GITHUB_ENV"
+            {
+              echo "GOOGLE_GENERATIVE_AI_API_KEY=${GOOGLE_KEY}"
+              echo "GOOGLE_API_KEY=${GOOGLE_KEY}"
+              echo "GEMINI_API_KEY=${GOOGLE_KEY}"
+            } >> "$GITHUB_ENV"
           fi
 
           if [[ "$ENABLE_MISTRAL" == "true" ]]; then
@@ -208,5 +212,5 @@ jobs:
         shell: bash
         run: |
           echo "::group::OpenCode logs"
-          find "${HOME}/.local/share/opencode/log" -type f -newermt "-15 minutes" -exec sh -c 'echo "--- {} ---"; cat "{}"' \; 2>/dev/null || echo "No log files found"
+          find "${HOME}/.local/share/opencode/log" -type f -newermt "-15 minutes" -exec sh -c 'for log; do printf "%s\n" "--- ${log} ---"; cat -- "$log"; done' sh {} + 2>/dev/null || echo "No log files found"
           echo "::endgroup::"

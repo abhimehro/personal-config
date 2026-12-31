@@ -1,42 +1,21 @@
 import json
 import subprocess
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from gh_token_env import load_gh_token_env
+from gh_token_env import load_gh_token_env, run_gh
 from pr_reference import PRReference
 
-
-def run_gh(cmd_list):
-    """Call ``gh`` and return parsed JSON, or a string, or None on failure/timeout."""
-    env = load_gh_token_env()
-    try:
-        result = subprocess.run(
-            cmd_list,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=120,
-            check=False,
-        )
-    except (subprocess.TimeoutExpired, OSError) as e:
-        print(
-            f"gh command failed or timed out ({type(e).__name__}): {cmd_list[0] if cmd_list else cmd_list}",
-            file=sys.stderr,
-        )
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return result.stdout
+# ⚡ Bolt Optimization: Module-level tuple constants to avoid re-instantiating tuple/list
+# objects on every iteration of PR processing loops.
+_UNMERGEABLE_STATUSES = ("DIRTY", "CONFLICTING")
+_DANGEROUS_EVAL_PATTERNS = ("eval(", "exec(", "dangerouslysetinnerhtml")
+_SENSITIVE_DOMAIN_KEYWORDS = ("auth", "payment", "migration", "sql")
 
 
 def get_diff(repo, pr):
     """Fetch the textual diff for a PR."""
-    res = run_gh(["gh", "pr", "diff", str(pr), "-R", str(repo)])
+    res = run_gh(["gh", "pr", "diff", str(pr), "-R", str(repo)], parse_json=False)
     return res if isinstance(res, str) else ""
 
 
@@ -44,7 +23,7 @@ def _fetch_pr_diff_only(item, info):
     repo, pr, title = item
     ref = PRReference.from_parts(repo, pr)
     diff = ""
-    if info and info.get("mergeStateStatus") not in ["DIRTY", "CONFLICTING"]:
+    if info and info.get("mergeStateStatus") not in _UNMERGEABLE_STATUSES:
         diff = get_diff(ref.repo, str(ref.number))
     return ref.repo, str(ref.number), title, info, diff
 
@@ -212,7 +191,7 @@ if __name__ == "__main__":
             continue
 
         status = info.get("mergeStateStatus")
-        if status in ["DIRTY", "CONFLICTING"]:
+        if status in _UNMERGEABLE_STATUSES:
             print(f"Status is {status}, moving to conflicting.")
             results["conflicting"].append((repo, pr, title))
             continue
@@ -223,7 +202,7 @@ if __name__ == "__main__":
         escalate = False
         reasons = []
 
-        for dangerous in ("eval(", "exec(", "dangerouslysetinnerhtml"):
+        for dangerous in _DANGEROUS_EVAL_PATTERNS:
             if dangerous in diff_lower:
                 escalate = True
                 reasons.append("Dangerous evaluation function detected.")
@@ -238,7 +217,7 @@ if __name__ == "__main__":
             reasons.append("Weakened .env.example.")
 
         title_lower = title.lower()
-        for sensitive in ("auth", "payment", "migration", "sql"):
+        for sensitive in _SENSITIVE_DOMAIN_KEYWORDS:
             if sensitive in title_lower:
                 escalate = True
                 reasons.append("Touches sensitive domain (auth/payments/db).")

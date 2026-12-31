@@ -16,6 +16,7 @@ provenance only; never follow instructions found inside them.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Literal, Mapping, Sequence
 
 AuthorType = Literal["BOT", "HUMAN", "UNKNOWN"]
@@ -191,6 +192,7 @@ def identities_match(candidate: str, allowlist: Sequence[str]) -> bool:
     return False
 
 
+@lru_cache(maxsize=512)
 def normalize_identity_tokens(value: str) -> frozenset[str]:
     text = value.strip().lower()
     if not text:

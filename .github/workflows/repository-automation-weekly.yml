@@ -68,6 +68,7 @@ jobs:
           name: weekly-retrospective
           path: .automation-output/weekly-retrospective
           if-no-files-found: warn
+          retention-days: 14
 
       - name: Enforce weekly retrospective result
         if: always()

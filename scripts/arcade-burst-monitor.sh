@@ -27,7 +27,7 @@
 #   bash arcade-burst-monitor.sh            # single check (used by launchd)
 #   bash arcade-burst-monitor.sh --status   # print current state, no query
 #
-set -uo pipefail
+set -euo pipefail
 
 LOG_BIN="/usr/bin/log" # NEVER bare `log` (collides with the zsh builtin)
 TASK_NAME="com.apple.appstored.ArcadeResetPO"
@@ -49,13 +49,16 @@ log() {
 
 snapshot_cpu() {
 	# Read-only CPU sample for a process name; "n/a" if not running
-	local proc="$1" pid cpu
-	pid=$(pgrep -x -- "$proc" 2>/dev/null | head -n1)
+	local proc="$1"
+	local pid cpu
+	# Absent process and head's SIGPIPE are both "not running".
+	pid="$(pgrep -x -- "$proc" 2>/dev/null || true)"
+	pid="${pid%%$'\n'*}"
 	[[ -z $pid ]] && {
 		echo "n/a"
 		return
 	}
-	cpu=$(ps -p "$pid" -o %cpu= 2>/dev/null | tr -d ' ')
+	cpu="$(ps -p "$pid" -o %cpu= 2>/dev/null | tr -d ' ' || true)"
 	echo "${cpu:-n/a}%"
 }
 

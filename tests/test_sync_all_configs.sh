@@ -3,7 +3,7 @@
 # Test script for sync_all_configs.sh
 # Verifies symlink creation, backup behavior, and error handling
 
-set -e
+set -euo pipefail
 
 echo "=========================================="
 echo "Testing sync_all_configs.sh"

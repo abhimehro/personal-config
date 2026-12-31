@@ -6,8 +6,9 @@
 
 #### File Check:
 
-- [ ] `Consolidated-Denylist.txt` exists in Downloads folder
-- [ ] `Consolidated-Allowlist.txt` exists in Downloads folder
+- [ ] `Consolidated-Denylist-Filter.txt` exists in the output directory
+- [ ] If importing website exclusions, `Consolidated-Allowlist-Fixed.txt` exists
+  in the output directory
 - [ ] Files are readable (not corrupted)
 - [ ] Files contain expected content (not empty)
 
@@ -29,17 +30,18 @@
 3. [ ] Click "Filters" tab
 4. [ ] Scroll to "Custom" section
 5. [ ] Click "+ Add custom filter"
-6. [ ] Name: `Comprehensive Tracker Denylist`
+6. [ ] Name: `Tracker Denylist`
 7. [ ] Click "Choose File"
-8. [ ] Select `Consolidated-Denylist.txt`
+8. [ ] Select `Consolidated-Denylist-Filter.txt`
 9. [ ] Click "Open"
 10. [ ] Ensure filter is checked/enabled
 
-#### Step 2: Import Allowlist (2 minutes)
+#### Step 2: Import Website Exclusions (Optional)
 
-1. [ ] In Preferences, click "Allowlist" tab
+1. [ ] In AdGuard settings, go to General → Edit Allowlist
 2. [ ] Click "Import" button
-3. [ ] Select `Consolidated-Allowlist.txt`
+3. [ ] Review and select `Consolidated-Allowlist-Fixed.txt` for website exclusions,
+   not for exempting third-party request destinations
 4. [ ] Click "Open"
 5. [ ] Verify domains appear in allowlist
 
@@ -56,15 +58,14 @@
 
 #### Denylist Format Check:
 
-- [ ] File starts with comment lines (#)
-- [ ] Contains domain names (one per line)
-- [ ] No @@ prefix on domains
+- [ ] File starts with comment lines (`! `)
+- [ ] Contains one anchored rule (`||domain^`) per line, not bare domains
 - [ ] No empty lines at end
 
 #### Allowlist Format Check:
 
 - [ ] File starts with comment lines (#)
-- [ ] All domains have @@ prefix
+- [ ] No `@@` prefix on domains
 - [ ] One domain per line
 - [ ] No empty lines at end
 
@@ -82,7 +83,8 @@
 #### If Websites Break:
 
 - [ ] Check allowlist is imported correctly
-- [ ] Add broken domains to allowlist manually
+- [ ] Find the matching rule in the Filtering Log and narrow or remove it, or
+  add a targeted request exception
 - [ ] Temporarily disable denylist to test
 - [ ] Adjust filter sensitivity if needed
 
@@ -118,19 +120,21 @@
 
 Your migration is successful when:
 
-- [ ] All tracker lists are consolidated into two files
+- [ ] The literal-domain subset is generated and skipped-rule warnings are reviewed
 - [ ] Both files import without errors
 - [ ] AdGuard blocks tracking requests
 - [ ] Essential services remain functional
 - [ ] System performance is maintained
-- [ ] You have comprehensive tracking protection
+- [ ] Skipped rules and differences from the original policy are accounted for
 
 ---
 
 ### 📞 **If You Need Help**
 
 1. **Check the detailed guide**: `AdGuard-Import-Guide.md`
-2. **Run verification script**: `python3 test-adguard-import.py`
+2. **Run verification**: `python3 adguard/scripts/test-adguard-import.py` from
+   the repository root with `ADGUARD_LISTS_DIR` set to the output directory.
+   Add `--denylist-only` if you are not importing website exclusions.
 3. **Review troubleshooting section** in the main guide
 4. **Check AdGuard logs**: Help → Show Logs
 5. **Contact AdGuard support** if needed

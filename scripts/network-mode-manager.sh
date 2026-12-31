@@ -3,9 +3,17 @@
 # Network Mode Manager (Refactored)
 # Implements the "Separation Strategy" for Control D and Windscribe.
 #
-# USAGE: ./scripts/network-mode-manager.sh {controld|windscribe|status} [profile]
+# USAGE: ./scripts/network-mode-manager.sh [--dry-run|plan] {controld|windscribe|status|reconcile} [profile]
+#
+# SAFETY: CLI modes apply DNS/VPN/IPv6 changes immediately. Use --dry-run or
+# `plan` to preview the intended transition without mutating system state.
+# Recovery: `./scripts/network-mode-manager.sh status` then re-apply a known-good
+# mode; verify with `./scripts/network-mode-verify.sh`. See
+# docs/destructive-automation-safety.md.
 
 set -euo pipefail
+
+NETWORK_MODE_DRY_RUN="${NETWORK_MODE_DRY_RUN:-0}"
 
 trap 'echo -e "
 [0;31m?? Operation cancelled by user. Goodbye![0m"; exit 130' SIGINT
@@ -256,6 +264,44 @@ validate_protocol() {
 	"" | doh | doh3) return 0 ;;
 	*) error "Invalid protocol: '$1'. Must be empty (default) or 'doh' or 'doh3'." ;;
 	esac
+}
+
+validate_profile_name() {
+	case "$1" in
+	privacy | browsing | gaming) return 0 ;;
+	*) error "Unknown profile '$1'. Available profiles: privacy, browsing, gaming." ;;
+	esac
+}
+
+# Read-only peek of KEY=value from controld.env without sourcing (no side effects).
+# Does not consult the process environment — callers decide process-vs-file precedence.
+peek_controld_env_var() {
+	local key="$1"
+	local env_file="${CONTROLD_DIR:-/etc/controld}/controld.env"
+	local line value
+
+	if [[ ! -r $env_file ]]; then
+		return 1
+	fi
+
+	# Match KEY=value or KEY='value' / KEY="value"; ignore comments.
+	while IFS= read -r line || [[ -n $line ]]; do
+		case "$line" in
+		\#* | '') continue ;;
+		esac
+		line="${line#export }"
+		if [[ $line == "${key}="* ]]; then
+			# SECURITY: quote nested ${key} so ShellCheck SC2295 / Codacy stay clean.
+			value="${line#"${key}="}"
+			value="${value%\"}"
+			value="${value#\"}"
+			value="${value%\'}"
+			value="${value#\'}"
+			printf '%s\n' "$value"
+			return 0
+		fi
+	done <"$env_file"
+	return 1
 }
 
 ensure_prereqs() {
@@ -510,12 +556,223 @@ interactive_menu() {
 	done
 }
 
-main() {
-	local mode="${1-}"
-	local profile="${2:-$DEFAULT_PROFILE}"
+# Resolve the IPv6 policy passed to start_controld for windscribe+profile.
+# MUST stay identical between live apply and --dry-run/plan preview.
+resolve_windscribe_combined_ipv6_policy() {
+	local ipv6_policy="auto"
+	# Before connect, tunnel may not exist yet — honor WINDSCRIBE_IPV6 or
+	# default to disable (safe leak-prevention), then reconcile after connect.
+	if [[ -z ${WINDSCRIBE_IPV6-} ]] && ! is_vpn_connected; then
+		ipv6_policy="disable"
+	fi
+	printf '%s\n' "$ipv6_policy"
+}
 
-	if [[ $mode == "-h" || $mode == "--help" || $mode == "help" ]]; then
-		echo "Usage: $0 {controld|windscribe|status|reconcile} [profile] [protocol]"
+# Read-only resolve of what start_controld applies for enable|disable|auto.
+resolve_effective_ipv6_policy() {
+	local policy="${1:-auto}"
+	case "$policy" in
+	auto | "")
+		if vpn_supports_ipv6; then
+			printf '%s\n' "enable"
+		else
+			printf '%s\n' "disable"
+		fi
+		;;
+	*)
+		printf '%s\n' "$policy"
+		;;
+	esac
+}
+
+# Resolve KEY as live load_network_env would (file overwrites process) without sourcing.
+# Prints value on stdout; returns 0 when a definite value exists, 1 when unset.
+resolve_effective_controld_env_var() {
+	local key="$1"
+	local peeked=""
+
+	# ASSUMES: load_network_env sources controld.env and overwrites process exports.
+	if peeked="$(peek_controld_env_var "$key" 2>/dev/null)"; then
+		printf '%s\n' "$peeked"
+		return 0
+	fi
+	case "$key" in
+	CONTROLD_IPV6)
+		if [[ -n ${CONTROLD_IPV6+x} ]]; then
+			printf '%s\n' "$CONTROLD_IPV6"
+			return 0
+		fi
+		;;
+	WINDSCRIBE_IPV6)
+		if [[ -n ${WINDSCRIBE_IPV6+x} ]]; then
+			printf '%s\n' "$WINDSCRIBE_IPV6"
+			return 0
+		fi
+		;;
+	*)
+		return 1
+		;;
+	esac
+	return 1
+}
+
+print_mode_plan() {
+	local mode="$1"
+	local profile="${2:-$DEFAULT_PROFILE}"
+	local proto="${3-}"
+	local saved_ws_ipv6=""
+	local saved_ws_ipv6_set=0
+	local ws_ipv6_mutated=0
+	local effective_ws=""
+	local ipv6_source="default"
+
+	# Validate before advertising a successful plan (match live apply gates).
+	case "$mode" in
+	windscribe)
+		if [[ -n ${2-} ]]; then
+			validate_profile_name "$profile"
+		fi
+		;;
+	controld | reconcile)
+		validate_profile_name "$profile"
+		;;
+	esac
+	if [[ $mode == "controld" ]]; then
+		validate_protocol "$proto"
+	fi
+
+	# Match live load_network_env for WINDSCRIBE_IPV6 during windscribe plan.
+	if [[ $mode == "windscribe" && -n ${2-} ]]; then
+		if [[ -n ${WINDSCRIBE_IPV6+x} ]]; then
+			saved_ws_ipv6="$WINDSCRIBE_IPV6"
+			saved_ws_ipv6_set=1
+		fi
+		ws_ipv6_mutated=1
+		if effective_ws="$(resolve_effective_controld_env_var WINDSCRIBE_IPV6 2>/dev/null)"; then
+			WINDSCRIBE_IPV6="$effective_ws"
+			if peek_controld_env_var WINDSCRIBE_IPV6 >/dev/null 2>&1; then
+				ipv6_source="controld.env"
+			else
+				ipv6_source="process env"
+			fi
+		else
+			unset WINDSCRIBE_IPV6 || true
+			ipv6_source="default"
+		fi
+	fi
+
+	echo "[DRY RUN / plan] Intended network transition (no mutations):"
+	case "$mode" in
+	windscribe)
+		if [[ -n ${2-} ]]; then
+			local ipv6_policy effective_ipv6
+			ipv6_policy="$(resolve_windscribe_combined_ipv6_policy)"
+			effective_ipv6="$(resolve_effective_ipv6_policy "$ipv6_policy")"
+			echo "  Mode:    WINDSCRIBE + CONTROL D"
+			echo "  Profile: $profile"
+			echo "  DNS:     start_controld protocol=doh"
+			echo "  IPv6:    $effective_ipv6 (policy=$ipv6_policy, source=$ipv6_source)"
+			echo "  Side effects: system DNS → 127.0.0.1, ctrld profile swap, IPv6 policy"
+		else
+			echo "  Mode:    STANDALONE WINDSCRIBE"
+			echo "  DNS:     stop_controld (release localhost DNS)"
+			echo "  IPv6:    disable"
+		fi
+		;;
+	controld)
+		local ipv6_policy="enable"
+		local effective_proto="${proto:-doh3}"
+		local peeked_ipv6=""
+		ipv6_source="default"
+		if [[ $effective_proto == "doh" ]]; then
+			# Match live: readable controld.env overwrites process (load_network_env).
+			if peeked_ipv6="$(peek_controld_env_var CONTROLD_IPV6 2>/dev/null)"; then
+				ipv6_source="controld.env"
+			elif [[ -n ${CONTROLD_IPV6+x} ]]; then
+				peeked_ipv6="${CONTROLD_IPV6}"
+				ipv6_source="process env"
+			else
+				peeked_ipv6=""
+				ipv6_source="default"
+			fi
+			case "$peeked_ipv6" in
+			enable | 1 | true | TRUE | on | ON) ipv6_policy="enable" ;;
+			"" | disable | 0 | false | FALSE | off | OFF) ipv6_policy="disable" ;;
+			*)
+				# SECURITY: do not invent a definite value for odd CONTROLD_IPV6.
+				ipv6_policy="unresolved (CONTROLD_IPV6='${peeked_ipv6}' from ${ipv6_source})"
+				;;
+			esac
+		fi
+		echo "  Mode:     CONTROL D standalone"
+		echo "  Profile:  $profile"
+		echo "  Protocol: $effective_proto"
+		if [[ $effective_proto == "doh" ]]; then
+			echo "  IPv6:     $ipv6_policy (source=$ipv6_source)"
+		else
+			echo "  IPv6:     $ipv6_policy"
+		fi
+		echo "  Side effects: start_controld, system DNS → 127.0.0.1, IPv6 policy"
+		;;
+	reconcile)
+		echo "  Mode:    reconcile_network_state"
+		echo "  Profile: $profile"
+		echo "  Side effects: may start/stop ctrld and flip IPv6 to match VPN/DNS state"
+		;;
+	status)
+		echo "  Mode: status (read-only; safe)"
+		;;
+	*)
+		echo "  Unknown mode: $mode"
+		if [[ $ws_ipv6_mutated -eq 1 ]]; then
+			if [[ $saved_ws_ipv6_set -eq 1 ]]; then
+				WINDSCRIBE_IPV6="$saved_ws_ipv6"
+			else
+				unset WINDSCRIBE_IPV6 || true
+			fi
+		fi
+		return 1
+		;;
+	esac
+	if [[ $ws_ipv6_mutated -eq 1 ]]; then
+		if [[ $saved_ws_ipv6_set -eq 1 ]]; then
+			WINDSCRIBE_IPV6="$saved_ws_ipv6"
+		else
+			unset WINDSCRIBE_IPV6 || true
+		fi
+	fi
+	echo "Re-run without --dry-run/plan to apply. Verify afterward with network-mode-verify.sh."
+}
+
+main() {
+	local -a positional=()
+	local arg mode profile
+	local saw_help=0
+
+	# SECURITY: honor --dry-run|plan|-n anywhere; reject unknown flags before mutate.
+	for arg in "$@"; do
+		case "$arg" in
+		--dry-run | -n | plan)
+			NETWORK_MODE_DRY_RUN=1
+			;;
+		-h | --help | help)
+			saw_help=1
+			;;
+		--*)
+			echo "error: unknown flag '$arg' (preview flags: --dry-run|-n|plan)" >&2
+			exit 2
+			;;
+		*)
+			positional+=("$arg")
+			;;
+		esac
+	done
+
+	if [[ $saw_help -eq 1 ]]; then
+		echo "Usage: $0 [--dry-run|plan] {controld|windscribe|status|reconcile} [profile] [protocol]"
+		echo ""
+		echo "Safety:"
+		echo "  --dry-run | plan | -n   Preview intended DNS/VPN/IPv6 transition (any arg position)"
 		echo ""
 		echo "Profile modes:"
 		echo "  doh-ipv4   DoH + IPv6 disabled  (Windscribe IPv4-only / static IP)"
@@ -524,6 +781,9 @@ main() {
 		echo ""
 		echo "Examples:"
 		echo "  $0 controld browsing            # DoH3 + IPv6 on"
+		echo "  $0 --dry-run controld privacy doh"
+		echo "  $0 windscribe privacy --dry-run"
+		echo "  $0 plan windscribe privacy"
 		echo "  $0 controld privacy doh         # DoH + IPv6 off (leak prevention)"
 		echo "  $0 windscribe privacy           # Combined; auto IPv6 from tunnel"
 		echo "  WINDSCRIBE_IPV6=1 $0 windscribe privacy   # Force DoH + IPv6 on (bash/zsh)"
@@ -533,9 +793,32 @@ main() {
 		exit 0
 	fi
 
+	mode="${positional[0]-}"
+	profile="${positional[1]:-$DEFAULT_PROFILE}"
+
 	if [[ -z $mode ]]; then
+		if [[ $NETWORK_MODE_DRY_RUN -eq 1 ]]; then
+			echo "error: --dry-run/plan requires a mode (controld|windscribe|status|reconcile)" >&2
+			exit 2
+		fi
 		interactive_menu
 		exit 0
+	fi
+
+	if [[ $NETWORK_MODE_DRY_RUN -eq 1 ]]; then
+		case "$mode" in
+		status)
+			print_mode_plan "status"
+			exit 0
+			;;
+		controld | windscribe | reconcile)
+			print_mode_plan "$mode" "${positional[1]-}" "${positional[2]-}"
+			exit 0
+			;;
+		*)
+			error "Invalid mode '$mode'"
+			;;
+		esac
 	fi
 
 	ensure_prereqs
@@ -543,15 +826,14 @@ main() {
 
 	case "$mode" in
 	windscribe)
-		local profile="${2-}"
+		profile="${positional[1]-}"
 		if [[ -n $profile ]]; then
 			log "Switching to WINDSCRIBE + CONTROL D ($profile) MODE..."
 			# Auto IPv6: enable for IPv6-capable tunnels, disable for IPv4-only/static.
-			# Before connect, tunnel may not exist yet -- honor WINDSCRIBE_IPV6 or
-			# default to disable (safe leak-prevention), then reconcile after connect.
-			local ipv6_policy="auto"
-			if [[ -z ${WINDSCRIBE_IPV6-} ]] && ! is_vpn_connected; then
-				ipv6_policy="disable"
+			# Shared with print_mode_plan via resolve_windscribe_combined_ipv6_policy.
+			local ipv6_policy
+			ipv6_policy="$(resolve_windscribe_combined_ipv6_policy)"
+			if [[ $ipv6_policy == "disable" ]]; then
 				log "VPN not yet connected; defaulting to DoH + IPv6 disabled (leak prevention). Re-run reconcile or windscribe-connect after connect to enable IPv6 if the server supports it."
 			fi
 			start_controld "$profile" "doh" "$ipv6_policy"
@@ -563,7 +845,7 @@ main() {
 		(NMM_SUPPRESS_RECONCILE_HINT=1 print_status)
 		;;
 	controld)
-		local proto="${3-}"
+		local proto="${positional[2]-}"
 		validate_protocol "$proto"
 		log "Switching to CONTROL D (DNS) MODE..."
 		# Standalone Control D: DoH3 defaults to IPv6 on; explicit DoH keeps
