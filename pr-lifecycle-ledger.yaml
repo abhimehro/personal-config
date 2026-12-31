@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2049
+ledger_revision: 2052
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -22927,30 +22927,39 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths:
+  changed_paths: &id014
   - .github/PULL_REQUEST_TEMPLATE.md
   - README.md
   - WARP.md
   - tests/test_nlp_transformer_analysis.py
   - tests/test_nlp_transformer_core.py
   guardrail_outcome: HOLD_EVIDENCE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge until routine predicates are verified.
-  next_action: 'Stage 1 guardrail 2026-10-09: path/title scan clean (no sticky sensitive
-    paths). Routine predicates (required checks, mergeability, reviews, Octopus findings)
-    not yet verified; verify before any routine merge. Bounded unblock triggers allowed.'
+  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
+    1 revalidates every gate.
+  next_action: 'Stage 2: s2-20261231-email-security-pipeline-1584. Recover the still-missing
+    pytest documentation and python3 commands from this PR, which is 192 commits behind
+    main, onto current main. Address six unresolved threads: change the media benchmark
+    to python3 tests/benchmark_media.py, document running test_config.py directly
+    when running the diagnostic, remove any remaining hardcoded test counts, and remove
+    duplication between the transformer test setup methods by sharing a helper without
+    dropping assertions. For the pytest-cov suggestion, retain accurate documentation
+    unless adding the dependency is approved. Recheck Verify requirements sync after
+    syncing; investigate its cause before changing dependencies. The author should
+    correct the stale description (754 tests) when returning the work.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1584
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-10-09T10:50:15Z'
+  handoffs:
+  - evt-s1-20261231-email-security-pipeline-1584-return
+  revision: 1
+  updated_at_utc: '2026-12-31T14:56:19Z'
 - key: abhimehro/email-security-pipeline#1619@3d8db5afca0e04bf97aea8c098be68a3bdb7a28b
   repository: abhimehro/email-security-pipeline
   pr: 1619
@@ -40200,25 +40209,31 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths:
+  changed_paths: &id013
   - tests/test_pr_lifecycle_support.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: Re-anchored to live head f5e6d595af493b9b475cd5dab64d41af2aed306d;
-    prior evidence void.
+  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
+    1 revalidates every gate.
+  next_action: 'Stage 2: s2-20261231-personal-config-2673. Current main has no tests/test_pr_lifecycle_support.py.
+    Merge current main with a normal merge commit; the Dec 22 test failure was test_agents_md_documents_agent_to_abhi_handoff_split
+    on the old base. Address four unresolved threads: make assert_rejects verify ArtifactValidationError
+    and the expected message; add http://example.com to invalid_urls; remove the placeholder-free
+    f-string (F541); fix black/Trunk formatting flagged by Gitar. Preserve existing
+    tests and reduce duplicate test setup if practical for CodeScene.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2673
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-12-30T14:39:42Z'
+  handoffs:
+  - evt-s1-20261231-personal-config-2673-return
+  revision: 1
+  updated_at_utc: '2026-12-31T14:56:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
@@ -49781,27 +49796,33 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths:
-  - .jules/bolt.md
+  changed_paths: &id016
   - Scripts/swift_imports.py
   - Scripts/test_modularization_tooling.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-09
-    by reconcile).'
+  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
+    1 revalidates every gate.
+  next_action: 'Stage 2: s2-20261231-repoprompt-ce-553. Recover only the forbidden-UI
+    import prefilter and its test onto current main as a focused draft, excluding
+    .jules/bolt.md. The branch is 694 commits behind. The prefilter skips scan_imports
+    entirely when a file contains no UI module name, which also skips errors that
+    the scanner would raise for malformed files. Verify whether mask_non_code or scan_imports
+    can raise on files without AppKit/SwiftUI, and preserve fail-closed scanner errors
+    with a regression test. Do not merge while rpce main CI is red.'
   evidence_urls:
   - https://github.com/abhimehro/repoprompt-ce/pull/553
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-09T21:40:30Z'
+  handoffs:
+  - evt-s1-20261231-repoprompt-ce-553-return
+  revision: 1
+  updated_at_utc: '2026-12-31T14:56:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: deff907a7c8c59b57d259750d58c83eecdbc5fc2
@@ -50596,12 +50617,12 @@ items:
     head_sha: 39febbffd98ed5e8da63b635b8e8495d35fef758
     basis: head_bound_diff
     diff_sha256: c331ad3a156475cdee18d8ff50b22608cf4f75b8bf1881969b9a647a93a09b10
-- key: abhimehro/personal-config#2757@e56ffeb10622f4c883fb90afa58598ebfced9f42
+- key: abhimehro/personal-config#2757@7efcc0b46a45b8c89079c48a9c3cf049a781dc46
   repository: abhimehro/personal-config
   pr: 2757
   url: https://github.com/abhimehro/personal-config/pull/2757
-  base_sha: d50afe5ab4e0833162bffcbbdaab67fef98cef30
-  head_sha: e56ffeb10622f4c883fb90afa58598ebfced9f42
+  base_sha: 1c3e46a34755412b915f185bc89eff12f9bccad8
+  head_sha: 7efcc0b46a45b8c89079c48a9c3cf049a781dc46
   author:
     login: abhimehro
     identity_source: github_api
@@ -50627,22 +50648,20 @@ items:
   next_owner: stage1
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-11
-    by reconcile).'
+  next_action: Stage 1 updated pc#2757 branch from e56ffeb1 to 7efcc0b4 on 2026-12-31
+    for the personal-config Trunk lane (Rule 4 one-time update; do not update again).
+    Diff shape unchanged. Run guardrails and confirm fresh checks before /trunk merge.
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2757
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-11-12T16:26:36Z'
+  updated_at_utc: '2026-12-31T14:56:39Z'
   guardrail_source: path_eval
-  guardrail_evidence:
-    head_sha: e56ffeb10622f4c883fb90afa58598ebfced9f42
-    basis: head_bound_diff
-    diff_sha256: ee07cccddaa2a35a2a2987a8737cc13c4e0258390f58142b3b1fbcd85dafce34
+  guardrail_evidence: null
 - key: abhimehro/personal-config#2758@c4ac62ac787998b6b0f22b62e6df3bc726ceca45
   repository: abhimehro/personal-config
   pr: 2758
@@ -54685,26 +54704,32 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths:
-  - .jules/bolt.md
+  changed_paths: &id015
   - Sources/RepoPromptShared/MCP/JSONRPCBridgeLedger.swift
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-11-14
-    by reconcile).'
+  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
+    1 revalidates every gate.
+  next_action: 'Stage 2: s2-20261231-repoprompt-ce-563. Assess practical value and
+    recover only the dictionary-key lookup change in JSONRPCBridgeLedger.swift onto
+    current main as a focused draft, excluding .jules/bolt.md. The source file on
+    main still uses dictionary.keys.contains for these checks, and the branch is 694
+    commits behind. Replace the repeated performance comments with at most one accurate
+    comment. If the optimization has no practical gain, report that assessment to
+    PR Desk instead of closing anything. Do not merge while rpce main CI is red.'
   evidence_urls:
   - https://github.com/abhimehro/repoprompt-ce/pull/563
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-11-15T15:04:22Z'
+  handoffs:
+  - evt-s1-20261231-repoprompt-ce-563-return
+  revision: 1
+  updated_at_utc: '2026-12-31T14:56:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: c18dea720887e2445d64aa2d75a6babd5de683a7
@@ -59241,26 +59266,34 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths:
+  changed_paths: &id012
   - src/hydrograph_seatek_analysis/core/config.py
   - tests/test_config.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
+  lifecycle_state: STAGE2_QUEUED
+  current_owner: stage2
   next_owner: stage1
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails on newly ingested open PR (ingested 2026-12-18
-    by reconcile).'
+  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
+    1 revalidates every gate.
+  next_action: 'Stage 2: s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997.
+    Current main still falls back to Path.cwd() when Config.from_dict omits base_dir;
+    retain this unique fix. Merge current main with a normal merge commit. Fix required
+    Codacy findings: use dict instead of Dict for the new kwargs annotation (UP006),
+    shorten test_config_from_dict_omitted_base_uses_env to at most 31 characters,
+    and resolve the assert/B101 findings while preserving both assertions (for example,
+    move the test into a unittest.TestCase class). Do not add suppressions or change
+    rulesets. Hydro#909 also touches tests/test_config.py; do not modify #909.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
   attempts:
     evidence: 0
     recovery: 0
     mutations: 0
-  handoffs: []
-  revision: 0
-  updated_at_utc: '2026-12-18T14:56:21Z'
+  handoffs:
+  - evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
+  revision: 1
+  updated_at_utc: '2026-12-31T14:56:19Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
@@ -59980,18 +60013,16 @@ items:
   - Series_27/Analysis/outlier_analysis_series27.py
   - Series_27/Analysis/test_outlier_analysis_series27.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE1_INTAKE
-  current_owner: stage1
-  next_owner: stage1
-  terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
-  next_action: 'Stage 1: run guardrails and revalidate every gate on Stage 2 recovery
-    PR #1277 at head 6c49c675. Do not merge unless Codacy passes on that head. Stage
-    2 pushed 6c49c675 on 2026-12-30 (single-line _is_zero_or_nan_std docstring for
-    Codacy D212, no behavior change). Local pytest: 36 passed.'
+  lifecycle_state: TERMINAL
+  current_owner: none
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  safe_default: Merged. Do not re-salvage.
+  next_action: Terminal. Merged by Stage 1 under Standing Rule 7.
   evidence_urls:
   - https://github.com/abhimehro/Seatek_Analysis/pull/1277
   - https://github.com/abhimehro/Seatek_Analysis/pull/1238
+  - https://github.com/abhimehro/Seatek_Analysis/commit/b2833b17bbbcf16e15d97c534db7136a5da8add4
   attempts:
     evidence: 0
     recovery: 0
@@ -59999,8 +60030,9 @@ items:
   handoffs:
   - evt-s1-20261230-Seatek_Analysis-1277-return
   - evt-s2-20261230-Seatek_Analysis-1277-fix
-  revision: 2
-  updated_at_utc: '2026-12-31T14:50:13Z'
+  - evt-reconcile-20261231145639-973eb783
+  revision: 3
+  updated_at_utc: '2026-12-31T14:56:39Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 6c49c67512d4f0218563b38966747044e198d107
@@ -107070,7 +107102,327 @@ events:
     or treat as ready.'
   successful: true
   policy_revision: null
-stage2_work_items: []
+- event_id: evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
+  kind: HANDOFF
+  item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb:evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:19Z'
+  acknowledged_at_utc: null
+  reason: 'Returned to Stage 2 (2026-12-31): Current main still falls back to Path.cwd()
+    when Config.from_dict omits base_dir; retain this unique fix. Merge current main
+    with a normal merge commit. Fix required Codacy findings: use dict instead of
+    Dict for the new kwargs annotation (UP006), shorten test_config_from_dict_omitted_base_uses_env
+    to at most 31 characters, and resolve the assert/B101 findings while preserving
+    both assertions (for example, move the test into a unittest.TestCase class). Do
+    not add suppressions or change rulesets. Hydro#909 also touches tests/test_config.py;
+    do not modify #909.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s1-20261231-personal-config-2673-return
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d:evt-s1-20261231-personal-config-2673-return
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:19Z'
+  acknowledged_at_utc: null
+  reason: 'Returned to Stage 2 (2026-12-31): Current main has no tests/test_pr_lifecycle_support.py.
+    Merge current main with a normal merge commit; the Dec 22 test failure was test_agents_md_documents_agent_to_abhi_handoff_split
+    on the old base. Address four unresolved threads: make assert_rejects verify ArtifactValidationError
+    and the expected message; add http://example.com to invalid_urls; remove the placeholder-free
+    f-string (F541); fix black/Trunk formatting flagged by Gitar. Preserve existing
+    tests and reduce duplicate test setup if practical for CodeScene.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s1-20261231-email-security-pipeline-1584-return
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04:evt-s1-20261231-email-security-pipeline-1584-return
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:19Z'
+  acknowledged_at_utc: null
+  reason: 'Returned to Stage 2 (2026-12-31): Recover the still-missing pytest documentation
+    and python3 commands from this PR, which is 192 commits behind main, onto current
+    main. Address six unresolved threads: change the media benchmark to python3 tests/benchmark_media.py,
+    document running test_config.py directly when running the diagnostic, remove any
+    remaining hardcoded test counts, and remove duplication between the transformer
+    test setup methods by sharing a helper without dropping assertions. For the pytest-cov
+    suggestion, retain accurate documentation unless adding the dependency is approved.
+    Recheck Verify requirements sync after syncing; investigate its cause before changing
+    dependencies. The author should correct the stale description (754 tests) when
+    returning the work.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s1-20261231-repoprompt-ce-563-return
+  kind: HANDOFF
+  item_key: abhimehro/repoprompt-ce#563@c18dea720887e2445d64aa2d75a6babd5de683a7
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/repoprompt-ce#563@c18dea720887e2445d64aa2d75a6babd5de683a7:evt-s1-20261231-repoprompt-ce-563-return
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:19Z'
+  acknowledged_at_utc: null
+  reason: 'Returned to Stage 2 (2026-12-31): Assess practical value and recover only
+    the dictionary-key lookup change in JSONRPCBridgeLedger.swift onto current main
+    as a focused draft, excluding .jules/bolt.md. The source file on main still uses
+    dictionary.keys.contains for these checks, and the branch is 694 commits behind.
+    Replace the repeated performance comments with at most one accurate comment. If
+    the optimization has no practical gain, report that assessment to PR Desk instead
+    of closing anything. Do not merge while rpce main CI is red.'
+  successful: true
+  policy_revision: null
+- event_id: evt-s1-20261231-repoprompt-ce-553-return
+  kind: HANDOFF
+  item_key: abhimehro/repoprompt-ce#553@deff907a7c8c59b57d259750d58c83eecdbc5fc2
+  from_owner: stage1
+  to_owner: stage2
+  from_state: STAGE1_INTAKE
+  to_state: STAGE2_QUEUED
+  next_owner: stage1
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 0
+  resulting_item_revision: 1
+  idempotency_key: abhimehro/repoprompt-ce#553@deff907a7c8c59b57d259750d58c83eecdbc5fc2:evt-s1-20261231-repoprompt-ce-553-return
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:19Z'
+  acknowledged_at_utc: null
+  reason: 'Returned to Stage 2 (2026-12-31): Recover only the forbidden-UI import
+    prefilter and its test onto current main as a focused draft, excluding .jules/bolt.md.
+    The branch is 694 commits behind. The prefilter skips scan_imports entirely when
+    a file contains no UI module name, which also skips errors that the scanner would
+    raise for malformed files. Verify whether mask_non_code or scan_imports can raise
+    on files without AppKit/SwiftUI, and preserve fail-closed scanner errors with
+    a regression test. Do not merge while rpce main CI is red.'
+  successful: true
+  policy_revision: null
+- event_id: evt-reconcile-20261231145639-973eb783
+  kind: TERMINAL
+  item_key: abhimehro/Seatek_Analysis#1277@6c49c67512d4f0218563b38966747044e198d107
+  from_owner: stage1
+  to_owner: none
+  from_state: STAGE1_INTAKE
+  to_state: TERMINAL
+  next_owner: none
+  terminal_disposition: MERGED_ROUTINE
+  parent_event_id: null
+  expected_item_revision: 2
+  resulting_item_revision: 3
+  idempotency_key: abhimehro/Seatek_Analysis#1277@6c49c67512d4f0218563b38966747044e198d107:evt-reconcile-20261231145639-973eb783
+  status: PROJECTED
+  created_at_utc: '2026-12-31T14:56:39Z'
+  acknowledged_at_utc: null
+  reason: 'Stage 1 squash-merged Seatek#1277 under Standing Rule 7 at 6c49c675 after
+    mandatory discussion review, required checks including Codacy, current Snyk pass,
+    and diff quality gate. Merge commit b2833b17bbbcf16e15d97c534db7136a5da8add4.
+    Original #1238 remains closed.'
+  successful: null
+  policy_revision: null
+stage2_work_items:
+- work_item_id: s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997
+  source_item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 997
+  base_sha: f1fa827522da01d8f839c1e4c00b13daa7f88b91
+  head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
+  allowed_paths: *id012
+  prohibited_paths:
+  - .github/workflows
+  - .github/actions
+  - pyproject.toml
+  - uv.lock
+  - requirements.txt
+  repair_description: 'Current main still falls back to Path.cwd() when Config.from_dict
+    omits base_dir; retain this unique fix. Merge current main with a normal merge
+    commit. Fix required Codacy findings: use dict instead of Dict for the new kwargs
+    annotation (UP006), shorten test_config_from_dict_omitted_base_uses_env to at
+    most 31 characters, and resolve the assert/B101 findings while preserving both
+    assertions (for example, move the test into a unittest.TestCase class). Do not
+    add suppressions or change rulesets. Hydro#909 also touches tests/test_config.py;
+    do not modify #909.'
+  required_test_command: python3 -m pytest tests/test_config.py
+  expected_test_result: All tests pass
+  acceptance_criteria:
+  - Omitted base_dir uses HYDROGRAPH_BASE_DIR and an explicit base_dir remains unchanged
+  - Required Codacy and other required checks pass on the new head
+  - Branch current with main; zero unresolved threads
+  provenance_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
+  expiry_utc: '2027-01-07T14:56:19Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
+  history: []
+- work_item_id: s2-20261231-personal-config-2673
+  source_item_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d
+  repository: abhimehro/personal-config
+  pr: 2673
+  base_sha: ae231b02c8f60c8505e82945f37e1156b375650e
+  head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
+  allowed_paths: *id013
+  prohibited_paths:
+  - .github/workflows
+  - .github/actions
+  - pyproject.toml
+  - uv.lock
+  - requirements.txt
+  repair_description: 'Current main has no tests/test_pr_lifecycle_support.py. Merge
+    current main with a normal merge commit; the Dec 22 test failure was test_agents_md_documents_agent_to_abhi_handoff_split
+    on the old base. Address four unresolved threads: make assert_rejects verify ArtifactValidationError
+    and the expected message; add http://example.com to invalid_urls; remove the placeholder-free
+    f-string (F541); fix black/Trunk formatting flagged by Gitar. Preserve existing
+    tests and reduce duplicate test setup if practical for CodeScene.'
+  required_test_command: python3 -m pytest tests/test_pr_lifecycle_support.py
+  expected_test_result: All tests pass
+  acceptance_criteria:
+  - Every validator rejection test checks the specific exception and message
+  - HTTP URL rejection is tested
+  - Lint and required CI pass; branch current with main; four review threads resolved
+  provenance_urls:
+  - https://github.com/abhimehro/personal-config/pull/2673
+  expiry_utc: '2027-01-07T14:56:19Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261231-personal-config-2673-return
+  history: []
+- work_item_id: s2-20261231-email-security-pipeline-1584
+  source_item_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04
+  repository: abhimehro/email-security-pipeline
+  pr: 1584
+  base_sha: af3d386ad3ce6ea10fe27dba926588317c47410f
+  head_sha: 71bec5b1293f28f488d4ae93acd159b82212bf04
+  allowed_paths: *id014
+  prohibited_paths:
+  - .github/workflows
+  - .github/actions
+  - pyproject.toml
+  - uv.lock
+  - requirements.txt
+  repair_description: 'Recover the still-missing pytest documentation and python3
+    commands from this PR, which is 192 commits behind main, onto current main. Address
+    six unresolved threads: change the media benchmark to python3 tests/benchmark_media.py,
+    document running test_config.py directly when running the diagnostic, remove any
+    remaining hardcoded test counts, and remove duplication between the transformer
+    test setup methods by sharing a helper without dropping assertions. For the pytest-cov
+    suggestion, retain accurate documentation unless adding the dependency is approved.
+    Recheck Verify requirements sync after syncing; investigate its cause before changing
+    dependencies. The author should correct the stale description (754 tests) when
+    returning the work.'
+  required_test_command: python3 -m pytest tests/test_nlp_transformer_analysis.py
+    tests/test_nlp_transformer_core.py
+  expected_test_result: All tests pass
+  acceptance_criteria:
+  - Documentation commands match current runner and diagnostic behavior
+  - CodeScene Code Health Review and Verify requirements sync pass on the new head
+  - Six review threads resolved; branch current with main
+  provenance_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/1584
+  expiry_utc: '2027-01-07T14:56:19Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261231-email-security-pipeline-1584-return
+  history: []
+- work_item_id: s2-20261231-repoprompt-ce-563
+  source_item_key: abhimehro/repoprompt-ce#563@c18dea720887e2445d64aa2d75a6babd5de683a7
+  repository: abhimehro/repoprompt-ce
+  pr: 563
+  base_sha: 9523cb8d65fb11d1862a651dbc69a1d4d0d825d6
+  head_sha: c18dea720887e2445d64aa2d75a6babd5de683a7
+  allowed_paths: *id015
+  prohibited_paths:
+  - .github/workflows
+  - .github/actions
+  - pyproject.toml
+  - uv.lock
+  - requirements.txt
+  repair_description: Assess practical value and recover only the dictionary-key lookup
+    change in JSONRPCBridgeLedger.swift onto current main as a focused draft, excluding
+    .jules/bolt.md. The source file on main still uses dictionary.keys.contains for
+    these checks, and the branch is 694 commits behind. Replace the repeated performance
+    comments with at most one accurate comment. If the optimization has no practical
+    gain, report that assessment to PR Desk instead of closing anything. Do not merge
+    while rpce main CI is red.
+  required_test_command: swift test --filter JSONRPCBridge
+  expected_test_result: Relevant tests pass
+  acceptance_criteria:
+  - Focused diff changes only the allowed source path or reports no practical gain
+  - Preserve JSON-RPC envelope validation for present, missing, and null keys
+  - No merge while rpce main is red
+  provenance_urls:
+  - https://github.com/abhimehro/repoprompt-ce/pull/563
+  expiry_utc: '2027-01-07T14:56:19Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261231-repoprompt-ce-563-return
+  history: []
+- work_item_id: s2-20261231-repoprompt-ce-553
+  source_item_key: abhimehro/repoprompt-ce#553@deff907a7c8c59b57d259750d58c83eecdbc5fc2
+  repository: abhimehro/repoprompt-ce
+  pr: 553
+  base_sha: 9523cb8d65fb11d1862a651dbc69a1d4d0d825d6
+  head_sha: deff907a7c8c59b57d259750d58c83eecdbc5fc2
+  allowed_paths: *id016
+  prohibited_paths:
+  - .github/workflows
+  - .github/actions
+  - pyproject.toml
+  - uv.lock
+  - requirements.txt
+  repair_description: Recover only the forbidden-UI import prefilter and its test
+    onto current main as a focused draft, excluding .jules/bolt.md. The branch is
+    694 commits behind. The prefilter skips scan_imports entirely when a file contains
+    no UI module name, which also skips errors that the scanner would raise for malformed
+    files. Verify whether mask_non_code or scan_imports can raise on files without
+    AppKit/SwiftUI, and preserve fail-closed scanner errors with a regression test.
+    Do not merge while rpce main CI is red.
+  required_test_command: python3 -m pytest Scripts/test_modularization_tooling.py
+  expected_test_result: All tests pass
+  acceptance_criteria:
+  - Focused diff excludes the Jules journal
+  - Clean files and SwiftUI violations are still distinguished
+  - Malformed files that previously raised scanner errors still raise; no merge while
+    rpce main is red
+  provenance_urls:
+  - https://github.com/abhimehro/repoprompt-ce/pull/553
+  expiry_utc: '2027-01-07T14:56:19Z'
+  attempt_count: 0
+  current_owner: stage2
+  creation_event_id: evt-s1-20261231-repoprompt-ce-553-return
+  history: []
 imports:
 - import_id: imp-bootstrap-contents-api-20260819
   source_path: bootstrap-manifest.yaml
