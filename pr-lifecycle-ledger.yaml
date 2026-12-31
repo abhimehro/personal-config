@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2054
+ledger_revision: 2055
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -61501,6 +61501,113 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-31T14:49:19Z'
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1064@c37917b393fc2e5ef426c3c8e2fa3c5fe9bc1389
+  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
+  pr: 1064
+  url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
+  base_sha: 7ab1fda64606d64c0a008da05981c479791a404f
+  head_sha: c37917b393fc2e5ef426c3c8e2fa3c5fe9bc1389
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - src/hydrograph_seatek_analysis/core/config.py
+  - tests/test_config.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1064 (WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997,
+    recovers #997). Bot-managed per Abhi Dec 16 standing rule.'
+  evidence_urls:
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T16:13:27Z'
+- key: abhimehro/personal-config#3007@835dd1381893770f33f1b2ac53ebcbd640675dba
+  repository: abhimehro/personal-config
+  pr: 3007
+  url: https://github.com/abhimehro/personal-config/pull/3007
+  base_sha: 1c3e46a34755412b915f185bc89eff12f9bccad8
+  head_sha: 835dd1381893770f33f1b2ac53ebcbd640675dba
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - tests/test_pr_lifecycle_support.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #3007 (WI s2-20261231-personal-config-2673,
+    recovers #2673). Bot-managed per Abhi Dec 16 standing rule.'
+  evidence_urls:
+  - https://github.com/abhimehro/personal-config/pull/3007
+  - https://github.com/abhimehro/personal-config/pull/2673
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T16:13:27Z'
+- key: abhimehro/email-security-pipeline#2022@9c053713ad482ba7c323b7c7e6ba2740bc74071b
+  repository: abhimehro/email-security-pipeline
+  pr: 2022
+  url: https://github.com/abhimehro/email-security-pipeline/pull/2022
+  base_sha: 67efe8114bee535882f7a077e00def78535fa5ad
+  head_sha: 9c053713ad482ba7c323b7c7e6ba2740bc74071b
+  author:
+    login: abhimehro
+    identity_source: github_api
+    app_slug: null
+  author_type: BOT
+  classification: UNKNOWN
+  risk_class: UNKNOWN
+  sensitive_paths: []
+  changed_paths:
+  - .github/PULL_REQUEST_TEMPLATE.md
+  - README.md
+  - WARP.md
+  - tests/test_nlp_transformer_analysis.py
+  - tests/test_nlp_transformer_core.py
+  guardrail_outcome: NOT_RUN
+  lifecycle_state: STAGE1_INTAKE
+  current_owner: stage1
+  next_owner: stage1
+  terminal_disposition: null
+  safe_default: Leave open; no merge or close until Stage 1 guardrails run.
+  next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2022 (WI s2-20261231-email-security-pipeline-1584,
+    recovers #1584). Bot-managed per Abhi Dec 16 standing rule.'
+  evidence_urls:
+  - https://github.com/abhimehro/email-security-pipeline/pull/2022
+  - https://github.com/abhimehro/email-security-pipeline/pull/1584
+  attempts:
+    evidence: 0
+    recovery: 0
+    mutations: 0
+  handoffs: []
+  revision: 0
+  updated_at_utc: '2026-12-31T16:13:27Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
