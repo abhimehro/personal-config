@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2052
+ledger_revision: 2053
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -50659,9 +50659,12 @@ items:
     mutations: 1
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-31T14:56:39Z'
+  updated_at_utc: '2026-12-31T14:57:43Z'
   guardrail_source: path_eval
-  guardrail_evidence: null
+  guardrail_evidence:
+    head_sha: 7efcc0b46a45b8c89079c48a9c3cf049a781dc46
+    basis: head_bound_diff
+    diff_sha256: 45b4a0fee50fd8dcce26e058fa2f33e7b4b3ba267f8175065abed1ce1f1547e4
 - key: abhimehro/personal-config#2758@c4ac62ac787998b6b0f22b62e6df3bc726ceca45
   repository: abhimehro/personal-config
   pr: 2758
