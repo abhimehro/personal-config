@@ -28,7 +28,7 @@ Your allowlist import failed because of a **format mismatch**:
 ### Files Created:
 
 1. **`Consolidated-Allowlist-Fixed.txt`** - Correctly formatted allowlist
-2. **`fix-allowlist-format.py`** - Script to generate complete allowlist
+2. **`fix-allowlist-format.py`** - Script to generate the literal-domain allowlist
 
 ### Format Comparison:
 
@@ -46,38 +46,42 @@ connect.facebook.com
 
 ## 🚀 **Fix Steps**
 
-### Step 1: Remove Old Allowlist
+### Step 1: Back Up and Review Existing Exclusions
 
-1. Open AdGuard → Preferences → Allowlist
-2. Select all domains in the allowlist
-3. Click the **minus (-)** button to remove them
-4. Confirm deletion
+Back up existing exclusions and keep any that you still need. Generating a
+candidate file does not require deleting or replacing your current list.
 
-### Step 2: Import Fixed Allowlist
+### Step 2: Optionally Import Reviewed Website Exclusions
 
-1. In the Allowlist tab, click **"Import"**
-2. Select `Consolidated-Allowlist-Fixed.txt`
+Review the candidate domains before importing. This is a website allowlist:
+it disables filtering while you visit an allowlisted site, not for requests to
+that site from another page.
+
+1. In AdGuard settings, open **General → Edit Allowlist** and click **"Import"**
+2. Select the reviewed `Consolidated-Allowlist-Fixed.txt`. Skip this step if
+   there are no exclusions you want to add.
 3. Click **"Open"**
 4. Verify all domains are accepted (should be 0 invalid)
 
-### Step 3: Generate Complete Allowlist (Optional)
+### Step 3: Generate the Literal-Domain Allowlist (Optional)
 
-If you want the complete allowlist with all domains:
+To generate the allowlist from your downloaded source files, run this from the
+repository root:
 
 ```bash
-cd $HOME/Downloads
-python3 fix-allowlist-format.py
+python3 adguard/scripts/fix-allowlist-format.py
 ```
 
-This will create a full allowlist with all legitimate domains from your source
-files.
+This writes `Consolidated-Allowlist-Fixed.txt` to `$HOME/Downloads` by default.
+See the [consolidation README](../docs/README-Consolidation.md) for accepted
+domain formats, skipped rules, and attribution.
 
 ## 📊 **Expected Results After Fix**
 
 ### Import Statistics Should Show:
 
-- **Total items**: 5,000+ (depending on complete list)
-- **Imported items**: 5,000+ (all should import successfully)
+- **Total items**: Depends on the source files and their skipped rules
+- **Imported items**: Compare against the generated plain-domain count
 - **Duplicate items**: 0
 - **Invalid items**: 0
 
@@ -109,7 +113,7 @@ files.
 
 ### Remember:
 
-- **Denylist**: Use in "Custom Filters" section
+- **Denylist**: Use the anchored `Consolidated-Denylist-Filter.txt` in Custom Filters
 - **Allowlist**: Use in "Allowlist" section with plain domain names
 - **Format**: Always verify format before importing
 - **Test**: Start with small files to verify format

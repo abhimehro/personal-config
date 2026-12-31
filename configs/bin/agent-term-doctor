@@ -1,7 +1,7 @@
 #!/bin/bash
 # agent-term-doctor: session-start health check + postmortem log
 # Usage: agent-term-doctor | --quiet | --json | --print-log
-set -u
+set -euo pipefail
 QUIET=0
 JSON=0
 PRINT_LOG=0
@@ -66,14 +66,14 @@ for cmd in agent-zsh agent-bash; do
 		fail "missing $cmd on PATH"
 	fi
 done
-LOGIN_SHELL="$(dscl . -read "/Users/${USER}" UserShell 2>/dev/null | awk '{print $2}')"
+LOGIN_SHELL="$(dscl . -read "/Users/${USER}" UserShell 2>/dev/null | awk '{print $2}' || true)"
 emit "login_shell=${LOGIN_SHELL:-unknown}"
 case "${LOGIN_SHELL:-}" in
 *fish*) pass "login shell is fish (expected)" ;;
 "") warn "could not read login shell" ;;
 *) warn "login shell is not fish: $LOGIN_SHELL" ;;
 esac
-PARENT_CMD="$(ps -p "$PPID" -o comm= 2>/dev/null | tr -d " ")"
+PARENT_CMD="$(ps -p "$PPID" -o comm= 2>/dev/null | tr -d " " || true)"
 emit "parent_comm=${PARENT_CMD:-unknown}"
 case "${PARENT_CMD:-}" in
 *fish*) emit "NOTE  parent is fish; agents must invoke agent-zsh/agent-bash explicitly" ;;
@@ -186,5 +186,5 @@ else
 	emit "status=$STATUS exit=$EC"
 	emit "latest=$LATEST"
 fi
-ls -1t "$STATE_DIR"/session-*.log 2>/dev/null | tail -n +31 | while read -r old; do rm -f "$old"; done
+ls -1t "$STATE_DIR"/session-*.log 2>/dev/null | tail -n +31 | while read -r old; do rm -f "$old"; done || true
 exit "$EC"

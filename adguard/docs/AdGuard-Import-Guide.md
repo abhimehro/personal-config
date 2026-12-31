@@ -5,7 +5,7 @@
 ### 🎯 **Pre-Import Checklist**
 
 - [ ] AdGuard for macOS is installed and running
-- [ ] Your consolidated files are ready in `$HOME/Downloads/`
+- [ ] Your literal-domain import files are [generated and verified](README-Consolidation.md#generate-and-verify-the-import-files)
 - [ ] You have administrator access on your Mac
 - [ ] Backup any existing AdGuard settings (optional but recommended)
 
@@ -27,11 +27,11 @@
 
 - Click **"+ Add custom filter"** or **"Add custom filter"**
 - In the dialog box that appears:
-  - **Name**: `Comprehensive Tracker Denylist`
+  - **Name**: `Tracker Denylist`
   - **URL**: Leave blank (we'll import from file)
   - Click **"Choose File"** or **"Browse"**
-  - Navigate to `$HOME/Downloads/`
-  - Select `Consolidated-Denylist.txt`
+  - Navigate to the output directory (`ADGUARD_LISTS_DIR`)
+  - Select `Consolidated-Denylist-Filter.txt`, not the legacy plain-domain export.
   - Click **"Open"**
 
 ### 1.4 Enable the Filter
@@ -41,23 +41,26 @@
 
 ---
 
-## 📋 **Step 2: Import the Allowlist (Bypass Rules)**
+## 📋 **Step 2: Import Website Exclusions (Optional)**
 
 ### 2.1 Navigate to Allowlist
 
-- In AdGuard Preferences, click the **"Allowlist"** tab
-- This is separate from the Filters section
+- In AdGuard settings, go to **General → Edit Allowlist**.
 
 ### 2.2 Import Allowlist File
 
 - Click the **"Import"** button (usually near the top)
-- Navigate to `$HOME/Downloads/`
-- Select `Consolidated-Allowlist.txt`
+- Navigate to the output directory (`ADGUARD_LISTS_DIR`)
+- Select `Consolidated-Allowlist-Fixed.txt`
 - Click **"Open"**
+
+Review the candidate sites before importing. Website exclusions turn off
+filtering on the listed sites while you visit them; they do not exempt requests
+to those destinations from other sites. See the [consolidation README](README-Consolidation.md#for-adguard-macos).
 
 ### 2.3 Verify Import
 
-- You should see all the domains with `@@` prefix in your allowlist
+- You should see plain domain names without a `@@` prefix.
 - The count should match your consolidated allowlist
 
 ---
@@ -130,14 +133,18 @@
 
 **Solution:**
 
-- Add problematic domains to allowlist
-- Adjust filter sensitivity if needed
+- Find the blocked request and matching rule in the Filtering Log.
+- Narrow or remove the matching Custom Filter rule, or add a targeted request
+  exception in User Rules.
+- Do not add a request destination to the website allowlist; that does not
+  unblock third-party requests to it.
 
 ### Issue 4: Import Errors
 
 **Solution:**
 
-- Verify file format (one domain per line)
+- Verify file format (one `||domain^` rule per Custom Filter line, or one plain
+  domain per allowlist line)
 - Check for special characters
 - Ensure no empty lines at file end
 
@@ -149,13 +156,13 @@
 
 - **Blocked Requests**: Should see significant increase in blocked tracking
   requests
-- **Coverage**: Comprehensive protection against all specified trackers
+- **Coverage**: The literal-domain subset, not the original Control D DNS policy
 - **Performance**: Minimal impact on browsing speed
 
 ### Allowlist Performance:
 
 - **Essential Services**: Should remain functional
-- **Bypass Rules**: Legitimate domains should load normally
+- **Website Exclusions**: Filtering is disabled on listed sites during visits
 - **Balance**: Proper blocking without breaking functionality
 
 ---
@@ -198,5 +205,5 @@ If you encounter issues:
 
 ---
 
-**🎉 Congratulations!** You've successfully migrated from Control D DNS profiles
-to AdGuard with comprehensive tracking protection!
+The import adds filtering for the domains in the generated files. Review
+skipped rules separately before retiring an existing Control D policy.

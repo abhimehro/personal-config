@@ -3,7 +3,7 @@
 # Test script for install_all_configs.sh
 # Verifies installation orchestration, dependency checks, and error handling
 
-set -e
+set -euo pipefail
 
 echo "=========================================="
 echo "Testing install_all_configs.sh"
@@ -137,7 +137,8 @@ chmod +x "$TEST_DIR/test_deps.sh"
 MOCK_REPO="$TEST_DIR/mock_repo"
 mkdir -p "$MOCK_REPO/scripts"
 
-if bash "$TEST_DIR/test_deps.sh" "$MOCK_REPO" 2>&1 | grep -q "ERROR"; then
+# The fixture exits 1 on purpose. pipefail must not hide a matching grep.
+if { bash "$TEST_DIR/test_deps.sh" "$MOCK_REPO" 2>&1 || true; } | grep -q "ERROR"; then
 	echo "✅ PASS: Correctly detects missing dependency scripts"
 else
 	echo "❌ FAIL: Did not detect missing dependency scripts"

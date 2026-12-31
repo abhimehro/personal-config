@@ -601,6 +601,7 @@ generate_performance_report() {
         table { border-collapse: collapse; width: 100%; }
         th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
         th { background-color: #f0f0f0; }
+        .table-container { overflow-x: auto; }
     </style>
 </head>
 <body>
@@ -623,8 +624,9 @@ generate_performance_report() {
     
     <section class="section" aria-labelledby="perf-metrics-heading" role="region">
         <h2 id="perf-metrics-heading"><span aria-hidden="true">📊</span> Current Performance Metrics</h2>
-        <table aria-label="Performance Metrics">
-            <tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Status</th></tr>
+        <div class="table-container" tabindex="0" role="group" aria-label="Data table">
+            <table aria-label="Performance Metrics">
+                <tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Status</th></tr>
 EOF
 
 	# Add current metrics
@@ -643,10 +645,11 @@ EOF
 	[[ $disk_usage -gt 90 ]] && disk_status="critical"
 
 	cat >>"$report_file" <<EOF
-            <tr><th scope="row">CPU Load</th><td><meter aria-label="CPU Load" min="0" max="8" low="2" high="4" optimum="1" value="$cpu_load">$cpu_load</meter></td><td class="$cpu_status">$(echo $cpu_status | tr '[:lower:]' '[:upper:]')</td></tr>
-            <tr><th scope="row">Memory Free Pages</th><td>$memory_usage</td><td class="good">GOOD</td></tr>
-            <tr><th scope="row">Disk Usage</th><td><meter aria-label="Disk Usage" min="0" max="100" low="70" high="90" optimum="50" value="${disk_usage}">${disk_usage}%</meter></td><td class="$disk_status">$(echo "$disk_status" | tr '[:lower:]' '[:upper:]')</td></tr>
-        </table>
+                <tr><th scope="row">CPU Load</th><td><meter aria-label="CPU Load" min="0" max="8" low="2" high="4" optimum="1" value="$cpu_load">$cpu_load</meter></td><td class="$cpu_status">$(echo $cpu_status | tr '[:lower:]' '[:upper:]')</td></tr>
+                <tr><th scope="row">Memory Free Pages</th><td>$memory_usage</td><td class="good">GOOD</td></tr>
+                <tr><th scope="row">Disk Usage</th><td><meter aria-label="Disk Usage" min="0" max="100" low="70" high="90" optimum="50" value="${disk_usage}">${disk_usage}%</meter></td><td class="$disk_status">$(echo "$disk_status" | tr '[:lower:]' '[:upper:]')</td></tr>
+            </table>
+        </div>
     </section>
     
     <section class="section" aria-labelledby="opt-recs-heading" role="region">
@@ -670,7 +673,7 @@ EOF
 	fi
 
 	if [[ $has_recs == false ]]; then
-		echo '            <li class="empty-state" style="color: #155724; background-color: #d4edda; border-color: #c3e6cb; padding: 15px; border-radius: 4px; display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="font-size: 1.2em;">✅</span> <span>System is running smoothly. No specific recommendations at this time.</span></li>' >>"$report_file"
+		echo '            <li class="empty-state" style="color: #155724; background-color: #d4edda; border-color: #c3e6cb; padding: 15px; border-radius: 4px; display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="font-size: 1.2em;">✅</span> <span role="status">System is running smoothly. No specific recommendations at this time. Run <kbd style="background: #eee; padding: 2px 6px; border-radius: 4px; font-family: monospace; border: 1px solid #ccc; color: #333; font-size: 0.9em;">maintenance/bin/performance_optimizer.sh optimize</kbd> to run a comprehensive performance optimization.</span></li>' >>"$report_file"
 	fi
 
 	cat >>"$report_file" <<EOF
@@ -687,8 +690,10 @@ EOF
 		cat >>"$report_file" <<EOF
         <div class="empty-state" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; color: #6c757d; text-align: center;">
             <div class="icon" aria-hidden="true" style="font-size: 3em; margin-bottom: 15px; opacity: 0.5;">&#x1F552;</div>
-            <p style="margin: 0; font-size: 1.1em;">No recent optimizations recorded.</p>
-            <p style="margin-top: 10px; font-size: 0.9em;">Run <kbd style="background: #eee; padding: 2px 6px; border-radius: 4px; font-family: monospace; border: 1px solid #ccc; color: #333; font-size: 0.9em;">maintenance/bin/performance_optimizer.sh optimize</kbd> to record optimizations.</p>
+            <div role="status">
+                <p style="margin: 0; font-size: 1.1em;">No recent optimizations recorded.</p>
+                <p style="margin-top: 10px; font-size: 0.9em;">Run <kbd style="background: #eee; padding: 2px 6px; border-radius: 4px; font-family: monospace; border: 1px solid #ccc; color: #333; font-size: 0.9em;">maintenance/bin/performance_optimizer.sh optimize</kbd> to record optimizations.</p>
+            </div>
         </div>
     </section>
 EOF

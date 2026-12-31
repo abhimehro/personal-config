@@ -20,7 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 # Ensure scripts dir is on sys.path
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
@@ -43,6 +43,7 @@ from pr_recap import (  # noqa: E402
     compute_state_transition,
     extract_github_issue_references,
     extract_issue_keys,
+    filter_issue_keys,
     load_config,
     run_sync,
 )
@@ -174,6 +175,29 @@ class TestIssueExtraction(unittest.TestCase):
         self.assertEqual(result.get("ABHI-902"), "closes")
         self.assertEqual(result.get("ABHI-903"), "contributes")
 
+    def test_filter_issue_keys_by_prefix_and_explicit_keep(self) -> None:
+        issue_map = {
+            "ABHI-12": "closes",
+            "CWE-88": "links",
+            "CVE-2024": "links",
+        }
+        self.assertEqual(
+            filter_issue_keys(issue_map, ("ABHI",)),
+            {"ABHI-12": "closes"},
+        )
+        self.assertIs(filter_issue_keys(issue_map, ()), issue_map)
+        with_ops = {**issue_map, "OPS-1": "links"}
+        self.assertEqual(
+            filter_issue_keys(with_ops, ("ABHI",), keep=frozenset({"OPS-1"})),
+            {"ABHI-12": "closes", "OPS-1": "links"},
+        )
+
+    def test_explicit_issue_keys_normalize_cli_values(self) -> None:
+        self.assertEqual(
+            pr_recap._explicit_issue_keys((" ops-1:closes ", "", "ABHI-2")),
+            {"OPS-1", "ABHI-2"},
+        )
+
     def test_expanded_branch_categories(self) -> None:
         test_cases = [
             ("sentinel/ABHI-500", {"ABHI-500": "links"}),
@@ -270,10 +294,15 @@ class TestStateTransitions(unittest.TestCase):
 
     def test_draft_pr_opened(self) -> None:
         todo_state = self._make_state("Todo", "unstarted", self.state_map["todo"])
+        backlog_state = self._make_state("Backlog", "backlog", "backlog-id")
+        in_prog_state = self._make_state(
+            "In Progress", "started", self.state_map["inProgress"]
+        )
         in_rev_state = self._make_state(
             "In Review", "started", self.state_map["inReview"]
         )
         done_state = self._make_state("Done", "completed", self.state_map["done"])
+        canceled_state = self._make_state("Canceled", "canceled", "canceled-id")
 
         ctx = PRContext(
             event_name="pull_request",
@@ -295,6 +324,21 @@ class TestStateTransitions(unittest.TestCase):
             todo_state, "links", ctx, self.state_map
         )
         self.assertEqual(target, self.state_map["inProgress"])
+        self.assertIn("Draft PR #42 active -> transition to In Progress", reason)
+
+        # Backlog -> In Progress
+        target, reason = compute_state_transition(
+            backlog_state, "links", ctx, self.state_map
+        )
+        self.assertEqual(target, self.state_map["inProgress"])
+        self.assertIn("Draft PR #42 active -> transition to In Progress", reason)
+
+        # Already In Progress -> No-op
+        target, reason = compute_state_transition(
+            in_prog_state, "links", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertEqual(reason, "Already In Progress; no-op")
 
         # In Review -> Do not regress!
         target, reason = compute_state_transition(
@@ -308,9 +352,18 @@ class TestStateTransitions(unittest.TestCase):
             done_state, "links", ctx, self.state_map
         )
         self.assertIsNone(target)
+        self.assertIn("non-regression guard", reason)
+
+        # Canceled -> Do not regress!
+        target, reason = compute_state_transition(
+            canceled_state, "links", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("non-regression guard", reason)
 
     def test_ready_for_review_advances_to_in_review(self) -> None:
         todo_state = self._make_state("Todo", "unstarted", self.state_map["todo"])
+        backlog_state = self._make_state("Backlog", "backlog", "backlog-id")
         in_prog_state = self._make_state(
             "In Progress", "started", self.state_map["inProgress"]
         )
@@ -318,6 +371,7 @@ class TestStateTransitions(unittest.TestCase):
             "In Review", "started", self.state_map["inReview"]
         )
         done_state = self._make_state("Done", "completed", self.state_map["done"])
+        canceled_state = self._make_state("Canceled", "canceled", "canceled-id")
 
         ctx = PRContext(
             event_name="pull_request",
@@ -335,22 +389,43 @@ class TestStateTransitions(unittest.TestCase):
         )
 
         # Todo -> In Review
-        target, _ = compute_state_transition(todo_state, "links", ctx, self.state_map)
+        target, reason = compute_state_transition(
+            todo_state, "links", ctx, self.state_map
+        )
         self.assertEqual(target, self.state_map["inReview"])
+        self.assertIn("ready for review -> transition to In Review", reason)
+
+        # Backlog -> In Review
+        target, reason = compute_state_transition(
+            backlog_state, "links", ctx, self.state_map
+        )
+        self.assertEqual(target, self.state_map["inReview"])
+        self.assertIn("ready for review -> transition to In Review", reason)
 
         # In Progress -> In Review
-        target, _ = compute_state_transition(
+        target, reason = compute_state_transition(
             in_prog_state, "links", ctx, self.state_map
         )
         self.assertEqual(target, self.state_map["inReview"])
+        self.assertIn("ready for review -> transition to In Review", reason)
 
         # Already In Review -> No-op
-        target, _ = compute_state_transition(in_rev_state, "links", ctx, self.state_map)
+        target, reason = compute_state_transition(
+            in_rev_state, "links", ctx, self.state_map
+        )
         self.assertIsNone(target)
+        self.assertIn("Already in In Review", reason)
 
         # Done -> Do not regress!
         target, reason = compute_state_transition(
             done_state, "links", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("refusing to regress", reason)
+
+        # Canceled -> Do not regress!
+        target, reason = compute_state_transition(
+            canceled_state, "links", ctx, self.state_map
         )
         self.assertIsNone(target)
         self.assertIn("refusing to regress", reason)
@@ -404,6 +479,12 @@ class TestStateTransitions(unittest.TestCase):
         in_rev_state = self._make_state(
             "In Review", "started", self.state_map["inReview"]
         )
+        in_prog_state = self._make_state(
+            "In Progress", "started", self.state_map["inProgress"]
+        )
+        todo_state = self._make_state("Todo", "unstarted", self.state_map["todo"])
+        backlog_state = self._make_state("Backlog", "backlog", "backlog-id")
+        canceled_state = self._make_state("Canceled", "canceled", "canceled-id")
         done_state = self._make_state("Done", "completed", self.state_map["done"])
 
         ctx = PRContext(
@@ -421,18 +502,52 @@ class TestStateTransitions(unittest.TestCase):
             commit_messages=(),
         )
 
-        # From In Review -> Todo
-        target, _ = compute_state_transition(
-            in_rev_state, "closes", ctx, self.state_map
+        # From In Review -> Todo, across every RelationshipType literal
+        for rel in ("closes", "contributes", "links"):
+            target, reason = compute_state_transition(
+                in_rev_state, rel, ctx, self.state_map
+            )
+            self.assertEqual(target, self.state_map["todo"])
+            self.assertIn("transition to Todo", reason)
+
+        # From In Progress -> Todo
+        target, reason = compute_state_transition(
+            in_prog_state, "closes", ctx, self.state_map
         )
         self.assertEqual(target, self.state_map["todo"])
+        self.assertIn("transition to Todo", reason)
 
-        # From Done -> Do NOT regress
+        # Already in Todo -> no transition. Note the reason is the generic
+        # "retained" string, not "Already in Todo; no-op": that message sits
+        # behind `if curr_id == todo_id` inside a branch guarded by
+        # curr_id in {in_review, in_progress} or curr_type == "started", which
+        # a Todo state (type "unstarted") can never satisfy.
+        target, reason = compute_state_transition(
+            todo_state, "closes", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("current state 'Todo' retained", reason)
+
+        # From Backlog -> retain, it is not active work
+        target, reason = compute_state_transition(
+            backlog_state, "closes", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("current state 'Backlog' retained", reason)
+
+        # From Canceled -> do NOT regress a terminal state
+        target, reason = compute_state_transition(
+            canceled_state, "closes", ctx, self.state_map
+        )
+        self.assertIsNone(target)
+        self.assertIn("preserving manual or terminal state", reason)
+
+        # From Done -> do NOT regress a terminal state
         target, reason = compute_state_transition(
             done_state, "closes", ctx, self.state_map
         )
         self.assertIsNone(target)
-        self.assertIn("preserving", reason)
+        self.assertIn("preserving manual or terminal state", reason)
 
 
 class TestRecapCommentAndDiffBacklink(unittest.TestCase):
@@ -653,22 +768,43 @@ class TestConfigValidation(unittest.TestCase):
         self.assertEqual(cfg.state_map["done"], CANONICAL_STATES["done"])
         self.assertEqual(cfg.comment_anchor, "<!-- custom-anchor -->")
 
+    def test_issue_key_prefixes_from_team_id(self) -> None:
+        for team_id, expected in (
+            ("ABHI", ("ABHI",)),
+            ("abhi", ("ABHI",)),
+            ("personal-config", ()),
+        ):
+            with self.subTest(team_id=team_id):
+                self.assertEqual(
+                    Config.from_dict({"teamId": team_id}).issue_key_prefixes,
+                    expected,
+                )
+
     def test_missing_team_id_raises_value_error(self) -> None:
         with self.assertRaises(ValueError) as cm:
             Config.from_dict({"stateMap": {}})
         self.assertIn("'teamId' is required", str(cm.exception))
 
     def test_invalid_json_raises_value_error(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
-            tf.write("{malformed json")
-            tf.flush()
-            temp_path = Path(tf.name)
-        try:
-            with self.assertRaises(ValueError) as cm:
-                load_config(temp_path)
-            self.assertIn("invalid JSON", str(cm.exception))
-        finally:
-            temp_path.unlink()
+        """Malformed JSON inside a trusted root must raise ValueError."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_path = Path(tmpdir) / "pr-recap-bad.json"
+            temp_path.write_text("{malformed json", encoding="utf-8")
+            with patch.dict(os.environ, {"PR_RECAP_CONFIG_ALLOWROOT": tmpdir}):
+                with self.assertRaises(ValueError) as cm:
+                    load_config(temp_path)
+                self.assertIn("invalid JSON", str(cm.exception))
+
+    def test_config_path_outside_repo_rejected(self) -> None:
+        """A config path outside trusted roots must fall back to defaults."""
+        with tempfile.TemporaryDirectory() as outside:
+            rogue = Path(outside) / "rogue.json"
+            rogue.write_text("{}", encoding="utf-8")
+            cfg = load_config(rogue)
+            self.assertIsNotNone(cfg.team_id)
+            self.assertEqual(
+                cfg.team_id, os.getenv("LINEAR_TEAM_ID", "personal-config")
+            )
 
     def test_load_default_when_no_file(self) -> None:
         cfg = load_config(Path("/nonexistent/.pr-recap.json"))
@@ -759,10 +895,146 @@ class TestLinearClientReliability(unittest.TestCase):
             self.assertEqual(issue.state.name, "Done")
 
 
+class TestSyncSingleIssue(unittest.TestCase):
+    def setUp(self) -> None:
+        self.context = PRContext(
+            event_name="pull_request",
+            action="synchronize",
+            pr_number=123,
+            pr_title="Issue sync",
+            pr_body="",
+            pr_url="https://github.com/org/repo/pull/123",
+            branch_name="main",
+            head_sha="abcdef123456",
+            is_draft=False,
+            is_merged=False,
+            is_closed=False,
+            commit_messages=(),
+        )
+        self.config = Config.from_dict({"teamId": "ABHI"})
+
+    def _sync(self, client: MagicMock) -> bool:
+        return pr_recap._sync_single_issue(
+            issue_key="ABHI-12",
+            relationship="links",
+            context=self.context,
+            config=self.config,
+            comment_body="recap",
+            linear_client=client,
+            dry_run=False,
+        )
+
+    def test_live_not_found_error_is_skipped_without_mutations(self) -> None:
+        client = MagicMock()
+        client.get_issue.side_effect = LinearApiError(
+            "Linear GraphQL error: Entity not found: Issue"
+        )
+
+        self.assertTrue(self._sync(client))
+        client.update_issue_state.assert_not_called()
+        client.upsert_recap_comment.assert_not_called()
+        client.ensure_diff_link.assert_not_called()
+
+    def test_fetch_issue_or_none_live_not_found_returns_none(self) -> None:
+        client = MagicMock()
+        client.get_issue.side_effect = LinearApiError(
+            "Linear GraphQL error: Entity not found: Issue"
+        )
+
+        self.assertIsNone(
+            pr_recap._fetch_issue_or_none(client, "ABHI-12", dry_run=False)
+        )
+
+    def test_live_none_issue_is_skipped_without_mutations(self) -> None:
+        client = MagicMock()
+        client.get_issue.return_value = None
+
+        self.assertTrue(self._sync(client))
+        client.update_issue_state.assert_not_called()
+        client.upsert_recap_comment.assert_not_called()
+        client.ensure_diff_link.assert_not_called()
+
+    def test_live_other_linear_api_errors_still_raise(self) -> None:
+        client = MagicMock()
+        client.get_issue.side_effect = LinearApiError("Linear HTTP 401 error: ")
+
+        with self.assertRaises(LinearApiError):
+            self._sync(client)
+        client.update_issue_state.assert_not_called()
+        client.upsert_recap_comment.assert_not_called()
+
+
 class TestEndToEndSync(unittest.TestCase):
     """Test end-to-end sync, CLI invocation, and safe no-op handling."""
 
-    def test_sync_no_issue_keys_is_safe_noop(self) -> None:
+    def _run_sync_for_inputs(
+        self,
+        commit_messages: tuple[str, ...],
+        explicit_issues: tuple[str, ...] = (),
+    ) -> tuple[int, MagicMock]:
+        parser = pr_recap.build_parser()
+        command = ["sync", "--branch", "main", "--dry-run"]
+        for issue in explicit_issues:
+            command.extend(["--issue", issue])
+        args = parser.parse_args(command)
+        context = PRContext(
+            event_name="pull_request",
+            action="synchronize",
+            pr_number=123,
+            pr_title="",
+            pr_body="",
+            pr_url="https://github.com/org/repo/pull/123",
+            branch_name="main",
+            head_sha="abcdef123456",
+            is_draft=False,
+            is_merged=False,
+            is_closed=False,
+            commit_messages=commit_messages,
+        )
+        with (
+            patch(
+                "pr_recap.load_config",
+                return_value=Config.from_dict({"teamId": "ABHI"}),
+            ),
+            patch("pr_recap.resolve_pr_context", return_value=context),
+            patch(
+                "pr_recap.resolve_linear_api_key",
+                return_value=("test-api-key", "test"),
+            ),
+            patch("pr_recap.LinearClient", autospec=True) as client_class,
+            patch("pr_recap.GitNexusAnalyzer", autospec=True),
+        ):
+            client = client_class.return_value
+            client.find_issue_by_attachment_url.return_value = None
+            client.get_issue.return_value = None
+            exit_code = run_sync(args)
+        return exit_code, client
+
+    def test_sync_filters_out_other_team_keys_before_mirror_fallback(self) -> None:
+        exit_code, client = self._run_sync_for_inputs(("fix CWE-88 injection",))
+
+        self.assertEqual(exit_code, 0)
+        client.get_issue.assert_not_called()
+        client.find_issue_by_attachment_url.assert_called_once_with("pull/123")
+
+    def test_sync_only_processes_keys_for_configured_team(self) -> None:
+        exit_code, client = self._run_sync_for_inputs(
+            ("fix CWE-88 injection and closes ABHI-12",)
+        )
+
+        self.assertEqual(exit_code, 0)
+        client.get_issue.assert_called_once_with("ABHI-12")
+
+    def test_sync_explicit_issue_bypasses_prefix_filter(self) -> None:
+        exit_code, client = self._run_sync_for_inputs(
+            ("fix CWE-88 injection",), (" ops-1:closes ",)
+        )
+
+        self.assertEqual(exit_code, 0)
+        client.get_issue.assert_called_once_with("OPS-1")
+
+    @patch("pr_recap.resolve_linear_api_key", return_value=("fake-key", "environment"))
+    def test_sync_no_issue_keys_is_safe_noop(self, mock_key: MagicMock) -> None:
         parser = pr_recap.build_parser()
         args = parser.parse_args(
             [
@@ -775,8 +1047,46 @@ class TestEndToEndSync(unittest.TestCase):
                 "chore: bump deps",
             ]
         )
-        exit_code = run_sync(args)
+        context = PRContext(
+            event_name="pull_request",
+            action="synchronize",
+            pr_number=123,
+            pr_title=args.pr_title,
+            pr_body="Routine maintenance",
+            pr_url="https://github.com/org/repo/pull/123",
+            branch_name=args.branch,
+            head_sha="abcdef123456",
+            is_draft=False,
+            is_merged=False,
+            is_closed=False,
+            commit_messages=(args.commit_message,),
+        )
+        # No textual keys can still require an authenticated lookup of a
+        # mirrored PR attachment. Keep credentials and CI PR metadata synthetic.
+        with (
+            patch(
+                "pr_recap.load_config",
+                return_value=Config.from_dict({"teamId": "test"}),
+            ),
+            patch("pr_recap.resolve_pr_context", return_value=context),
+            patch(
+                "pr_recap.resolve_linear_api_key",
+                return_value=("test-api-key", "test"),
+            ),
+            patch("pr_recap.LinearClient", autospec=True) as client_class,
+            patch("pr_recap.GitNexusAnalyzer", autospec=True) as analyzer_class,
+        ):
+            client = client_class.return_value
+            client.find_issue_by_attachment_url.return_value = None
+            exit_code = run_sync(args)
+
         self.assertEqual(exit_code, 0)
+        client_class.assert_called_once_with(api_key="test-api-key")
+        self.assertEqual(
+            client.method_calls,
+            [call.find_issue_by_attachment_url("pull/123")],
+        )
+        analyzer_class.assert_not_called()
 
     def test_sync_dry_run(self) -> None:
         parser = pr_recap.build_parser()
@@ -794,6 +1104,7 @@ class TestEndToEndSync(unittest.TestCase):
         self.assertEqual(exit_code, 0)
 
     def test_github_actions_event_mapping(self) -> None:
+        """A RUNNER_TEMP-contained event payload maps onto the PR context."""
         event_data = {
             "action": "ready_for_review",
             "pull_request": {
@@ -811,12 +1122,9 @@ class TestEndToEndSync(unittest.TestCase):
             },
         }
 
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
-            json.dump(event_data, tf)
-            tf.flush()
-            event_file = Path(tf.name)
-
-        try:
+        with tempfile.TemporaryDirectory() as runner_tmp:
+            event_file = Path(runner_tmp) / "event.json"
+            event_file.write_text(json.dumps(event_data), encoding="utf-8")
             parser = pr_recap.build_parser()
             args = parser.parse_args(
                 [
@@ -826,22 +1134,141 @@ class TestEndToEndSync(unittest.TestCase):
                     "--dry-run",
                 ]
             )
-            ctx = pr_recap.resolve_pr_context(args)
+            with patch.dict(os.environ, {"RUNNER_TEMP": runner_tmp}):
+                ctx = pr_recap.resolve_pr_context(args)
             self.assertEqual(ctx.pr_number, 123)
             self.assertEqual(ctx.action, "ready_for_review")
             self.assertEqual(ctx.branch_name, "fix/ABHI-777-leak")
             self.assertFalse(ctx.is_draft)
             self.assertFalse(ctx.is_merged)
             self.assertEqual(ctx.diff_url, "https://github.com/org/repo/pull/123.diff")
-
             issues = extract_issue_keys(
                 branch_name=ctx.branch_name,
                 pr_title=ctx.pr_title,
                 pr_body=ctx.pr_body,
             )
             self.assertEqual(issues.get("ABHI-777"), "closes")
-        finally:
-            event_file.unlink()
+
+    def test_event_path_outside_runner_rejected(self) -> None:
+        """An event payload outside trusted runner roots must be ignored."""
+        rogue_payload = {"pull_request": {"number": 999, "title": "rogue"}}
+        with tempfile.TemporaryDirectory() as outside:
+            rogue = Path(outside) / "rogue-event.json"
+            rogue.write_text(json.dumps(rogue_payload), encoding="utf-8")
+            parser = pr_recap.build_parser()
+            args = parser.parse_args(
+                [
+                    "sync",
+                    "--event-path",
+                    str(rogue),
+                    "--dry-run",
+                ]
+            )
+            with patch.object(pr_recap, "_run_cmd") as run_cmd:
+                ctx = pr_recap.resolve_pr_context(args)
+            self.assertNotEqual(ctx.pr_number, 999)
+            self.assertNotEqual(ctx.pr_title, "rogue")
+
+
+class TestMissingLinearKey(unittest.TestCase):
+    """Regression coverage for the missing-credential diagnostic paths."""
+
+    def setUp(self) -> None:
+        self.references = {
+            "onepassword": "op://sentinel-vault/sentinel-item/sentinel-field",
+            "protonpass": {
+                "vault": "sentinel-proton-vault",
+                "item": "sentinel-proton-item",
+                "field": "sentinel-proton-field",
+            },
+        }
+        self.config = Config(
+            team_id="personal-config",
+            state_map=dict(CANONICAL_STATES),
+            secret_references=self.references,
+        )
+
+    def test_live_mode_returns_failure_and_formats_actionable_error(self) -> None:
+        # Use real logging: a mocked logger would miss formatting failures.
+        with self.assertLogs("pr_recap", level="WARNING") as captured:
+            result = pr_recap._handle_missing_linear_key(self.config, dry_run=False)
+
+        self.assertEqual(result, 1)
+        self.assertEqual(len(captured.records), 1)
+        self.assertEqual(captured.records[0].levelname, "ERROR")
+        message = captured.records[0].getMessage()
+        self.assertIn("Linear API key could not be resolved", message)
+        for guidance in (
+            "LINEAR_API_KEY (or LINEAR_TOKEN)",
+            "OP_SERVICE_ACCOUNT_TOKEN",
+            "op run --env-file=.env.pr-recap.template -- pr-recap sync",
+            "pass-cli login",
+            "pass-cli run --env-file=.env.pr-recap.template -- pr-recap sync",
+            "--dry-run",
+        ):
+            with self.subTest(guidance=guidance):
+                self.assertIn(guidance, message)
+        self.assertIn("1Password CLI: <redacted>", message)
+        self.assertIn(
+            "vault='<redacted>', item='<redacted>', field='<redacted>'", message
+        )
+
+    def test_dry_run_returns_success_with_warning(self) -> None:
+        with self.assertLogs("pr_recap", level="WARNING") as captured:
+            result = pr_recap._handle_missing_linear_key(self.config, dry_run=True)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(captured.records), 1)
+        self.assertEqual(captured.records[0].levelname, "WARNING")
+        self.assertIn("No Linear API key resolved", captured.records[0].getMessage())
+        self.assertIn("[REDACTED]", captured.records[0].getMessage())
+        self.assertIn(
+            "Dry-run mode will plan without network mutations.",
+            captured.records[0].getMessage(),
+        )
+
+    def test_neither_mode_logs_configured_secret_references(self) -> None:
+        sensitive_values = [
+            self.references["onepassword"],
+            "sentinel-vault",
+            "sentinel-item",
+            "sentinel-field",
+            *self.references["protonpass"].values(),
+        ]
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="DEBUG") as captured:
+                    pr_recap._handle_missing_linear_key(self.config, dry_run=dry_run)
+                for value in sensitive_values:
+                    self.assertNotIn(value, "\n".join(captured.output))
+                    for record in captured.records:
+                        self.assertNotIn(value, repr(record.args))
+
+    def test_missing_secret_reference_config_is_supported_in_both_modes(self) -> None:
+        config = Config(
+            team_id="personal-config",
+            state_map=dict(CANONICAL_STATES),
+            secret_references={},
+        )
+        for dry_run, expected in ((False, 1), (True, 0)):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="WARNING") as captured:
+                    self.assertEqual(
+                        pr_recap._handle_missing_linear_key(config, dry_run=dry_run),
+                        expected,
+                    )
+                self.assertEqual(len(captured.records), 1)
+                self.assertIn("Linear API key", captured.records[0].getMessage())
+
+    def test_default_provider_references_support_both_modes(self) -> None:
+        config = Config.from_dict({"teamId": "ABHI"})
+        for dry_run, expected in ((False, 1), (True, 0)):
+            with self.subTest(dry_run=dry_run):
+                with self.assertLogs("pr_recap", level="WARNING") as captured:
+                    result = pr_recap._handle_missing_linear_key(config, dry_run)
+                self.assertEqual(result, expected)
+                self.assertEqual(len(captured.records), 1)
+                self.assertIn("Linear API key", captured.records[0].getMessage())
 
 
 class TestSecretResolution(unittest.TestCase):
