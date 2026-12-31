@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2019
+ledger_revision: 2015
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -20485,7 +20485,11 @@ items:
   next_owner: stage3
   safe_default: 'Do not squash-merge or close original #2237. Salvage draft #2406
     holds the unique-path reselect; Stage 1 owns draft merge authority after ready.'
-  next_action: 'Stage 3: reconcile original #2237 vs salvage draft #2406; leave original
+  next_action: 'NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head c4ee150a
+    unchanged, CONFLICTING, 188 behind. Salvage #2406 (fbb51020) still OPEN, not merged;
+    its 3 dated run-record files are not on main, and #2406 has Codacy failing plus
+    5 unresolved threads. Superseded-baseline rule: keep #2237 OPEN until #2406 merges.
+    | Prior: Stage 3: reconcile original #2237 vs salvage draft #2406; leave original
     OPEN (Stage 2 never merges/approves/closes originals).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2237
@@ -20506,7 +20510,7 @@ items:
   - evt-reconcile-20261003145127-876ae8c3
   - evt-reconcile-20261003145127-36759a53
   revision: 3
-  updated_at_utc: '2026-10-03T14:51:27Z'
+  updated_at_utc: '2026-12-31T14:39:30Z'
 - key: abhimehro/personal-config#2244@9d5df9a2c0e21c453a4fed7e5a32aaac81ac38fd
   repository: abhimehro/personal-config
   pr: 2244
@@ -20528,7 +20532,12 @@ items:
   next_owner: stage3
   safe_default: 'Do not squash-merge or close original #2244. Salvage draft #2407
     holds the unique-path reselect; Stage 1 owns draft merge authority after ready.'
-  next_action: 'Stage 3: reconcile original #2244 vs salvage draft #2407; leave original
+  next_action: 'NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head 9d5df9a2
+    unchanged, CONFLICTING, 188 behind. Salvage #2407 (1af693a4) still OPEN and CONFLICTING,
+    with Codacy and Run All Tests failing and 3 unresolved threads. #2407 carries
+    only pr-review-2026-09-20.md (plus a test); pr-completion-2026-09-20.md and pr-salvage-2026-09-20-1700.md
+    from #2244 are in neither #2407 nor main. Keep #2244 OPEN until #2407 merges.
+    | Prior: Stage 3: reconcile original #2244 vs salvage draft #2407; leave original
     OPEN (Stage 2 never merges/approves/closes originals).'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2244
@@ -20549,7 +20558,7 @@ items:
   - evt-reconcile-20261003145127-39b0a01a
   - evt-reconcile-20261003145127-feb494aa
   revision: 3
-  updated_at_utc: '2026-10-03T14:51:27Z'
+  updated_at_utc: '2026-12-31T14:39:30Z'
 - key: abhimehro/repoprompt-ce#359@ab7e2b7262628aa886d7a50d16d04fb7c2321e0a
   repository: abhimehro/repoprompt-ce
   pr: 359
@@ -24499,7 +24508,10 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #986 OPEN. Do not merge the conflicting original or update
     its Jules branch. Unique remainder lives in recovery PR #1147.'
-  next_action: 'STAGE3_RECONCILIATION: track recovery PR #1147. After #1147 merges,
+  next_action: 'NOTE 2026-12-31 (Stage 3, Desk-assigned reconcile): head efccb65f
+    unchanged, CONFLICTING. Recovery #1147 OPEN (live head de1b7e8b; ledger item still
+    keyed f936f527), REVIEW_SECURITY and on Desk hold. Keep #986 OPEN until #1147
+    merges. | Prior: STAGE3_RECONCILIATION: track recovery PR #1147. After #1147 merges,
     #986 has no unique content left and is a CLOSED_SUPERSEDED candidate under Stage
     3 cooldown/evidence. If #1147 is rejected, record the reason; do not re-salvage
     the same approach.'
@@ -24515,7 +24527,7 @@ items:
   - evt-s2-20261109-seatek-986-a
   - evt-s2-20261109-seatek-986-h
   revision: 3
-  updated_at_utc: '2026-11-09T21:05:00Z'
+  updated_at_utc: '2026-12-31T14:39:30Z'
 - key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#722@8057ee486be41e2c3b7d95ab7dff299d6e0bdf36
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 722
@@ -60051,19 +60063,7 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths:
-  - .github/workflows/code-quality.yml
-  - .github/workflows/copilot-setup-steps.yml
-  - .github/workflows/dependency-review.yml
-  - .github/workflows/gh-aw-maintenance.yml
-  - .github/workflows/jules-pr-review.yml
-  - .github/workflows/pr-recap.yml
-  - .github/workflows/pr-visual-recap.yml
-  - .github/workflows/refactoring-agent.yml
-  - .github/workflows/release-drafter.yml
-  - .github/workflows/repository-automation-daily.yml
-  - .github/workflows/repository-automation-weekly.yml
-  - .github/workflows/security-scan.yml
+  changed_paths: []
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60099,8 +60099,7 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths:
-  - .github/workflows/security-scan.yml
+  changed_paths: []
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60132,47 +60131,7 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths:
-  - .agent/skills/.gitignore
-  - .agents/skills/.gitignore
-  - .claude/skills/.gitignore
-  - .cursor/hooks.json
-  - .cursor/skills/.gitignore
-  - .devin/skills/.gitignore
-  - .github/skills/.gitignore
-  - .gitignore
-  - .windsurf/skills/.gitignore
-  - CLAUDE.md
-  - configs/.config/fish/fish_plugins
-  - configs/bin/auto_vibe.sh
-  - configs/ssh/config
-  - controld-system/FINAL_SUMMARY.md
-  - docs/automated-pr-completion-agent.md
-  - docs/automated-pr-lifecycle.md
-  - docs/cursor-automations/dashboard-application-checklist.md
-  - docs/cursor-automations/exports/daily-pr-completion.calibration.json
-  - docs/cursor-automations/exports/daily-pr-completion.json
-  - docs/cursor-automations/exports/daily-pr-review.json
-  - docs/cursor-automations/exports/daily-pr-salvage.json
-  - docs/cursor-automations/prompts/daily-pr-completion.calibration.md
-  - docs/cursor-automations/prompts/daily-pr-completion.md
-  - docs/cursor-automations/prompts/daily-pr-review.md
-  - docs/cursor-automations/prompts/daily-pr-salvage.md
-  - docs/cursor-automations/three-stage-pr-lifecycle.md
-  - docs/grok-bot/pr-desk.profile.md
-  - maintenance/bin/google_drive_backup.sh
-  - package.json
-  - pnpm-lock.yaml
-  - pnpm-workspace.yaml
-  - scripts/controld-status.sh
-  - scripts/windscribe-connect.sh
-  - tasks/pr-lifecycle-ledger.example.yaml
-  - tasks/pr-review-agent.config.yaml
-  - tests/test_google_drive_backup.sh
-  - tests/test_notion_agent_context.py
-  - tests/test_pr_identity.py
-  - tests/test_pr_lifecycle_artifacts.py
-  - tests/test_pr_lifecycle_stage_prompts.py
+  changed_paths: []
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60204,14 +60163,7 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths:
-  - configs/antigravity/sidecars/proactive-pilot-ctrld-sync.sidecar.json
-  - configs/antigravity/sidecars/proactive-pilot-triage.sidecar.json
-  - configs/antigravity/skills/proactive-repo-sweep/SKILL.md
-  - scripts/antigravity-proactive-ctl.sh
-  - scripts/proactive-worktree.sh
-  - tests/test_antigravity_proactive_ctl.sh
-  - tests/test_proactive_worktree.sh
+  changed_paths: []
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
@@ -60243,10 +60195,7 @@ items:
   classification: UNKNOWN
   risk_class: UNKNOWN
   sensitive_paths: []
-  changed_paths:
-  - .github/workflows/README.md
-  - tasks/todo.md
-  - tests/test_workflow_supply_chain.py
+  changed_paths: []
   guardrail_outcome: NOT_RUN
   lifecycle_state: STAGE1_INTAKE
   current_owner: stage1
