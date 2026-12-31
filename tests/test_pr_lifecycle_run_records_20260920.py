@@ -58,9 +58,7 @@ class TestRunRecords20260920(unittest.TestCase):
                     self.assertRegex(document, rf"{field}(?:=|: ){value}\b")
 
     def test_stage2_consumes_exactly_the_work_items_queued_by_stage1(self) -> None:
-        queued = _section(
-            self.records["stage1"], "### Stage 2 work items CAS-written"
-        )
+        queued = _section(self.records["stage1"], "### Stage 2 work items CAS-written")
         recovered = _section(
             self.records["stage2"], "## Per-item evidence, action, and outcome"
         )
@@ -152,7 +150,9 @@ class TestRunRecords20260920(unittest.TestCase):
         self.assertIn("Stage 3 did not close the GitHub PR", row)
         self.assertIn("ACK of the 643 reingest was not duplicated", row)
 
-    def test_remaining_stage3_inventory_agrees_with_metrics_without_duplicates(self) -> None:
+    def test_remaining_stage3_inventory_agrees_with_metrics_without_duplicates(
+        self,
+    ) -> None:
         document = self.records["stage3"]
         inventory = _section(document, "### Remaining Stage-3-owned")
         keys = re.findall(r"^\| `([^`]+)` \|", inventory, re.M)
@@ -160,7 +160,9 @@ class TestRunRecords20260920(unittest.TestCase):
         self.assertEqual(len(keys), int(metrics["Remaining Stage-3-owned"]))
         self.assertEqual(len(keys), len(set(keys)), "Duplicate owned ledger keys")
 
-    def test_clean_mergeability_does_not_erase_unresolved_discussion_blockers(self) -> None:
+    def test_clean_mergeability_does_not_erase_unresolved_discussion_blockers(
+        self,
+    ) -> None:
         section = _section(
             self.records["stage3"], "## Overflow product mutations (not ledger rows)"
         )
@@ -172,6 +174,30 @@ class TestRunRecords20260920(unittest.TestCase):
                 self.assertIn("unresolved", row)
                 self.assertIn("threads", row)
         self.assertIn("None this run (0/15)", section)
+
+    def test_session_summary_matches_stage1_record(self) -> None:
+        reports = (ROOT / "tasks" / "review-session-reports.md").read_text(
+            encoding="utf-8"
+        )
+        summary = _section(reports, "## Stage 1 — 2026-09-20")
+        summary_metrics = _two_column_table(summary)
+        record = self.records["stage1"]
+        full_metrics = _two_column_table(_section(record, "## Metrics"))
+        for metric, count in summary_metrics.items():
+            with self.subTest(metric=metric):
+                self.assertIn(metric, full_metrics)
+                self.assertEqual(count, full_metrics[metric])
+        closes = _section(record, "### Canonical-pick / CLOSED_NOOP closes")
+        close_rows = [line for line in closes.splitlines() if line.startswith("| [")]
+        self.assertEqual(len(close_rows), 15)
+        self.assertEqual(summary_metrics["Closed"], str(len(close_rows)))
+        self.assertEqual(summary_metrics["Product mutations"], "21")
+        self.assertEqual(summary_metrics["GitHub PR mutations"], "21")
+        self.assertIn(
+            "Product mutations **21/40** (3 GitHub squash, 15 closes,", summary
+        )
+        for label in ("Inventoried (triage)", "Merged", "Closed"):
+            self.assertIn(label, summary_metrics)
 
 
 if __name__ == "__main__":

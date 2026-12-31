@@ -1134,7 +1134,7 @@ runtime ledger schema **PASS** at revision **75**, then CAS **76** (commit
 `8ddfbfe7484b50401391ad31ba7b3f6fe9f02584`, blob
 `fb57a812da66bea8f962242239a5c82a7e4f1486`). Calibration **APPROVED** 7/7, **not**
 reset. Export `--check` **MATCHES**. Observational open PRs **126 → 109**.
-Product mutations **22/40** (3 GitHub squash, 16 closes, 1 failed
+Product mutations **21/40** (3 GitHub squash, 15 closes, 1 failed
 maintainer-login self-approve, 1 CodeScene command, 1 `update_pull_request_branch`).
 Feed fingerprint: `stage2_queued_count=2`, `salvage_eligible_count=0`,
 `throughput_grade=PASS`. Docs lineage: `pr-lifecycle-docs-20260920` (this PR).
@@ -1145,13 +1145,13 @@ Lesson **0hp**. Do **not** merge draft series #460 (**0gd**).
 
 | Metric                      | Count |
 | --------------------------- | ----: |
-| Inventoried (open PRs)      |   126 |
-| Product mutations           |    22 |
-| Merged (GitHub squash)      |     3 |
-| Closed superseded / no-op   |    16 |
+| Inventoried (triage)        |   126 |
+| Product mutations           |    21 |
+| Merged                      |     3 |
+| Closed                      |    15 |
 | Stage 2 queued (this run)   |     2 |
 | Stage 3 handoffs (this run) |     0 |
-| GitHub PR mutations         |    22 |
+| GitHub PR mutations         |    21 |
 | Ledger file CAS writes      |     1 |
 | Analysis errors             |     0 |
 
