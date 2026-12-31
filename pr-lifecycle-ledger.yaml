@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2056
+ledger_revision: 2057
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -22942,7 +22942,7 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #1584 OPEN. Do not merge the original or update its branch.
     Unique remainder lives in recovery PR #2022.'
-  next_action: 'Superseded by Stage 2 recovery PR #2022 (head 9c053713, WI s2-20261231-email-security-pipeline-1584).
+  next_action: 'Superseded by Stage 2 recovery PR #2022 (head 20f511be, WI s2-20261231-email-security-pipeline-1584).
     Keep original #1584 OPEN until #2022 merges.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1584
@@ -22955,7 +22955,7 @@ items:
   - evt-s1-20261231-email-security-pipeline-1584-return
   - evt-s2-20261231-email-security-pipeline-1584-h
   revision: 2
-  updated_at_utc: '2026-12-31T16:12:11Z'
+  updated_at_utc: '2026-12-31T16:34:28Z'
 - key: abhimehro/email-security-pipeline#1619@3d8db5afca0e04bf97aea8c098be68a3bdb7a28b
   repository: abhimehro/email-security-pipeline
   pr: 1619
@@ -59273,7 +59273,7 @@ items:
   terminal_disposition: null
   safe_default: 'Leave #997 OPEN. Do not merge the original or update its branch.
     Unique remainder lives in recovery PR #1064.'
-  next_action: 'Superseded by Stage 2 recovery PR #1064 (head c37917b3, WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997).
+  next_action: 'Superseded by Stage 2 recovery PR #1064 (head 0a2811e6, WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997).
     Keep original #997 OPEN until #1064 merges.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
@@ -59286,7 +59286,7 @@ items:
   - evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
   - evt-s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-h
   revision: 2
-  updated_at_utc: '2026-12-31T16:12:11Z'
+  updated_at_utc: '2026-12-31T16:34:28Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
@@ -61503,12 +61503,12 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-31T14:49:19Z'
-- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1064@c37917b393fc2e5ef426c3c8e2fa3c5fe9bc1389
+- key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#1064@0a2811e60bb3f23a42024c30e11ea8b8503b6b59
   repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
   pr: 1064
   url: https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
   base_sha: 7ab1fda64606d64c0a008da05981c479791a404f
-  head_sha: c37917b393fc2e5ef426c3c8e2fa3c5fe9bc1389
+  head_sha: 0a2811e60bb3f23a42024c30e11ea8b8503b6b59
   author:
     login: abhimehro
     identity_source: github_api
@@ -61527,17 +61527,18 @@ items:
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #1064 (WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997,
-    recovers #997). Bot-managed per Abhi Dec 16 standing rule.'
+    recovers #997). Bot-managed per Abhi Dec 16 standing rule. Stage 2 addressed new
+    review feedback at 0a2811e6; revalidate this head.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-31T16:13:27Z'
+  updated_at_utc: '2026-12-31T16:34:28Z'
 - key: abhimehro/personal-config#3007@835dd1381893770f33f1b2ac53ebcbd640675dba
   repository: abhimehro/personal-config
   pr: 3007
@@ -61572,12 +61573,12 @@ items:
   handoffs: []
   revision: 0
   updated_at_utc: '2026-12-31T16:13:27Z'
-- key: abhimehro/email-security-pipeline#2022@9c053713ad482ba7c323b7c7e6ba2740bc74071b
+- key: abhimehro/email-security-pipeline#2022@20f511beb2f83d036dc999c7fa2976547db3843e
   repository: abhimehro/email-security-pipeline
   pr: 2022
   url: https://github.com/abhimehro/email-security-pipeline/pull/2022
   base_sha: 67efe8114bee535882f7a077e00def78535fa5ad
-  head_sha: 9c053713ad482ba7c323b7c7e6ba2740bc74071b
+  head_sha: 20f511beb2f83d036dc999c7fa2976547db3843e
   author:
     login: abhimehro
     identity_source: github_api
@@ -61599,17 +61600,18 @@ items:
   terminal_disposition: null
   safe_default: Leave open; no merge or close until Stage 1 guardrails run.
   next_action: 'Stage 1: run guardrails on Stage 2 recovery PR #2022 (WI s2-20261231-email-security-pipeline-1584,
-    recovers #1584). Bot-managed per Abhi Dec 16 standing rule.'
+    recovers #1584). Bot-managed per Abhi Dec 16 standing rule. Stage 2 addressed
+    new review feedback at 20f511be; revalidate this head.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/2022
   - https://github.com/abhimehro/email-security-pipeline/pull/1584
   attempts:
     evidence: 0
     recovery: 0
-    mutations: 0
+    mutations: 1
   handoffs: []
   revision: 0
-  updated_at_utc: '2026-12-31T16:13:27Z'
+  updated_at_utc: '2026-12-31T16:34:28Z'
 events:
 - event_id: evt-s1-20260819-personal-con-2022-h
   kind: HANDOFF
