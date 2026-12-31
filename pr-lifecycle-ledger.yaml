@@ -1,6 +1,6 @@
 schema_version: '1.2'
 schema_path: schemas/pr-lifecycle-ledger.schema.json
-ledger_revision: 2053
+ledger_revision: 2054
 calibration:
   status: APPROVED
   successful_run_count: 7
@@ -22927,39 +22927,33 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id014
+  changed_paths:
   - .github/PULL_REQUEST_TEMPLATE.md
   - README.md
   - WARP.md
   - tests/test_nlp_transformer_analysis.py
   - tests/test_nlp_transformer_core.py
   guardrail_outcome: HOLD_EVIDENCE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage1
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261231-email-security-pipeline-1584. Recover the still-missing
-    pytest documentation and python3 commands from this PR, which is 192 commits behind
-    main, onto current main. Address six unresolved threads: change the media benchmark
-    to python3 tests/benchmark_media.py, document running test_config.py directly
-    when running the diagnostic, remove any remaining hardcoded test counts, and remove
-    duplication between the transformer test setup methods by sharing a helper without
-    dropping assertions. For the pytest-cov suggestion, retain accurate documentation
-    unless adding the dependency is approved. Recheck Verify requirements sync after
-    syncing; investigate its cause before changing dependencies. The author should
-    correct the stale description (754 tests) when returning the work.'
+  safe_default: 'Leave #1584 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #2022.'
+  next_action: 'Superseded by Stage 2 recovery PR #2022 (head 9c053713, WI s2-20261231-email-security-pipeline-1584).
+    Keep original #1584 OPEN until #2022 merges.'
   evidence_urls:
   - https://github.com/abhimehro/email-security-pipeline/pull/1584
+  - https://github.com/abhimehro/email-security-pipeline/pull/2022
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261231-email-security-pipeline-1584-return
-  revision: 1
-  updated_at_utc: '2026-12-31T14:56:19Z'
+  - evt-s2-20261231-email-security-pipeline-1584-h
+  revision: 2
+  updated_at_utc: '2026-12-31T16:12:11Z'
 - key: abhimehro/email-security-pipeline#1619@3d8db5afca0e04bf97aea8c098be68a3bdb7a28b
   repository: abhimehro/email-security-pipeline
   pr: 1619
@@ -40209,31 +40203,29 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id013
+  changed_paths:
   - tests/test_pr_lifecycle_support.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage1
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261231-personal-config-2673. Current main has no tests/test_pr_lifecycle_support.py.
-    Merge current main with a normal merge commit; the Dec 22 test failure was test_agents_md_documents_agent_to_abhi_handoff_split
-    on the old base. Address four unresolved threads: make assert_rejects verify ArtifactValidationError
-    and the expected message; add http://example.com to invalid_urls; remove the placeholder-free
-    f-string (F541); fix black/Trunk formatting flagged by Gitar. Preserve existing
-    tests and reduce duplicate test setup if practical for CodeScene.'
+  safe_default: 'Leave #2673 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #3007.'
+  next_action: 'Superseded by Stage 2 recovery PR #3007 (head 835dd138, WI s2-20261231-personal-config-2673).
+    Keep original #2673 OPEN until #3007 merges.'
   evidence_urls:
   - https://github.com/abhimehro/personal-config/pull/2673
+  - https://github.com/abhimehro/personal-config/pull/3007
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261231-personal-config-2673-return
-  revision: 1
-  updated_at_utc: '2026-12-31T14:56:19Z'
+  - evt-s2-20261231-personal-config-2673-h
+  revision: 2
+  updated_at_utc: '2026-12-31T16:12:11Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
@@ -49796,7 +49788,7 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id016
+  changed_paths: &id013
   - Scripts/swift_imports.py
   - Scripts/test_modularization_tooling.py
   guardrail_outcome: PASS_ROUTINE
@@ -54707,7 +54699,7 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id015
+  changed_paths: &id012
   - Sources/RepoPromptShared/MCP/JSONRPCBridgeLedger.swift
   guardrail_outcome: PASS_ROUTINE
   lifecycle_state: STAGE2_QUEUED
@@ -59269,34 +59261,30 @@ items:
   classification: UNKNOWN
   risk_class: ROUTINE
   sensitive_paths: []
-  changed_paths: &id012
+  changed_paths:
   - src/hydrograph_seatek_analysis/core/config.py
   - tests/test_config.py
   guardrail_outcome: PASS_ROUTINE
-  lifecycle_state: STAGE2_QUEUED
-  current_owner: stage2
-  next_owner: stage1
+  lifecycle_state: STAGE3_RECONCILIATION
+  current_owner: stage3
+  next_owner: stage3
   terminal_disposition: null
-  safe_default: Leave open; no merge or close until Stage 2 returns the PR and Stage
-    1 revalidates every gate.
-  next_action: 'Stage 2: s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997.
-    Current main still falls back to Path.cwd() when Config.from_dict omits base_dir;
-    retain this unique fix. Merge current main with a normal merge commit. Fix required
-    Codacy findings: use dict instead of Dict for the new kwargs annotation (UP006),
-    shorten test_config_from_dict_omitted_base_uses_env to at most 31 characters,
-    and resolve the assert/B101 findings while preserving both assertions (for example,
-    move the test into a unittest.TestCase class). Do not add suppressions or change
-    rulesets. Hydro#909 also touches tests/test_config.py; do not modify #909.'
+  safe_default: 'Leave #997 OPEN. Do not merge the original or update its branch.
+    Unique remainder lives in recovery PR #1064.'
+  next_action: 'Superseded by Stage 2 recovery PR #1064 (head c37917b3, WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997).
+    Keep original #997 OPEN until #1064 merges.'
   evidence_urls:
   - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
+  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/1064
   attempts:
     evidence: 0
-    recovery: 0
+    recovery: 1
     mutations: 0
   handoffs:
   - evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
-  revision: 1
-  updated_at_utc: '2026-12-31T14:56:19Z'
+  - evt-s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-h
+  revision: 2
+  updated_at_utc: '2026-12-31T16:12:11Z'
   guardrail_source: path_eval
   guardrail_evidence:
     head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
@@ -107255,117 +107243,77 @@ events:
     Original #1238 remains closed.'
   successful: null
   policy_revision: null
+- event_id: evt-s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-h
+  kind: HANDOFF
+  item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_QUEUED
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb:evt-s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-h
+  status: PROJECTED
+  created_at_utc: '2026-12-31T16:12:11Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: true
+  reason: 'Stage 2 APPLY: WI s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997
+    consumed. Opened normal recovery PR #1064 off main 7ab1fda6 (head c37917b3). Original
+    #997 stays OPEN until #1064 merges.'
+- event_id: evt-s2-20261231-personal-config-2673-h
+  kind: HANDOFF
+  item_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_QUEUED
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d:evt-s2-20261231-personal-config-2673-h
+  status: PROJECTED
+  created_at_utc: '2026-12-31T16:12:11Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: true
+  reason: 'Stage 2 APPLY: WI s2-20261231-personal-config-2673 consumed. Opened normal
+    recovery PR #3007 off main 1c3e46a3 (head 835dd138). Original #2673 stays OPEN
+    until #3007 merges.'
+- event_id: evt-s2-20261231-email-security-pipeline-1584-h
+  kind: HANDOFF
+  item_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04
+  from_owner: stage2
+  to_owner: stage3
+  from_state: STAGE2_QUEUED
+  to_state: STAGE3_RECONCILIATION
+  next_owner: stage3
+  terminal_disposition: null
+  parent_event_id: null
+  expected_item_revision: 1
+  resulting_item_revision: 2
+  idempotency_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04:evt-s2-20261231-email-security-pipeline-1584-h
+  status: PROJECTED
+  created_at_utc: '2026-12-31T16:12:11Z'
+  acknowledged_at_utc: null
+  policy_revision: null
+  successful: true
+  reason: 'Stage 2 APPLY: WI s2-20261231-email-security-pipeline-1584 consumed. Opened
+    normal recovery PR #2022 off main 67efe811 (head 9c053713). Original #1584 stays
+    OPEN until #2022 merges.'
 stage2_work_items:
-- work_item_id: s2-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997
-  source_item_key: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project#997@57e6f3275e7ea7591ef9eec33ea2580625ca7efb
-  repository: abhimehro/Hydrograph_Versus_Seatek_Sensors_Project
-  pr: 997
-  base_sha: f1fa827522da01d8f839c1e4c00b13daa7f88b91
-  head_sha: 57e6f3275e7ea7591ef9eec33ea2580625ca7efb
-  allowed_paths: *id012
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Current main still falls back to Path.cwd() when Config.from_dict
-    omits base_dir; retain this unique fix. Merge current main with a normal merge
-    commit. Fix required Codacy findings: use dict instead of Dict for the new kwargs
-    annotation (UP006), shorten test_config_from_dict_omitted_base_uses_env to at
-    most 31 characters, and resolve the assert/B101 findings while preserving both
-    assertions (for example, move the test into a unittest.TestCase class). Do not
-    add suppressions or change rulesets. Hydro#909 also touches tests/test_config.py;
-    do not modify #909.'
-  required_test_command: python3 -m pytest tests/test_config.py
-  expected_test_result: All tests pass
-  acceptance_criteria:
-  - Omitted base_dir uses HYDROGRAPH_BASE_DIR and an explicit base_dir remains unchanged
-  - Required Codacy and other required checks pass on the new head
-  - Branch current with main; zero unresolved threads
-  provenance_urls:
-  - https://github.com/abhimehro/Hydrograph_Versus_Seatek_Sensors_Project/pull/997
-  expiry_utc: '2027-01-07T14:56:19Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261231-Hydrograph_Versus_Seatek_Sensors_Project-997-return
-  history: []
-- work_item_id: s2-20261231-personal-config-2673
-  source_item_key: abhimehro/personal-config#2673@f5e6d595af493b9b475cd5dab64d41af2aed306d
-  repository: abhimehro/personal-config
-  pr: 2673
-  base_sha: ae231b02c8f60c8505e82945f37e1156b375650e
-  head_sha: f5e6d595af493b9b475cd5dab64d41af2aed306d
-  allowed_paths: *id013
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Current main has no tests/test_pr_lifecycle_support.py. Merge
-    current main with a normal merge commit; the Dec 22 test failure was test_agents_md_documents_agent_to_abhi_handoff_split
-    on the old base. Address four unresolved threads: make assert_rejects verify ArtifactValidationError
-    and the expected message; add http://example.com to invalid_urls; remove the placeholder-free
-    f-string (F541); fix black/Trunk formatting flagged by Gitar. Preserve existing
-    tests and reduce duplicate test setup if practical for CodeScene.'
-  required_test_command: python3 -m pytest tests/test_pr_lifecycle_support.py
-  expected_test_result: All tests pass
-  acceptance_criteria:
-  - Every validator rejection test checks the specific exception and message
-  - HTTP URL rejection is tested
-  - Lint and required CI pass; branch current with main; four review threads resolved
-  provenance_urls:
-  - https://github.com/abhimehro/personal-config/pull/2673
-  expiry_utc: '2027-01-07T14:56:19Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261231-personal-config-2673-return
-  history: []
-- work_item_id: s2-20261231-email-security-pipeline-1584
-  source_item_key: abhimehro/email-security-pipeline#1584@71bec5b1293f28f488d4ae93acd159b82212bf04
-  repository: abhimehro/email-security-pipeline
-  pr: 1584
-  base_sha: af3d386ad3ce6ea10fe27dba926588317c47410f
-  head_sha: 71bec5b1293f28f488d4ae93acd159b82212bf04
-  allowed_paths: *id014
-  prohibited_paths:
-  - .github/workflows
-  - .github/actions
-  - pyproject.toml
-  - uv.lock
-  - requirements.txt
-  repair_description: 'Recover the still-missing pytest documentation and python3
-    commands from this PR, which is 192 commits behind main, onto current main. Address
-    six unresolved threads: change the media benchmark to python3 tests/benchmark_media.py,
-    document running test_config.py directly when running the diagnostic, remove any
-    remaining hardcoded test counts, and remove duplication between the transformer
-    test setup methods by sharing a helper without dropping assertions. For the pytest-cov
-    suggestion, retain accurate documentation unless adding the dependency is approved.
-    Recheck Verify requirements sync after syncing; investigate its cause before changing
-    dependencies. The author should correct the stale description (754 tests) when
-    returning the work.'
-  required_test_command: python3 -m pytest tests/test_nlp_transformer_analysis.py
-    tests/test_nlp_transformer_core.py
-  expected_test_result: All tests pass
-  acceptance_criteria:
-  - Documentation commands match current runner and diagnostic behavior
-  - CodeScene Code Health Review and Verify requirements sync pass on the new head
-  - Six review threads resolved; branch current with main
-  provenance_urls:
-  - https://github.com/abhimehro/email-security-pipeline/pull/1584
-  expiry_utc: '2027-01-07T14:56:19Z'
-  attempt_count: 0
-  current_owner: stage2
-  creation_event_id: evt-s1-20261231-email-security-pipeline-1584-return
-  history: []
 - work_item_id: s2-20261231-repoprompt-ce-563
   source_item_key: abhimehro/repoprompt-ce#563@c18dea720887e2445d64aa2d75a6babd5de683a7
   repository: abhimehro/repoprompt-ce
   pr: 563
   base_sha: 9523cb8d65fb11d1862a651dbc69a1d4d0d825d6
   head_sha: c18dea720887e2445d64aa2d75a6babd5de683a7
-  allowed_paths: *id015
+  allowed_paths: *id012
   prohibited_paths:
   - .github/workflows
   - .github/actions
@@ -107398,7 +107346,7 @@ stage2_work_items:
   pr: 553
   base_sha: 9523cb8d65fb11d1862a651dbc69a1d4d0d825d6
   head_sha: deff907a7c8c59b57d259750d58c83eecdbc5fc2
-  allowed_paths: *id016
+  allowed_paths: *id013
   prohibited_paths:
   - .github/workflows
   - .github/actions
