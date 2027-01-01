@@ -59,6 +59,19 @@ case "\${RSYNC_MODE:-copy}" in
 		# Pretend the copy succeeded, then use real rsync to verify the empty stage.
 		[[ " \$* " == *" --dry-run "* ]] || exit 0
 		;;
+	extra)
+		if [[ " \$* " != *" --dry-run "* ]]; then
+			/usr/bin/rsync "\$@" || exit 1
+			stage="\${!#}"
+			printf 'vanished from source\\n' >"\$stage/extra.txt"
+			touch -r "\$HOME/Documents" "\$stage"
+			exit 0
+		fi
+		# Apple openrsync can silently omit deletion-only differences.
+		if [[ " \$* " == *" --delete "* && " \$* " != *" --verbose "* ]]; then
+			exit 0
+		fi
+		;;
 esac
 exec /usr/bin/rsync "\$@"
 MOCK
@@ -201,14 +214,14 @@ if ((archive_count == 5)) && [[ -f $FAILED_HOME/Backups/documents_backup_2020010
 else
 	check_fail "failed tar changed the archive set" "file count=$archive_count"
 fi
-if [[ -d $(find "$FAILED_HOME/Backups" -type d -name shell -print -quit) ]]; then
+if [[ -d $(find "$FAILED_HOME/Backups" -type d -name shell -print) ]]; then
 	check_pass "uncompressed backup is retained"
 else
 	check_fail "uncompressed backup is missing"
 fi
 
-# ---- Test 11: both failed and incomplete rsync block publication/retention ----
-for rsync_mode in fail incomplete; do
+# ---- Test 11: failed, incomplete, and extra copies block publication/retention ----
+for rsync_mode in fail incomplete extra; do
 	copy_home="$TEST_DIR/rsync-$rsync_mode"
 	mkdir -p "$copy_home/Backups" "$copy_home/Documents"
 	printf 'document\n' >"$copy_home/Documents/source.txt"
@@ -219,7 +232,7 @@ for rsync_mode in fail incomplete; do
 	rc=0
 	RSYNC_MODE="$rsync_mode" PATH="$MOCK_BIN:$PATH" HOME="$copy_home" \
 		bash "$SCRIPT" >"$TEST_DIR/rsync-$rsync_mode.log" 2>&1 || rc=$?
-	if ((rc != 0)) && [[ ! -s $TAR_LOG ]] &&
+	if ((rc != 0)) && [[ ! -s $TAR_LOG && ! -e $copy_home/Documents/extra.txt ]] &&
 		[[ $(find "$copy_home/Backups" -maxdepth 1 -type f | wc -l) -eq 5 ]]; then
 		check_pass "$rsync_mode rsync blocked archive creation and retained all archives"
 	else

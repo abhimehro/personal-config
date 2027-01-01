@@ -19,6 +19,10 @@
 - [x] Reap interrupted maintenance jobs before releasing the lock.
 - [x] Publish only completed backup archives; rerun the shell, Python, and lint gates.
 
+- [ ] Merge main's maintenance recovery changes and verify the CI handoff test.
+- [ ] Check config scope, install modes, isolated fixtures, worker groups and backup verification.
+- [ ] Run shell, Python and lint gates; verify the PR head and thread permissions.
+
 ## #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.

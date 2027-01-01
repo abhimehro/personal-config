@@ -173,13 +173,15 @@ exec "$@"
 MOCK
 chmod +x "$MOCK_BIN/sudo"
 
-# find mock: -newermt probes return a hit only when FORCE_FIND_CHANGED is set.
+# A live optimizer log written before change detection would trigger the sweep.
 # Read-only cleanup probes emit a fixture; delete scans are no-ops.
 cat >"$MOCK_BIN/find" <<'MOCK'
 #!/bin/bash
 if [[ "$*" == *"-newermt"* ]]; then
 	if [[ -f "${PERF_FORCE_FIND_CHANGED:-}" ]]; then
 		echo "/tmp/fake-changed"
+	elif [[ $1 == "$HOME/Library/Logs" && -s $1/maintenance/performance_optimizer.log ]]; then
+		echo "$1/maintenance/performance_optimizer.log"
 	fi
 	exit 0
 fi
@@ -222,6 +224,11 @@ make_mock_home "$HOME1"
 copy_script_tree "$TEST_DIR/maint1"
 STATE_DIR1="$TEST_DIR/state1"
 seed_state "$STATE_DIR1" performance_optimizer_cache
+touch -t 202001010000 "$HOME1/Library/Logs/stale.fixture"
+PATH="$MOCK_BIN:$PATH" HOME="$HOME1" PERSONAL_CONFIG_STATE_DIR="$STATE_DIR1" \
+	bash "$TEST_DIR/maint1/bin/performance_optimizer.sh" disk --dry-run >"$TEST_DIR/t1-preview.log" 2>&1
+check_grep "preview skips an unchanged cache" \
+	"Cache directories unchanged; skipping disk cache cleanup" "$TEST_DIR/t1-preview.log"
 
 if PATH="$MOCK_BIN:$PATH" HOME="$HOME1" PERSONAL_CONFIG_STATE_DIR="$STATE_DIR1" \
 	bash "$TEST_DIR/maint1/bin/performance_optimizer.sh" disk >"$TEST_DIR/t1.log" 2>&1; then
@@ -233,7 +240,7 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
-check_grep "disk action skips cache cleanup when nothing changed" \
+check_grep "live logging does not trigger a sweep skipped by preview" \
 	"Cache directories unchanged; skipping disk cache cleanup" "$TEST_DIR/t1.log"
 
 # ---- Test 2: DRY_RUN=1 prevents state writes and deletions on changed inputs ----

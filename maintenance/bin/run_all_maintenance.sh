@@ -258,7 +258,7 @@ run_task() {
 	local script_path="$1" task_type="$2" log_target="$3" log_file="$4" task_action="$5" duration_file="$6"
 	local smart_scheduler="$SCRIPT_DIR/smart_scheduler.sh"
 	local clean_name="${script_path##*/}"
-	if [[ -x $smart_scheduler ]]; then
+	if [[ ${FORCE_RUN:-0} != "1" && -f $smart_scheduler && -x $smart_scheduler ]]; then
 		"$smart_scheduler" delay "${clean_name%.sh}" "$task_type" 2>&1 | tee -a "$log_target" || true
 	fi
 	local start_time=$SECONDS task_status=0
@@ -564,7 +564,10 @@ send_automated_notification
 echo "=== Master Maintenance Run Completed: $(date) ===" | tee -a "$MASTER_LOG"
 
 # Clean up old logs (Keep 10)
-find "$LOG_DIR" -name "maintenance_master_*.log" -type f | sort -r | tail -n +11 | xargs rm -f 2>/dev/null || true
+while IFS= read -r old_master; do
+	[[ -n $old_master ]] || continue
+	rm -f "$old_master" 2>/dev/null || true
+done < <(find "$LOG_DIR" -maxdepth 1 -name "maintenance_master_*.log" -type f 2>/dev/null | sort -r | tail -n +11)
 
 # Prune aged logs, including launchd .err/.out. This orchestrator does not source
 # lib/common.sh, so prune_logs() was unreachable from any live script and .err

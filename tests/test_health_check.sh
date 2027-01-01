@@ -4,6 +4,8 @@
 # Mocks df, ping, uptime, sysctl, launchctl to run cleanly on Linux CI
 
 set -euo pipefail
+unset LOG_DIR LAUNCHAGENTS_DIR
+export MAINTENANCE_NO_NOTIFY=1
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$REPO_ROOT/maintenance/bin/health_check.sh"
@@ -71,15 +73,19 @@ echo "4"
 MOCK
 chmod +x "$MOCK_BIN/sysctl"
 
-# Mock log: return empty/0 to avoid scanning system logs during tests
+# Never query the host log. Simulate both partial and empty failures.
 cat >"$MOCK_BIN/log" <<'MOCK'
 #!/bin/bash
 if [[ -n ${MOCK_CALL_LOG:-} ]]; then
 	echo "log $*" >> "$MOCK_CALL_LOG"
 fi
-if [[ "$*" == *"show"* ]]; then
-	echo "0"
-fi
+case ${MOCK_PANIC_SCAN:-} in
+partial)
+	printf '2026-01-01 01:02:03 kernel panic\n'
+	exit 124
+	;;
+failed) exit 1 ;;
+esac
 exit 0
 MOCK
 chmod +x "$MOCK_BIN/log"
@@ -267,11 +273,10 @@ copy_patched_script() {
 	local dest="$1"
 	local panic_dir="$2"
 	mkdir -p "$dest/bin" "$dest/lib" "$dest/conf"
-	cp "$SCRIPT" "$dest/bin/health_check.sh"
+	sed "s#^PANIC_DIR=.*#PANIC_DIR=\"$panic_dir\"#" "$SCRIPT" >"$dest/bin/health_check.sh"
 	cp "$REPO_ROOT/maintenance/lib/config.sh" "$dest/lib/config.sh"
 	cp "$REPO_ROOT/maintenance/lib/foreground_timeout.sh" "$dest/lib/foreground_timeout.sh"
 	cp "$REPO_ROOT/maintenance/lib/state.sh" "$dest/lib/state.sh"
-	sed -i "s#/Library/Logs/DiagnosticReports#$panic_dir#g" "$dest/bin/health_check.sh"
 }
 
 # ---- helper: seed state files for TTL tests ----
@@ -393,6 +398,33 @@ else
 fi
 
 check_grep "DRY_RUN logs intended state write" "\[DRY RUN\] Would write last_run" "$TEST_DIR/t12.log"
+
+# ---- Test 13: partial and failed log queries must not refresh the TTL ----
+HOME10="$TEST_DIR/home10"
+make_mock_home "$HOME10"
+copy_patched_script "$TEST_DIR/maint10" "$HOME10/Library/Logs/DiagnosticReports"
+STATE_DIR10="$TEST_DIR/state10"
+seed_health_state "$STATE_DIR10" 0 "Your system is ready to brew." 3
+for mode in partial failed; do
+	if [[ $mode == failed ]]; then
+		# Exercise the macOS fallback without a foreground-capable timeout.
+		for tool in gtimeout timeout; do
+			printf '#!/bin/sh\nexit 1\n' >"$MOCK_BIN/$tool"
+			chmod +x "$MOCK_BIN/$tool"
+		done
+	fi
+	result="$TEST_DIR/t13-$mode.log"
+	MOCK_PANIC_SCAN="$mode" PATH="$MOCK_BIN:$PATH" HOME="$HOME10" AUTOMATED_RUN=1 \
+		PERSONAL_CONFIG_STATE_DIR="$STATE_DIR10" bash "$TEST_DIR/maint10/bin/health_check.sh" >"$result" 2>&1
+	check_grep "$mode query reported as incomplete" 'Panic log search incomplete' "$result"
+	check "$mode query preserves expired TTL" grep -qx 0 "$STATE_DIR10/health_check_log_show_panic.last_run"
+	check "$mode query preserves cached count" grep -qx 3 "$STATE_DIR10/health_check_log_show_panic.cache"
+	if grep -Eq 'system stable|System healthy' "$result"; then
+		echo "FAIL: $mode log query reported a clean run"
+		FAIL=$((FAIL + 1))
+	fi
+done
+check_grep "timed-out query preserves observed panic matches" "Found 1 potential kernel panic messages" "$TEST_DIR/t13-partial.log"
 
 # ---- Summary ----
 echo ""
