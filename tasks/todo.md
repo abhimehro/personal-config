@@ -7,6 +7,7 @@
 - [x] Prepare the verified branch for PR submission and AO review.
 - [x] PR #2995: simplify validation, confine sidecar reads, and test retry and first-upload behavior.
 - [x] PR #2995: replace the LAN HTTP probe with a TCP-only check and verify loopback-only credentials.
+- [x] PR #2995: isolate download target conflicts and restore numeric-resolution preview coverage.
 
 # #842 — GitHub Actions supply-chain hardening
 

@@ -248,7 +248,7 @@ process_approved_candidates() {
 		local fields filename alldebrid_path
 		if ! fields=$(python3 "$SCRIPT_DIR/media_inputs.py" candidate "$approved_file" "$ALLDEBRID_REMOTE"); then
 			log "Invalid approved candidate; leaving it untouched"
-			notify "Download skipped" "Invalid approved candidate; check the approval queue"
+			notify "Download skipped" "Invalid approved candidate; check the approval queue" || true
 			continue
 		fi
 		filename=${fields%%$'\t'*}
@@ -272,10 +272,11 @@ process_approved_candidates() {
 			sleep 60
 		done
 
-		# Never follow a pre-existing download target or move a symlink.
+		# A symlink or directory can collide without tripping the active-file limit.
+		# Keep this candidate for review, but let the other candidates proceed.
 		if [[ -e $TEMP_DOWNLOAD_DIR/$basename || -L $TEMP_DOWNLOAD_DIR/$basename ]]; then
-			log "Download destination already exists"
-			return 1
+			log "Download destination already exists; skipping $basename"
+			continue
 		fi
 		if rclone copy "$alldebrid_path" "$TEMP_DOWNLOAD_DIR/" "${RCLONE_FLAGS[@]}" --progress 2>&1 | tee -a "$LOG_FILE"; then
 			log "✓ Downloaded to temp: $basename"

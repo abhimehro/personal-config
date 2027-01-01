@@ -54,6 +54,9 @@ needs_rename() {
 while IFS= read -r file; do
 	if needs_rename "$file"; then
 		echo "  ⚠️  $file"
+	elif [[ $file =~ ^[0-9]+_[0-9]+p.*\.mp4$ ]]; then
+		# The original preview flagged these, but never replaced them automatically.
+		printf '  ⚠️  %s (manual review only)\n' "$file"
 	fi
 done <<<"$files"
 

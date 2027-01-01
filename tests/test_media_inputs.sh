@@ -75,9 +75,12 @@ case "$*" in
 *) exit 1 ;;
 esac
 MOCK
-for mock in pgrep terminal-notifier; do
-	printf '#!/bin/bash\nexit 0\n' >"$TEST_DIR/bin/$mock"
-done
+printf '#!/bin/bash\nexit 0\n' >"$TEST_DIR/bin/pgrep"
+cat >"$TEST_DIR/bin/terminal-notifier" <<'MOCK'
+#!/bin/bash
+# A failed desktop notification must not abort an unattended sync.
+[[ $* != *'Download skipped'* ]]
+MOCK
 chmod +x "$TEST_DIR/bin/"*
 
 reject() {
@@ -147,12 +150,20 @@ printf '{"filename":"Z Film.mp4","alldebrid_path":"alldebrid:links/Z Film.mp4"}'
 bash "$approve" --fetch >"$TEST_DIR/output" 2>&1
 [[ -f "$QUEUE/.pending/Film.mp4.candidate.json" && -f "$QUEUE/.approved/$valid" ]]
 mv "$QUEUE/.pending/Film.mp4.candidate.json" "$candidate"
+# Symlinks do not count as active downloads. Skip just the conflicting target.
+blocked="$QUEUE/.approved/A Film.mp4.candidate.json"
+printf '{"filename":"A Film.mp4","alldebrid_path":"alldebrid:links/A Film.mp4"}' >"$blocked"
+ln -s "$TEST_DIR/outside.mp4" "$QUEUE/.downloading/A Film.mp4"
 bash "$sync" >"$TEST_DIR/output" 2>&1
+grep -q 'Download destination already exists' "$TEST_DIR/output"
+[[ -L "$QUEUE/.downloading/A Film.mp4" && ! -e "$TEST_DIR/outside.mp4" && -f $blocked ]]
 [[ -f "$QUEUE/Z Film.mp4" && -f $candidate && ! -e "$QUEUE/.approved/$valid" ]]
 [[ $(wc -l <"$CALLS") -eq 1 ]]
 grep -Fq 'alldebrid:links/Z Film.mp4' "$CALLS"
 mv "$QUEUE/Z Film.mp4" "$TEST_DIR/"
 mv "$candidate" "$TEST_DIR/"
+mv "$blocked" "$TEST_DIR/"
+mv "$QUEUE/.downloading/A Film.mp4" "$TEST_DIR/"
 : >"$CALLS"
 
 media="$REVIEW/Film.mp4"
@@ -198,6 +209,12 @@ printf '[]' >"$LISTING"
 bash "$sync" >"$TEST_DIR/output"
 grep -Fq "alldebrid:links/$name" "$CALLS"
 [[ -f "$QUEUE/$name" ]]
+# Resolution-only names were previewed, not automatically replaced.
+printf '[{"Path":"123_1080p.mp4"}]' >"$LISTING"
+bash "$bulk" --dry-run >"$TEST_DIR/output"
+grep -Fq '123_1080p.mp4 (manual review only)' "$TEST_DIR/output"
+printf 'y\n' | bash "$bulk" >"$TEST_DIR/output"
+if grep -Fq '123_1080p.mp4' "$CALLS"; then exit 1; fi
 printf '[{"Path":"123_hd.mp4"},{"Path":"123_hd/../bad.mp4"}]' >"$LISTING"
 if printf 'y\n' | FAIL_UPLOAD=1 bash "$bulk" >"$TEST_DIR/output" 2>&1; then
 	echo "Failed upload must not report success" >&2
