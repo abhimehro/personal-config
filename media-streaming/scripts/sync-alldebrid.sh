@@ -378,7 +378,7 @@ fi
 # List files
 log "Scanning Alldebrid for video files..."
 files_list=$(rclone lsjson "$ALLDEBRID_REMOTE" --files-only --no-modtime --no-mimetype "${RCLONE_FLAGS[@]}" |
-	python3 "$SCRIPT_DIR/media_inputs.py" files)
+	python3 "$SCRIPT_DIR/media_inputs.py" scan-files)
 
 # Filter out historically failed deletions to prevent infinite loops
 IGNORE_FILE="$APPROVAL_DIR/.alldebrid_ignore"

@@ -44,7 +44,7 @@ if ! grep -Fxq -- "gdrive:" <<<"$remotes"; then
 	exit 1
 fi
 files=$(rclone lsjson "$CLOUD_SOURCE" --files-only --no-modtime --no-mimetype |
-	python3 "$SCRIPT_DIR/media_inputs.py" files)
+	python3 "$SCRIPT_DIR/media_inputs.py" scan-files)
 needs_rename() {
 	[[ $1 =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
 		[[ $1 =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
@@ -92,7 +92,7 @@ process_one() (
 	rclone copy "$CLOUD_SOURCE/$file" "$work/" --progress
 	if [[ ! -f $local_file || -L $local_file ]]; then
 		log "Unsafe or missing download; leaving the remote file untouched"
-		return 1
+		return 0
 	fi
 
 	temp_out="$work/renamed"

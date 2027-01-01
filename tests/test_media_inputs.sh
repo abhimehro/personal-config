@@ -38,6 +38,7 @@ copy | move | deletefile)
 		mv "$2" "$HOME/uploaded.mp4"
 	fi
 	if [[ $1 == copy && $3 == /* ]]; then
+		if [[ $2 == 'gdrive:Media/Movies/123_hd_missing.mp4' ]]; then exit 0; fi
 		: >"$3${2##*/}"
 	elif [[ $1 == copy && ${FAIL_UPLOAD:-0} == 1 ]]; then
 		exit 1
@@ -120,6 +121,16 @@ reject "$bulk" --dry-run
 printf '[{"Path":"123_hd.mp4","Path":"renamed.mp4"}]' >"$LISTING"
 reject "$sync"
 reject "$bulk" --dry-run
+
+# A bad entry should not hide a valid file in a scan. The duplicate check
+# below must still hold the upload when the listing is incomplete.
+printf '[null,{},{"Path":"123_hd.mp4"}]' >"$LISTING"
+for script in "$sync" "$bulk"; do
+	bash "$script" --dry-run >"$TEST_DIR/output" 2>&1
+	grep -q 'Skipped 2 unsafe or non-video rclone entries' "$TEST_DIR/output"
+	grep -Fq '123_hd.mp4' "$TEST_DIR/output"
+done
+[[ ! -s $CALLS ]]
 
 candidate="$QUEUE/.approved/Film.mp4.candidate.json"
 printf '[]' >"$LISTING"
@@ -215,6 +226,12 @@ bash "$bulk" --dry-run >"$TEST_DIR/output"
 grep -Fq '123_1080p.mp4 (manual review only)' "$TEST_DIR/output"
 printf 'y\n' | bash "$bulk" >"$TEST_DIR/output"
 if grep -Fq '123_1080p.mp4' "$CALLS"; then exit 1; fi
+printf '[{"Path":"123_hd_missing.mp4"},{"Path":"123_hd.mp4"}]' >"$LISTING"
+printf 'y\n' | bash "$bulk" >"$TEST_DIR/output"
+grep -q 'Unsafe or missing download' "$TEST_DIR/output"
+grep -Fq "deletefile"$'\t'"gdrive:Media/Movies/123_hd.mp4" "$CALLS"
+[[ $(grep -c '^deletefile' "$CALLS") == 1 ]]
+: >"$CALLS"
 printf '[{"Path":"123_hd.mp4"},{"Path":"123_hd/../bad.mp4"}]' >"$LISTING"
 if printf 'y\n' | FAIL_UPLOAD=1 bash "$bulk" >"$TEST_DIR/output" 2>&1; then
 	echo "Failed upload must not report success" >&2
@@ -240,6 +257,10 @@ grep -Fq "move"$'\t'"$renamed"$'\t'"media:Movies" "$CALLS"
 [[ ! -e "$renamed.proposal.json" ]]
 : >"$CALLS"
 LIST_STATUS=5 bash "$rename" --auto-upload "$media" >"$TEST_DIR/output"
+grep -q 'Could not verify the remote listing' "$TEST_DIR/output"
+[[ ! -s $CALLS ]]
+printf '[{},{"Path":"123_hd.mp4"}]' >"$LISTING"
+bash "$rename" --auto-upload "$media" >"$TEST_DIR/output" 2>&1
 grep -q 'Could not verify the remote listing' "$TEST_DIR/output"
 [[ ! -s $CALLS ]]
 

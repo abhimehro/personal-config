@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
 
 VIDEO = re.compile(r".+\.(mp4|mkv|avi|m4v|mov)", re.IGNORECASE)
@@ -52,7 +53,7 @@ def listing_name(entry: object) -> str:
     return video_name(entry["Path"])
 
 
-def list_files() -> None:
+def list_files(*, strict: bool = True) -> None:
     # lsf is line-oriented: a single newline in a name could forge another entry.
     entries = json.load(
         sys.stdin, object_pairs_hook=unique_keys, parse_constant=reject_constant
@@ -62,7 +63,11 @@ def list_files() -> None:
     for entry in entries:
         try:
             name = listing_name(entry)
-        except ValueError:
+        except (ValueError, TypeError) as error:
+            # A scan can skip an unusable entry. A duplicate check cannot
+            # infer that a video is absent from a structurally incomplete list.
+            if strict and isinstance(error, TypeError):
+                raise
             skipped += 1
             continue
         sys.stdout.write(name + "\n")
@@ -177,6 +182,7 @@ def list_proposals(remote: str, *folders: str) -> None:
 def main(args: list[str]) -> int:
     commands = {
         "files": list_files,
+        "scan-files": partial(list_files, strict=False),
         "name": video_name,
         "candidate": candidate,
         "proposal": approve,

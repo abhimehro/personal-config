@@ -8,6 +8,7 @@
 - [x] PR #2995: simplify validation, confine sidecar reads, and test retry and first-upload behavior.
 - [x] PR #2995: replace the LAN HTTP probe with a TCP-only check and verify loopback-only credentials.
 - [x] PR #2995: isolate download target conflicts and restore numeric-resolution preview coverage.
+- [x] PR #2995: verify quality gates, isolate malformed scan entries and missing bulk downloads, and follow up on review threads.
 
 # #842 — GitHub Actions supply-chain hardening
 
