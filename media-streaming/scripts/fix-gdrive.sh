@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+umask 0077
 
 echo "🔧 Fixing Google Drive Remote"
 echo "=============================="

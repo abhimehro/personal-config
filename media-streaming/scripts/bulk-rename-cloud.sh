@@ -9,6 +9,7 @@
 #
 set -euo pipefail
 
+SCRIPT_DIR=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")
 WORK_DIR="$HOME/CloudMedia/bulk-rename-temp"
 LOG_FILE="$HOME/Library/Logs/bulk-rename.log"
 CLOUD_SOURCE="gdrive:Media/Movies"
@@ -21,6 +22,10 @@ log() {
 	echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
+if [[ -L $WORK_DIR ]]; then
+	echo "Refusing symlinked work directory" >&2
+	exit 1
+fi
 mkdir -p "$WORK_DIR" "$(dirname "$LOG_FILE")"
 
 log "=== Bulk Rename Started ==="
@@ -32,16 +37,28 @@ echo ""
 echo "📋 Scanning for poorly-named files..."
 echo ""
 
-# Pattern: files starting with numbers/hashes, containing "HEVC", etc.
-rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
-	# Check if filename looks like it needs renaming
-	if [[ $file =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
-		[[ $file =~ ^master\.m3u8.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_[0-9]+p.*\.mp4$ ]]; then
+# Use one validated snapshot for preview and execution; do not split raw names.
+remotes=$(rclone listremotes)
+if ! grep -Fxq -- "gdrive:" <<<"$remotes"; then
+	log "Missing gdrive remote"
+	exit 1
+fi
+files=$(rclone lsjson "$CLOUD_SOURCE" --files-only --no-modtime --no-mimetype |
+	python3 "$SCRIPT_DIR/media_inputs.py" scan-files)
+needs_rename() {
+	[[ $1 =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
+		[[ $1 =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
+		[[ $1 =~ ^master\.m3u8.*\.mp4$ ]]
+}
+
+while IFS= read -r file; do
+	if needs_rename "$file"; then
 		echo "  ⚠️  $file"
+	elif [[ $file =~ ^[0-9]+_[0-9]+p.*\.mp4$ ]]; then
+		# The original preview flagged these, but never replaced them automatically.
+		printf '  ⚠️  %s (manual review only)\n' "$file"
 	fi
-done
+done <<<"$files"
 
 echo ""
 echo "These files have non-descriptive names that Infuse can't match to metadata."
@@ -64,56 +81,52 @@ echo "📥 Downloading files for renaming..."
 echo "(This may take a while depending on file sizes)"
 echo ""
 
-# Download files one at a time to conserve space
-rclone lsf "$CLOUD_SOURCE" --files-only 2>/dev/null | while read -r file; do
-	# Only process poorly-named files
-	if [[ $file =~ ^[0-9a-f]{20,}.*\.mp4$ ]] ||
-		[[ $file =~ ^[0-9]+_(shd|hd|h).*\.mp4$ ]] ||
-		[[ $file =~ ^master\.m3u8.*\.mp4$ ]]; then
-
-		log "Processing: $file"
-
-		# Download
-		rclone copy "$CLOUD_SOURCE/$file" "$WORK_DIR/" --progress
-
-		local_file="$WORK_DIR/$file"
-
-		if [[ -f $local_file ]]; then
-			# Try FileBot rename
-			temp_out=$(mktemp -d)
-
-			if filebot -rename "$local_file" \
-				--db TheMovieDB \
-				--format "{n} ({y})" \
-				--output "$temp_out" \
-				-non-strict \
-				--action copy 2>&1 | tee -a "$LOG_FILE"; then
-
-				renamed=$(find "$temp_out" -type f -name "*.mp4" | head -1)
-
-				if [[ -n $renamed && -f $renamed ]]; then
-					# ⚡ Bolt Optimization: Use fast parameter expansion
-					new_name="${renamed##*/}"
-					log "✓ Identified as: $new_name"
-
-					# Upload renamed file
-					rclone copy "$renamed" "$CLOUD_DEST/" --progress
-
-					# Delete original from cloud
-					rclone delete "$CLOUD_SOURCE/$file"
-
-					log "✓ Replaced on cloud"
-				else
-					log "✗ FileBot couldn't identify: $file"
-				fi
-			fi
-
-			# Cleanup
-			rm -rf "$temp_out"
-			rm -f "$local_file"
-		fi
+# One private workspace per attempt: failed uploads must not block a retry.
+process_one() (
+	local file="$1" work local_file temp_out renamed new_name
+	log "Processing: $file"
+	work=$(mktemp -d "$WORK_DIR/rename.XXXXXXXX")
+	trap 'rm -rf -- "$work"' EXIT
+	trap 'exit 1' HUP INT TERM
+	local_file="$work/$file"
+	rclone copy "$CLOUD_SOURCE/$file" "$work/" --progress
+	if [[ ! -f $local_file || -L $local_file ]]; then
+		log "Unsafe or missing download; leaving the remote file untouched"
+		return 0
 	fi
-done
+
+	temp_out="$work/renamed"
+	mkdir "$temp_out"
+	if ! filebot -rename "$local_file" \
+		--db TheMovieDB \
+		--format "{n} ({y})" \
+		--output "$temp_out" \
+		-non-strict \
+		--action copy 2>&1 | tee -a "$LOG_FILE"; then
+		return 0
+	fi
+	if ! IFS= read -r -d "" renamed < <(find "$temp_out" -type f -name "*.mp4" -print0 -quit) ||
+		! python3 "$SCRIPT_DIR/media_inputs.py" name "${renamed##*/}"; then
+		log "✗ FileBot couldn't identify: $file"
+		return 0
+	fi
+	new_name="${renamed##*/}"
+	if [[ $new_name == "$file" ]]; then
+		log "FileBot returned the original name; leaving the remote file untouched"
+		return 0
+	fi
+
+	log "✓ Identified as: $new_name"
+	rclone copy "$renamed" "$CLOUD_DEST/" --progress
+	rclone deletefile "$CLOUD_SOURCE/$file"
+	log "✓ Replaced on cloud"
+)
+
+while IFS= read -r file; do
+	if needs_rename "$file"; then
+		process_one "$file"
+	fi
+done <<<"$files"
 
 log "=== Bulk Rename Complete ==="
 echo ""

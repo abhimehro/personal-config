@@ -143,8 +143,8 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off
 ### Step 1: Verify Local Server is Running
 
 ```bash
-# From your Mac (should work)
-curl -u "infuse:${MEDIA_WEBDAV_PASS}" http://127.0.0.1:8080/
+# From your Mac (private netrc setup in README.md)
+curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/
 ```
 
 Expected: HTTP 200 OK with HTML response
@@ -152,8 +152,8 @@ Expected: HTTP 200 OK with HTML response
 ### Step 2: Verify LAN Access
 
 ```bash
-# From another device on same WiFi (should work)
-curl -u "infuse:${MEDIA_WEBDAV_PASS}" http://192.168.0.111:8080/
+# Only on a trusted LAN; add the LAN address to the private netrc on this device
+curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://192.168.0.111:8080/
 ```
 
 Expected: HTTP 200 OK
@@ -172,18 +172,11 @@ Expected: `82.23.253.53`
 **MUST BE DONE FROM EXTERNAL DEVICE (phone on cellular, NOT WiFi):**
 
 ```bash
-curl -u "infuse:${MEDIA_WEBDAV_PASS}" http://82.23.253.53:8088/
+curl --disable -sS -o /dev/null -w '%{http_code}\n' http://82.23.253.53:8088/
 ```
 
-Expected: HTTP 200 OK with HTML response
-
-Or simply open in mobile browser:
-
-```
-http://82.23.253.53:8088/
-```
-
-(Will prompt for username/password)
+Expected: HTTP 401 Unauthorized. This checks reachability without sending
+credentials over public HTTP.
 
 ---
 

@@ -314,8 +314,8 @@ Credentials passed as command-line arguments are visible in process listings
 ### Vulnerable Pattern ❌
 
 ```bash
-# BAD: Credentials visible in process list
-rclone mount remote: /mnt/remote --user admin --pass secret123
+# BAD: Expanding credentials into a server command exposes them in argv.
+# Use the environment instead, as shown below.
 
 # BAD: Credentials in command history
 mysql -u admin -p'secret123' mydb
@@ -324,10 +324,15 @@ mysql -u admin -p'secret123' mydb
 ### Secure Pattern ✅
 
 ```bash
-# GOOD: Credentials via environment variables
-export RCLONE_USER="admin"
-export RCLONE_PASS="secret123"
-rclone mount remote: /mnt/remote
+# GOOD: Limit credentials to this rclone WebDAV process.
+(
+  set -e
+  RCLONE_USER=$(op read op://Personal/MediaServer/username)
+  RCLONE_PASS=$(op read op://Personal/MediaServer/password)
+  [[ -n $RCLONE_USER && -n $RCLONE_PASS ]] || exit 1
+  export RCLONE_USER RCLONE_PASS
+  exec rclone serve webdav media: --addr 127.0.0.1:8080 --read-only
+)
 
 # GOOD: Credentials from secure storage
 api_key="$(op read "op://vault/item/field")"
@@ -339,7 +344,7 @@ source /etc/app/secrets.env
 
 ### Key Principles
 
-1. **Use environment variables**: Not visible in `ps` output
+1. **Use scoped environment variables**: Keep secrets out of argv, but remember that process environments may still be inspectable.
 2. **Use secret management**: 1Password, HashiCorp Vault, etc.
 3. **Avoid command-line args**: Never pass secrets via CLI flags
 4. **Restrict config files**: Ensure secret files are mode 600

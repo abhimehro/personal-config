@@ -115,8 +115,11 @@ else
 	fail "op item edit --dry-run not logged"
 fi
 
-# Full rotation with existing fallback file (auto sync)
+# Full rotation with an existing public fallback (auto sync).
+# The old inode must never receive the rotated secret, even briefly.
+umask 0000
 echo "MEDIA_WEBDAV_USER='infuse'" >"$MEDIA_CREDENTIALS_FILE"
+ln "$MEDIA_CREDENTIALS_FILE" "$TEST_DIR/old-credentials"
 : >"$OP_LOG"
 if "$SCRIPT" >/dev/null 2>&1; then
 	if [[ -f $MEDIA_CREDENTIALS_FILE ]]; then
@@ -125,7 +128,8 @@ if "$SCRIPT" >/dev/null 2>&1; then
 		fail "credentials file missing after rotation"
 	fi
 	if grep -q "MEDIA_WEBDAV_USER='infuse'" "$MEDIA_CREDENTIALS_FILE" &&
-		grep -q "MEDIA_WEBDAV_PASS='new-rotated-secret'" "$MEDIA_CREDENTIALS_FILE"; then
+		grep -q "MEDIA_WEBDAV_PASS='new-rotated-secret'" "$MEDIA_CREDENTIALS_FILE" &&
+		! grep -q 'new-rotated-secret' "$TEST_DIR/old-credentials"; then
 		pass "credentials file has expected keys and values"
 	else
 		fail "credentials file content unexpected"

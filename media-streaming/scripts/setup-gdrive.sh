@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+umask 0077
 echo "🚀 Setting up Google Drive for rclone..."
 echo
 echo "This will open your browser to authorize Google Drive access."

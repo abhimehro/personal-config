@@ -1,3 +1,15 @@
+# #847 — Media streaming credential handling
+
+- [x] Confirm dummy-only testing, sync main, and trace the media entry points.
+- [x] Keep credentials out of arguments and restrict credential files at creation.
+- [x] Validate rclone listings and sidecars before transfers.
+- [x] Run shell regressions, Jellyfin tests, and the shell correctness gate.
+- [x] Prepare the verified branch for PR submission and AO review.
+- [x] PR #2995: simplify validation, confine sidecar reads, and test retry and first-upload behavior.
+- [x] PR #2995: replace the LAN HTTP probe with a TCP-only check and verify loopback-only credentials.
+- [x] PR #2995: isolate download target conflicts and restore numeric-resolution preview coverage.
+- [x] PR #2995: verify quality gates, isolate malformed scan entries and missing bulk downloads, and follow up on review threads.
+
 # #842 — GitHub Actions supply-chain hardening
 
 - [x] Inventory active workflows, composite actions, and archived gh-aw sources.

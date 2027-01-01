@@ -58,18 +58,17 @@ esac
 MOCK
 chmod +x "$MOCK_BIN/security"
 
-# Mock rclone: logs --user and --pass values; returns success for serve/listremotes
+# Mock rclone: only accept credentials in the environment.
 cat >"$MOCK_BIN/rclone" <<MOCK
 #!/bin/bash
 if [[ "\$1" == "listremotes" ]]; then echo "media:"; exit 0; fi
 if [[ "\$1" == "serve" ]]; then
-  while [[ \$# -gt 0 ]]; do
-    case \$1 in
-      --user) echo "USER=\$2" >> "$RCLONE_LOG"; shift 2 ;;
-      --pass) echo "PASS=\$2" >> "$RCLONE_LOG"; shift 2 ;;
-      *) shift ;;
+  for arg in "\$@"; do
+    case \$arg in
+      --user*|--pass*|"\$RCLONE_USER"|"\$RCLONE_PASS") exit 1 ;;
     esac
   done
+  printf 'USER=%s\nPASS=%s\n' "\$RCLONE_USER" "\$RCLONE_PASS" >> "$RCLONE_LOG"
   exit 0
 fi
 MOCK
@@ -106,12 +105,16 @@ echo "=== Testing media-streaming/archive/scripts/start-media-server.sh ==="
 
 # ---- Test 1: credentials from file are passed to rclone ----
 echo "Test 1: credentials from credentials file"
-{
-	echo "MEDIA_WEBDAV_USER='fileuser'"
-	echo "MEDIA_WEBDAV_PASS='filepass'"
-} >"$MOCK_HOME/.config/media-server/credentials"
+# The launcher must parse this fixture as data, not execute its assignments.
+cat >"$MOCK_HOME/.config/media-server/credentials" <<'FIXTURE'
+MEDIA_WEBDAV_USER="fileuser"
+MEDIA_WEBDAV_PASS='filepass'
+UNRELATED=$(touch "$HOME/unsafe")
+FIXTURE
 : >"$RCLONE_LOG"
-HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" >"$TEST_DIR/t1.log" 2>&1 || true
+HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" >"$TEST_DIR/t1.log" 2>&1
+if grep -q 'filepass' "$TEST_DIR/t1.log"; then exit 1; fi
+[[ ! -e $MOCK_HOME/unsafe ]]
 check_grep "file credentials: user passed to rclone" "USER=fileuser" "$RCLONE_LOG"
 check_grep "file credentials: pass passed to rclone" "PASS=filepass" "$RCLONE_LOG"
 
@@ -119,7 +122,10 @@ check_grep "file credentials: pass passed to rclone" "PASS=filepass" "$RCLONE_LO
 echo "Test 2: missing credentials → auto-generated"
 rm -f "$MOCK_HOME/.config/media-server/credentials"
 : >"$RCLONE_LOG"
-HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" >"$TEST_DIR/t2.log" 2>&1 || true
+(
+	umask 0000
+	HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" >"$TEST_DIR/t2.log" 2>&1
+)
 if [[ -f "$MOCK_HOME/.config/media-server/credentials" ]]; then
 	echo "PASS: credentials file created on first run"
 	PASS=$((PASS + 1))
@@ -131,6 +137,7 @@ fi
 
 # Validate generated credentials content and ensure rclone received exact values.
 GENERATED_CREDS_FILE="$MOCK_HOME/.config/media-server/credentials"
+python3 -c 'import os,sys; sys.exit((os.stat(sys.argv[1]).st_mode & 0o777) != 0o600)' "$GENERATED_CREDS_FILE"
 GENERATED_USER=""
 GENERATED_PASS=""
 if [[ -f $GENERATED_CREDS_FILE ]]; then
@@ -156,7 +163,12 @@ fi
 
 check_grep "generated credentials: rclone called with default user" "USER=infuse" "$RCLONE_LOG"
 if [[ -n $GENERATED_PASS ]]; then
+	if grep -Fq "$GENERATED_PASS" "$TEST_DIR/t2.log"; then exit 1; fi
 	check_grep "generated credentials: rclone called with generated pass" "PASS=$GENERATED_PASS" "$RCLONE_LOG"
+	# Restart with the saved credentials, using the platform's /bin/bash.
+	: >"$RCLONE_LOG"
+	HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" /bin/bash "$SCRIPT" >"$TEST_DIR/restart.log" 2>&1
+	check_grep "restart: rclone received saved password" "PASS=$GENERATED_PASS" "$RCLONE_LOG"
 else
 	echo "FAIL: skipping rclone password pattern check because generated password is empty"
 	FAIL=$((FAIL + 1))
@@ -187,6 +199,28 @@ else
 	echo "FAIL: security mock should exit non-zero for unsupported operations"
 	FAIL=$((FAIL + 1))
 fi
+
+# ---- Test 5: the LAN diagnostic must not send HTTP or credentials ----
+printf '#!/bin/bash\necho rclone\n' >"$MOCK_BIN/lsof"
+printf '#!/bin/bash\necho "State = 0"\n' >"$MOCK_BIN/sudo"
+cat >"$MOCK_BIN/nc" <<'MOCK'
+#!/bin/bash
+[[ $* == '-z -w 5 192.168.1.100 8088' ]]
+MOCK
+cat >"$MOCK_BIN/curl" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HOME/curl.log"
+echo '<!DOCTYPE html>'
+MOCK
+chmod +x "$MOCK_BIN/"{lsof,sudo,nc,curl}
+: >"$MOCK_HOME/.config/media-server/webdav.netrc"
+HOME="$MOCK_HOME" PATH="$MOCK_BIN:$PATH" bash "$REPO_ROOT/media-streaming/archive/scripts/test-infuse-connection.sh" >"$TEST_DIR/diagnostic.log" 2>&1
+check_grep "LAN port checked with TCP only" "LAN port 8088 is reachable" "$TEST_DIR/diagnostic.log"
+[[ $(wc -l <"$MOCK_HOME/curl.log") -eq 3 ]]
+while IFS= read -r call; do
+	[[ $call == *"--noproxy *"* && $call == *"--netrc-file "* ]]
+	[[ $call == *"http://localhost:8088/"* || $call == *"http://127.0.0.1:8088/"* ]]
+done <"$MOCK_HOME/curl.log"
 
 # ---- Summary ----
 echo ""

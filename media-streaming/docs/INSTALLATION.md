@@ -58,6 +58,7 @@ rclone about onedrive:
 ~/fix-gdrive.sh
 
 # Or manual refresh
+umask 0077
 rclone config reconnect gdrive:
 rclone config reconnect onedrive:
 ```
@@ -101,6 +102,7 @@ rm -rf ~/.config/rclone/
 
 ```bash
 # Delete only OneDrive remote
+umask 0077
 rclone config delete onedrive
 
 # Re-add OneDrive
@@ -213,8 +215,8 @@ pkill -f "rclone serve"  # Kill existing servers
 rclone lsd media:
 rclone ls media: | head -10
 
-# Verify server is running
-curl -u infuse:"$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2)" http://localhost:8080/
+# Verify server is running (private netrc setup in ../README.md)
+curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/
 ```
 
 ---

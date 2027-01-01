@@ -30,7 +30,7 @@ Run the automated setup script:
 
 ```bash
 cd ~/dev/personal-config
-./media-streaming/archive/setup-media-library.sh
+./media-streaming/scripts/setup-media-library.sh
 ```
 
 This will guide you through:
@@ -48,6 +48,7 @@ If you prefer manual setup:
 #### 1. Configure Google Drive
 
 ```bash
+umask 0077
 rclone config
 # Choose: n (new remote)
 # Name: gdrive
@@ -65,6 +66,7 @@ rclone config
 #### 2. Configure OneDrive
 
 ```bash
+umask 0077
 rclone config
 # Choose: n (new remote)
 # Name: onedrive
@@ -95,6 +97,7 @@ done
 #### 4. Create Union Remote (Critical!)
 
 ```bash
+umask 0077
 rclone config
 # Choose: n (new remote)
 # Name: media
@@ -132,18 +135,20 @@ rclone lsd media:
 
 ```bash
 cd ~/dev/personal-config
-./media-streaming/scripts/start-media-server-fast.sh
+./media-streaming/scripts/media-server-daemon.sh
 ```
 
-Or manually:
+Or manually, with the 1Password CLI signed in:
 
 ```bash
-rclone serve webdav media: \
-    --addr 0.0.0.0:8080 \
-    --user infuse \
-    --pass "$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2)" \
-    --read-only \
-    --verbose
+(
+  set -e
+  RCLONE_USER=$(op read op://Personal/MediaServer/username)
+  RCLONE_PASS=$(op read op://Personal/MediaServer/password)
+  [[ -n $RCLONE_USER && -n $RCLONE_PASS ]] || exit 1
+  export RCLONE_USER RCLONE_PASS
+  exec rclone serve webdav media: --addr 0.0.0.0:8080 --read-only
+)
 ```
 
 #### 7. Configure Infuse
@@ -217,6 +222,7 @@ rclone config show media
 # upstreams = gdrive:Media onedrive:Media
 
 # If wrong, recreate:
+umask 0077
 rclone config delete media
 rclone config  # Create new union remote
 ```
@@ -227,6 +233,7 @@ If remotes stop working:
 
 ```bash
 # Reconnect Google Drive
+umask 0077
 rclone config reconnect gdrive:
 
 # Reconnect OneDrive
@@ -260,8 +267,8 @@ After setup, verify everything:
 - [ ] `rclone lsd onedrive:Media` shows folders
 - [ ] `rclone lsd media:` shows folders (union)
 - [ ] WebDAV server running: `lsof -nP -iTCP:8080 -sTCP:LISTEN | grep rclone`
-- [ ] Local test works:
-      `curl -u infuse:"$(grep MEDIA_WEBDAV_PASS ~/.config/media-server/credentials | cut -d"'" -f2)" http://localhost:8080/`
+- [ ] Local test works (see [private netrc setup](README.md#-security-note)):
+      `curl --disable --netrc-file ~/.config/media-server/webdav.netrc -fsS http://127.0.0.1:8080/`
 - [ ] Infuse can connect and see folders
 
 ## 🎯 Quick Diagnostic

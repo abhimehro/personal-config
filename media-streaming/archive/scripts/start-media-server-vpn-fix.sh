@@ -1,12 +1,13 @@
 #!/bin/bash
+set -euo pipefail
 
 echo "🔥 VPN-Compatible Media Server"
 echo "=============================="
 echo
 
 # Get real network interfaces (not VPN)
-WIFI_IP=$(ipconfig getifaddr en0 2>/dev/null)
-ETHERNET_IP=$(ipconfig getifaddr en1 2>/dev/null)
+WIFI_IP=$(ipconfig getifaddr en0 2>/dev/null || true)
+ETHERNET_IP=$(ipconfig getifaddr en1 2>/dev/null || true)
 
 echo "📡 Network Interfaces:"
 echo "   WiFi (en0): ${WIFI_IP:-Not connected}"
@@ -30,7 +31,7 @@ echo "🎯 Binding to: $BIND_IP ($INTERFACE)"
 echo
 
 # Kill existing servers
-pkill -f "rclone serve webdav" 2>/dev/null
+pkill -f "rclone serve webdav" 2>/dev/null || true
 
 # Check if union remote exists
 if ! rclone listremotes | grep -q "^media:$"; then
@@ -41,24 +42,8 @@ fi
 # Load credentials consistently with main server
 MEDIA_WEBDAV_USER="${MEDIA_WEBDAV_USER:-infuse}"
 MEDIA_WEBDAV_PASS="${MEDIA_WEBDAV_PASS-}"
-CREDS_FILE="${MEDIA_CREDENTIALS_FILE:-$HOME/.config/media-server/credentials}"
-
-if [[ -z $MEDIA_WEBDAV_PASS ]]; then
-	if [[ -f $CREDS_FILE ]]; then
-		# shellcheck disable=SC1090
-		source "$CREDS_FILE"
-	else
-		echo "⚠️  No password configured. Creating credentials file..."
-		mkdir -p "$(dirname "$CREDS_FILE")"
-		MEDIA_WEBDAV_PASS=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9')
-		{
-			echo "MEDIA_WEBDAV_USER='${MEDIA_WEBDAV_USER}'"
-			echo "MEDIA_WEBDAV_PASS='${MEDIA_WEBDAV_PASS}'"
-		} >"$CREDS_FILE"
-		chmod 600 "$CREDS_FILE"
-		echo "✓ Generated password saved to $CREDS_FILE"
-	fi
-fi
+# shellcheck source=webdav-config.sh
+source "$(dirname "${BASH_SOURCE[0]}")/webdav-config.sh" "${MEDIA_CREDENTIALS_FILE:-$HOME/.config/media-server/credentials}"
 
 echo "🌐 Starting WebDAV server..."
 echo "📱 Add this to Infuse:"
@@ -66,7 +51,7 @@ echo "   Protocol: WebDAV"
 echo "   Address: $BIND_IP"
 echo "   Port: 8088"
 echo "   Username: ${MEDIA_WEBDAV_USER}"
-echo "   Password: ${MEDIA_WEBDAV_PASS:-<set in ~/.config/media-server/credentials>}"
+echo "   Password: see private credentials file or 1Password"
 echo "   Path: /"
 echo
 
@@ -82,10 +67,8 @@ echo "Press Ctrl+C to stop server"
 echo "Starting server on $BIND_IP:8088..."
 
 # Start server bound to specific interface (not 0.0.0.0)
-exec rclone serve webdav media: \
+RCLONE_USER="$MEDIA_WEBDAV_USER" RCLONE_PASS="$MEDIA_WEBDAV_PASS" exec rclone serve webdav media: \
 	--addr "$BIND_IP:8088" \
-	--user "${MEDIA_WEBDAV_USER}" \
-	--pass "${MEDIA_WEBDAV_PASS}" \
 	--dir-cache-time 30m \
 	--read-only \
 	--log-level INFO
